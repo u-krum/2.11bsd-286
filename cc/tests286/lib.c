@@ -47,3 +47,42 @@ unsigned v;
 	pru(v);
 	out('\n');
 }
+
+prul(l)
+unsigned long l;
+{
+	if (l >= 10)
+		prul(l/10);
+	out((int)(l%10) + '0');
+}
+
+prl(l)
+long l;
+{
+	if (l < 0) {
+		out('-');
+		prul((unsigned long)-l);
+	} else
+		prul(l);
+}
+
+/* "name value\n", for longs */
+pl(name, v)
+char *name;
+long v;
+{
+	prs(name);
+	out(' ');
+	prl(v);
+	out('\n');
+}
+
+pul(name, v)
+char *name;
+unsigned long v;
+{
+	prs(name);
+	out(' ');
+	prul(v);
+	out('\n');
+}

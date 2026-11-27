@@ -164,11 +164,18 @@ the PDP-11.
 - **`long` addition, subtraction, comparison, shifts and logic** are inline,
   with `adc`, `sbb` and `rcl`/`rcr`.
 - **`long` multiplication, division and remainder** are helper calls, with
-  upstream's names: `lmul`, `ldiv`, `lrem`, `uldiv`, `ulrem`, and the
-  assignment forms `almul`, `aldiv`, `alrem`, `ualdiv`, `ualrem`. They follow
-  §4; each may also promise to leave some scratch registers untouched, which
-  c1's tables can then rely on, and that promise is recorded here when the
-  tables are written.
+  upstream's names, in `cc/lib286/long.s`:
+
+  | | arguments | result |
+  |---|---|---|
+  | `lmul`, `ldiv`, `lrem`, `uldiv`, `ulrem` | two `long`s, `a` then `b` | `a op b` |
+  | `almul`, `aldiv`, `alrem`, `ualdiv`, `ualrem` | a pointer `p` to a `long`, then a `long` `b` | `*p = *p op b`, and that value |
+
+  They follow §4: arguments on the stack, the caller pops them, the result
+  in `dx:ax`, `si`, `di` and `bp` kept. They use `ax`, `bx`, `cx` and `dx`,
+  so c1 treats them as it does calls, and keeps no value in a register
+  across one. Multiplication gives the low 32 bits, the same signed or not;
+  division truncates toward zero and a remainder has the dividend's sign.
 - **All floating point** is helper calls on IEEE values: arithmetic,
   comparison and conversion to and from integers. Their calling convention
   is set when c1's floating-point tables are written, and recorded here.

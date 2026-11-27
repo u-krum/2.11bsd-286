@@ -338,34 +338,30 @@ again:
 	/*
 	 * Longs need special treatment.
 	 */
+	/*
+	 * Longs need special treatment: a long shift's count is an int,
+	 * and the operator says so.  On the 286 ULSH is an unsigned >>
+	 * (ULLSHIFT, UASLSHL for the long forms), RSHIFT and ASRSH are
+	 * signed, LSHIFT and ASLSH are LLSHIFT and ASLSHL; none of them
+	 * calls a helper, so none needs the PDP-11's & of the left operand.
+	 */
 	case ASULSH:	/* 18 */
 	case ULSH:	/* 17 */
+	case ASRSH:
+	case RSHIFT:
+	case ASLSH:
+	case LSHIFT:
 		if (tree->t.type != LONG && tree->t.type != UNLONG)
 			break;
 		if (tree->t.tr2->t.op==ITOL)
 			tree->t.tr2 = tree->t.tr2->t.tr1;
-		else
+		else if (tree->t.tr2->t.type==LONG || tree->t.tr2->t.type==UNLONG)
 			tree->t.tr2 = optim(tnode(LTOI,INT,tree->t.tr2,TNULL));
-		if (tree->t.op==ASULSH)
-			{
-			tree->t.op = UASLSHL;
-			tree->t.tr1 = tnode(AMPER, LONG+PTR, tree->t.tr1, TNULL);
-			}
-		else
-			tree->t.op = ULLSHIFT;
-		break;
-
-	case ASLSH:
-	case LSHIFT:
-		if (tree->t.type==LONG || tree->t.type==UNLONG) {
-			if (tree->t.tr2->t.op==ITOL)
-				tree->t.tr2 = tree->t.tr2->t.tr1;
-			else
-				tree->t.tr2 = optim(tnode(LTOI,INT,tree->t.tr2,TNULL));
-			if (tree->t.op==ASLSH)
-				tree->t.op = ASLSHL;
-			else
-				tree->t.op = LLSHIFT;
+		switch (tree->t.op) {
+		case ULSH:	tree->t.op = ULLSHIFT; break;
+		case ASULSH:	tree->t.op = UASLSHL; break;
+		case LSHIFT:	tree->t.op = LLSHIFT; break;
+		case ASLSH:	tree->t.op = ASLSHL; break;
 		}
 		break;
 
@@ -405,7 +401,7 @@ again:
 	 * included; on the 286 they are set with a test.
 	 */
 	if ((r=cexpr(tree, table, reg))>=0) {
-		if (table==cregtab)
+		if (table==cregtab && !setsflags(tree))
 			goto fixup;
 		return(r);
 	}
@@ -478,9 +474,11 @@ struct table *table;
 	union tree *p2;
 	char *string;
 	int reg, reg1, rreg, flag, opd;
+	int ptrwhole;
 	struct optab *opt;
 
 	reg = areg;
+	ptrwhole = 0;
 	p1 = tree->t.tr2;
 	c = tree->t.op;
 	opd = opdope[c];
@@ -726,8 +724,14 @@ loop:
 		  && ((c&040)||tree->t.op==DIVIDE||tree->t.op==MOD
 		   || tree->t.op==ASDIV||tree->t.op==ASMOD||tree->t.op==ITOL))
 			ctable = cregtab;
+		/*
+		 * F* and S*: the pointer, less any constant part, which #1
+		 * and #2 add as an offset; but a pointer pushed (FS*, SS*)
+		 * is pushed whole, and then they must add nothing.
+		 */
 		if ((c&01)!=0) {
 			p = p->t.tr1;
+			ptrwhole = ctable==sptab;
 			if(collcon(p) && ctable!=sptab) {
 				if (p->t.op==STAR)
 					p = p->t.tr1;
@@ -841,6 +845,7 @@ loop:
 
 	case 'N':
 		c = *string++;
+		cexprtype = tree->t.type;
 		shiftn(tree->t.op, reg, c=='1'? reg1: -1, p2);
 		goto loop;
 
@@ -865,12 +870,12 @@ loop:
 			c = 2;
 		}
 		p = p->t.tr1;
-		if (collcon(p)) {
+		if (!ptrwhole && collcon(p)) {
 			if ((p = p->t.tr2)->t.op == CON)
 				c += p->c.value;
 			else if (p->t.op==AMPER) {
 				putchar('+');
-				pname(p->t.tr1, 0);
+				pname(p, 0);	/* the address, not the word */
 			}
 		}
 		poffs((tint)c);
@@ -888,7 +893,8 @@ loop:
 			printf("cwd\n");
 		goto loop;
 
-	case 'V':	/* adc sbc, clr, or sxt as required for longs */
+	/* V: adc or sbb, for the high word of a long + or - */
+	case 'V':
 		switch(tree->t.op) {
 		case PLUS:
 		case ASPLUS:
@@ -899,32 +905,26 @@ loop:
 
 		case MINUS:
 		case ASMINUS:
-		case NEG:
 		case DECBEF:
 		case DECAFT:
-			printf("sbc");
+			printf("sbb");
 			break;
 
-		case ASSIGN:
-			p = tree->t.tr2;
-			goto lcasev;
-
-		case ASDIV:
-		case ASMOD:
-		case ASULSH:
-			p = tree->t.tr1;
-		lcasev:
-			if (p->t.type!=LONG && p->t.type!=UNLONG) {
-				if (uns(p) || uns(tree->t.tr2))
-					printf("clr");
-				else
-					printf("sxt");
-				goto loop;
-			}
 		default:
-			while ((c = *string++)!='\n' && c!='\0');
-			break;
+			error("compiler error: V for op %d", tree->t.op);
 		}
+		goto loop;
+
+	/*
+	 * U1: R = the long in R:R+ divided by the int A2, for a pointer
+	 * difference (see ldivi).  U2: the long a helper returned in ax:dx
+	 * moved to R:R+.
+	 */
+	case 'U':
+		if (*string++ == '1')
+			ldivi(reg, p2, areg);
+		else if (reg != 0)
+			movreg(0, reg, tree);
 		goto loop;
 
 	/*
@@ -1564,6 +1564,18 @@ union tree *p2;
 	int v;
 
 	switch (op) {
+	case LLSHIFT:
+	case ASLSHL:
+	case ULLSHIFT:
+	case UASLSHL:
+		lshiftn(op, r, r1, p2, 0);
+		return;
+	case RSHIFT:
+	case ASRSH:
+		if (lshiftn(op, r, r1, p2, 1))
+			return;
+	}
+	switch (op) {
 	case LSHIFT:
 	case ASLSH:
 		ins = "shl";
@@ -1596,6 +1608,94 @@ union tree *p2;
 	printf("%s\t%s,cl\n", ins, regname[v]);
 	if (v != r)
 		printf("mov\t%s,%s\n", regname[r], regname[v]);
+}
+
+/*
+ * Whether the code for tree ends in an instruction that set the flags
+ * from its result, as add, sub, and, or, xor and neg do, so that cregtab
+ * needs no test after it.  A test would also clear the carry, which
+ * PTOI1 (c11.c's pow2) uses: the borrow of the pointer subtraction.
+ */
+setsflags(tree)
+register union tree *tree;
+{
+	if (tree->t.type==LONG || tree->t.type==UNLONG || isfloat(tree))
+		return(0);
+	switch (tree->t.op) {
+	case PLUS:
+	case MINUS:
+	case AND:
+	case OR:
+	case EXOR:
+	case NEG:
+		return(1);
+	}
+	return(0);
+}
+
+/*
+ * R = the long in r:r+1 divided by the int p2, the size of what two
+ * pointers point to, for their difference (PTOI): idiv divides dx:ax.
+ */
+ldivi(r, p2, areg)
+union tree *p2;
+{
+	int sax;
+
+	printf("mov\tbx,");
+	pname(p2, 0);
+	putchar('\n');
+	if (r == 0) {
+		printf("idiv\tbx\n");
+		return;
+	}
+	/* r is 1: the long is in dx:cx */
+	sax = 0 < areg;
+	if (sax)
+		printf("push\tax\n");
+	printf("mov\tax,dx\nmov\tdx,cx\nidiv\tbx\nmov\tdx,ax\n");
+	if (sax)
+		printf("pop\tax\n");
+}
+
+/*
+ * A long shift: the long in r:r+1 shifted by register r1, or with r1 < 0
+ * the addressable p2, a bit at a time in a loop counted down in bx.
+ * Returns 0, doing nothing, if the operator (a signed >>) is not long:
+ * ifword says to check.
+ */
+lshiftn(op, r, r1, p2, ifword)
+union tree *p2;
+{
+	register char *lo, *hi;
+	int l;
+
+	if (ifword && cexprtype != LONG && cexprtype != UNLONG)
+		return(0);
+	lo = regname[r];
+	hi = regname[r+1];
+	printf("mov\tbx,");
+	if (r1 >= 0)
+		printf("%s", regname[r1]);
+	else
+		pname(p2, 0);
+	l = isn;
+	isn += 2;
+	printf("\ntest\tbx,bx\njz\tL%d\nL%d:\n", l+1, l);
+	switch (op) {
+	case LLSHIFT:
+	case ASLSHL:
+		printf("shl\t%s,1\nrcl\t%s,1\n", lo, hi);
+		break;
+	case ULLSHIFT:
+	case UASLSHL:
+		printf("shr\t%s,1\nrcr\t%s,1\n", hi, lo);
+		break;
+	default:
+		printf("sar\t%s,1\nrcr\t%s,1\n", hi, lo);
+	}
+	printf("dec\tbx\njnz\tL%d\nL%d:\n", l, l+1);
+	return(1);
 }
 
 /*

@@ -153,6 +153,7 @@ extern	char	*bregname[];
 extern	char	*hregname[];
 extern	char	*helpers[];
 int	cursect;		/* 't', 'd' or 'b': see section() in c11.c */
+int	cexprtype;		/* the type of the tree the N macro shifts */
 
 char	maprel[];
 char	notrel[];

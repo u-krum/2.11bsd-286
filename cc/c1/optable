@@ -27,7 +27,17 @@
  *	Y	sign-extend R's low byte into R
  *	W1 W2 Wb  R = R op R1, A2 or bx, for * / %, through ax and dx
  *	N1 N2	R = R shifted by R1 or A2, the count through cl
+ *	V	adc or sbb, for the high word of a long + or -
+ *	X0 X1	the branches between a long comparison's halves (xlongrel)
+ *	U1	R = the long in R:R+ / A2, for a pointer difference
+ *	U2	move the long a helper returned in ax:dx to R:R+
  *	< >	a word pushed, a word popped: c1 counts the stack
+ *
+ * A long is two words, low first, in memory and in a register pair:
+ * A1 and R are the low words, A1+ and R+ the high.  Where c1 has taken
+ * off the ITOL of a long's operand to try a match, the operand is an int:
+ * a constant, which is then never negative, under c, or an unsigned
+ * under u; its high word is 0.
  *
  * Uppercase letters are macros, so the code itself is lowercase.  No
  * value is ever kept in bx (docs/ABI.md section 3): a table entry loads
@@ -48,7 +58,7 @@ struct table regtab[] = {
 	{48,cr47},
 	{49,cr47},
 	{37,cr37},
-	{38,cr37},
+	{38,cr38},
 	{30,cr30},
 	{31,cr30},
 	{32,cr32},
@@ -75,6 +85,26 @@ struct table regtab[] = {
 	{74,cr72},
 	{119,cr72},
 	{120,cr72},
+	{58,cr58},
+	{59,cr59},
+	{91,cr45},
+	{128,cr45},
+	{92,cr75},
+	{129,cr75},
+	{82,cr82},
+	{83,cr82},
+	{84,cr82},
+	{121,cr82},
+	{122,cr82},
+	{123,cr82},
+	{86,cr86},
+	{87,cr86},
+	{88,cr86},
+	{124,cr86},
+	{125,cr86},
+	{126,cr86},
+	{107,cr107},
+	{14,cr14},
 	{0}
 };
 %}
@@ -99,6 +129,18 @@ cr100:
 
 /* load */
 cr106:
+%al,n
+%aul,n
+	mov	R,A1
+	mov	R+,A1+
+
+%nl*,n
+%nul*,n
+	F*
+	Q
+	mov	R,#1
+	mov	R+,#1+
+
 %z,n
 	xor	R,R
 
@@ -135,6 +177,28 @@ cr106:
 
 /* = with the value wanted */
 cr80:
+%al,n
+%aul,n
+	S
+	mov	A1,R
+	mov	A1+,R+
+
+%nl*,e
+%nul*,e
+	S
+	F1*
+	Q1
+	mov	#1,R
+	mov	#1+,R+
+
+%nl*,n
+%nul*,n
+	FS*
+	S
+	>pop	bx
+	mov	#1,R
+	mov	#1+,R+
+
 %aw,n
 	S
 	mov	A1,R
@@ -172,6 +236,44 @@ cr80:
 
 /* +, - */
 cr40:
+%nl,rl
+%nl,al
+%nl,aul
+%nul,rl
+%nul,al
+%nul,aul
+	F
+	I	R,A2
+	V	R+,A2+
+
+%nl,c
+%nl,au
+%nul,c
+%nul,au
+	F
+	I	R,A2
+	V	R+,0
+
+%nl,el
+%nl,eul
+%nul,el
+%nul,eul
+	F
+	S1
+	I	R,R1
+	V	R+,R1+
+
+%nl,nl
+%nl,nul
+%nul,nl
+%nul,nul
+	SS
+	F
+	>pop	bx
+	I	R,bx
+	>pop	bx
+	V	R+,bx
+
 %n,1
 	F
 	I'	R
@@ -197,6 +299,36 @@ cr40:
 
 /* &, |, ^ */
 cr47:
+%nl,rl
+%nl,al
+%nl,aul
+%nul,rl
+%nul,al
+%nul,aul
+	F
+	I	R,A2
+	I	R+,A2+
+
+%nl,el
+%nl,eul
+%nul,el
+%nul,eul
+	F
+	S1
+	I	R,R1
+	I	R+,R1+
+
+%nl,nl
+%nl,nul
+%nul,nl
+%nul,nul
+	SS
+	F
+	>pop	bx
+	I	R,bx
+	>pop	bx
+	I	R+,bx
+
 %n,rw
 	F
 	I	R,A2
@@ -216,14 +348,40 @@ cr47:
 	>pop	bx
 	I	R,bx
 
-/* unary -, ~ */
+/* unary - */
 cr37:
+%nl,n
+%nul,n
+	F
+	neg	R+
+	neg	R
+	sbb	R+,0
+
 %n,n
 	F
-	I	R
+	neg	R
+
+/* ~ */
+cr38:
+%nl,n
+%nul,n
+	F
+	not	R
+	not	R+
+
+%n,n
+	F
+	not	R
 
 /* ++, -- prefix, with the value wanted */
 cr30:
+%al,c
+%aul,c
+	I	A1,A2
+	V	A1+,0
+	mov	R,A1
+	mov	R+,A1+
+
 %aw,1
 	I'	A1
 	mov	R,A1
@@ -256,6 +414,13 @@ cr30:
 
 /* ++, -- postfix, with the value wanted */
 cr32:
+%al,c
+%aul,c
+	mov	R,A1
+	mov	R+,A1+
+	I	A1,A2
+	V	A1+,0
+
 %aw,1
 	mov	R,A1
 	I'	A1
@@ -288,6 +453,16 @@ cr32:
 
 /* +=, -= with the value wanted */
 cr70:
+%al,nl
+%al,nul
+%aul,nl
+%aul,nul
+	S
+	I	A1,R
+	V	A1+,R+
+	mov	R,A1
+	mov	R+,A1+
+
 %aw,1
 	I'	A1
 	mov	R,A1
@@ -306,6 +481,16 @@ cr70:
 
 /* &=, |=, ^= with the value wanted */
 cr77:
+%al,nl
+%al,nul
+%aul,nl
+%aul,nul
+	S
+	I	A1,R
+	I	A1+,R+
+	mov	R,A1
+	mov	R+,A1+
+
 %aw,n
 	S
 	I	A1,R
@@ -318,8 +503,24 @@ cr77:
 	I	#1,R
 	mov	R,#1
 
-/* <<, >> (sar), >> unsigned (shr) */
+/*
+ * <<, >> (sar), >> unsigned (shr); for longs, LLSHIFT and ULLSHIFT
+ * too, the count an int (c10.c's rcexpr)
+ */
 cr45:
+%nl,c
+%nl,aw
+%nul,c
+%nul,aw
+	F
+	N2
+
+%nl,e
+%nul,e
+	F
+	S1
+	N1
+
 %n,c
 	F
 	I	R,A2
@@ -333,8 +534,27 @@ cr45:
 	S1
 	N1
 
-/* <<=, >>= with the value wanted */
+/* <<=, >>= with the value wanted; for longs, ASLSHL and UASLSHL too */
 cr75:
+%al,c
+%al,aw
+%aul,c
+%aul,aw
+	mov	R,A1
+	mov	R+,A1+
+	N2
+	mov	A1,R
+	mov	A1+,R+
+
+%al,e
+%aul,e
+	S1
+	mov	R,A1
+	mov	R+,A1+
+	N1
+	mov	A1,R
+	mov	A1+,R+
+
 %aw,c
 	I	A1,A2
 	mov	R,A1
@@ -355,6 +575,72 @@ cr109:
 %n,n
 	F
 	Y
+
+/* int to long: sign-extend; an unsigned or a pointer, zero-extend */
+cr58:
+%nu,n
+%nub,n
+	F
+	xor	R+,R+
+
+%n,n
+	F
+	mov	R+,R
+	sar	R+,15
+
+/* long to int: the low word; otherwise rcexpr takes it from R */
+cr59:
+%al,n
+%aul,n
+	mov	R,A1
+
+%nl*,n
+%nul*,n
+	F*
+	Q
+	mov	R,#1
+
+/*
+ * long *, /, % and their unsigned forms: helpers with two long
+ * arguments, returning the long in ax:dx (docs/ABI.md section 5)
+ */
+cr82:
+%nl,nl
+%nl,nul
+%nul,nl
+%nul,nul
+	SS
+	FS
+	call	I
+	>>>>add	sp,8
+	U2
+
+/* long *=, /=, %=: helpers given the address of the left side */
+cr86:
+%n,nl
+%n,nul
+	SS
+	FS
+	call	I
+	>>>add	sp,6
+	U2
+
+/*
+ * (int *)-(int *): the difference, then halved through the carry, the
+ * subtraction's borrow, so that a difference of more than 32K bytes is
+ * still right: rcr is a 17-bit shift
+ */
+cr107:
+%n,n
+	F?
+	rcr	R,1
+
+/* pointer difference by another size: the long difference / the size */
+cr14:
+%nl,c
+%nul,c
+	F
+	U1
 
 /* *: by a constant in any register, otherwise through ax and dx */
 cr42:
@@ -442,6 +728,44 @@ struct table efftab[] = {
 
 /* = */
 ci80:
+%al,rl
+%aul,rl
+	mov	A1,A2
+	mov	A1+,A2+
+
+%al,c
+%aul,c
+	mov	A1,A2
+	mov	A1+,0
+
+%al,nl
+%al,nul
+%aul,nl
+%aul,nul
+	S
+	mov	A1,R
+	mov	A1+,R+
+
+%nl*,el
+%nl*,eul
+%nul*,el
+%nul*,eul
+	S
+	F1*
+	Q1
+	mov	#1,R
+	mov	#1+,R+
+
+%nl*,nl
+%nl*,nul
+%nul*,nl
+%nul*,nul
+	FS*
+	S
+	>pop	bx
+	mov	#1,R
+	mov	#1+,R+
+
 %a,z
 	mov	A1,0
 
@@ -497,6 +821,58 @@ ci80:
 
 /* +=, -=, and ++, -- either way, for effect */
 ci70:
+%al,rl
+%aul,rl
+	I	A1,A2
+	V	A1+,A2+
+
+%al,c
+%aul,c
+	I	A1,A2
+	V	A1+,0
+
+%al,nl
+%al,nul
+%aul,nl
+%aul,nul
+	S
+	I	A1,R
+	V	A1+,R+
+
+%nl*,rl
+%nul*,rl
+	F*
+	Q
+	I	#1,A2
+	V	#1+,A2+
+
+%nl*,c
+%nul*,c
+	F*
+	Q
+	I	#1,A2
+	V	#1+,0
+
+%nl*,el
+%nl*,eul
+%nul*,el
+%nul*,eul
+	S
+	F1*
+	Q1
+	I	#1,R
+	V	#1+,R+
+
+%nl*,nl
+%nl*,nul
+%nul*,nl
+%nul*,nul
+	FS*
+	S
+	>pop	bx
+	I	#1,R
+	V	#1+,R+
+
 %a,1
 	I'	A1
 
@@ -542,8 +918,51 @@ ci70:
 	Q1
 	I	#1,R.
 
+%nw*,n
+	FS*
+	S
+	>pop	bx
+	I	#1,R
+
+%nb*,n
+%nub*,n
+	FS*
+	S
+	>pop	bx
+	I	#1,R.
+
 /* &=, |=, ^= for effect */
 ci78:
+%al,rl
+%aul,rl
+	I	A1,A2
+	I	A1+,A2+
+
+%al,nl
+%al,nul
+%aul,nl
+%aul,nul
+	S
+	I	A1,R
+	I	A1+,R+
+
+%nl*,rl
+%nul*,rl
+	F*
+	Q
+	I	#1,A2
+	I	#1+,A2+
+
+%nl*,nl
+%nl*,nul
+%nul*,nl
+%nul*,nul
+	FS*
+	S
+	>pop	bx
+	I	#1,R
+	I	#1+,R+
+
 %aw,r
 %ab,rb
 %aub,rub
@@ -573,6 +992,19 @@ ci78:
 	F1*
 	Q1
 	I	#1,R
+
+%nw*,n
+	FS*
+	S
+	>pop	bx
+	I	#1,R
+
+%nb*,n
+%nub*,n
+	FS*
+	S
+	>pop	bx
+	I	#1,R.
 
 /* <<=, >>= by a constant, for effect */
 ci75:
@@ -612,6 +1044,90 @@ struct table cctab[] = {
  * first operand of cmp or test, so a constant is moved to bx first.
  */
 cc60:
+%al,z
+%aul,z
+	cmp	A1+,0
+	X0
+	cmp	A1,0
+	X1
+
+%al,rl
+%aul,rl
+	cmp	A1+,A2+
+	X0
+	cmp	A1,A2
+	X1
+
+%al,c
+%aul,c
+	cmp	A1+,0
+	X0
+	cmp	A1,A2
+	X1
+
+%nl*,z
+%nul*,z
+	F*
+	Q
+	cmp	#1+,0
+	X0
+	cmp	#1,0
+	X1
+
+%nl,z
+%nul,z
+	F
+	cmp	R+,0
+	X0
+	cmp	R,0
+	X1
+
+%nl,rl
+%nl,al
+%nl,aul
+%nul,rl
+%nul,al
+%nul,aul
+	F
+	cmp	R+,A2+
+	X0
+	cmp	R,A2
+	X1
+
+%nl,c
+%nl,au
+%nul,c
+%nul,au
+	F
+	cmp	R+,0
+	X0
+	cmp	R,A2
+	X1
+
+%nl,el
+%nl,eul
+%nul,el
+%nul,eul
+	F
+	S1
+	cmp	R+,R1+
+	X0
+	cmp	R,R1
+	X1
+
+%nl,nl
+%nl,nul
+%nul,nl
+%nul,nul
+	SS
+	F
+	>pop	bx
+	>pop	R1
+	cmp	R+,R1
+	X0
+	cmp	R,bx
+	X1
+
 %c,z
 	mov	bx,A1
 	test	bx,bx
@@ -665,6 +1181,34 @@ cc60:
 
 /* & as in "if ((a&b) == 0)": test */
 cc81:
+%al,rl
+%aul,rl
+	test	A1+,A2+
+	X0
+	test	A1,A2
+	X1
+
+%nl,rl
+%nl,al
+%nul,rl
+%nul,al
+	F
+	test	R+,A2+
+	X0
+	test	R,A2
+	X1
+
+%nl,el
+%nl,eul
+%nul,el
+%nul,eul
+	F
+	S1
+	test	R+,R1+
+	X0
+	test	R,R1
+	X1
+
 %c,rw
 %c,aw
 	mov	bx,A1
@@ -695,8 +1239,20 @@ struct table sptab[] = {
 };
 %}
 
-/* push a word */
+/* push a word, or a long: its high word first, so its low word is lower */
 cs106:
+%al,n
+%aul,n
+	<push	A1+
+	<push	A1
+
+%nl*,n
+%nul*,n
+	F*
+	Q
+	<push	#1+
+	<push	#1
+
 %aw,n
 	<push	A1
 

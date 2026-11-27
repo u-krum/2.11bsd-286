@@ -602,8 +602,11 @@ register union tree *tree;
 				tree->t.tr1 = tnode(LTOI, INT, tree->t.tr1, TNULL);
 				return(optim(tree));
 			}
-			tree->t.op = LLSHIFT;
-			tree->t.tr2->c.value = -i;
+			/*
+			 * The long difference shifted right by i, signed:
+			 * the PDP-11 shifted it left by -i.
+			 */
+			tree->t.op = RSHIFT;
 			i = tree->t.type;
 			tree->t.type = LONG;
 			tree = tnode(LTOI, i, tree, TNULL);
@@ -774,13 +777,18 @@ union tree *atree;
 	xz = xzero;
 	xzero = !isrel || (tree->t.tr2->t.op==ITOL && tree->t.tr2->t.tr1->t.op==CON
 		&& tree->t.tr2->t.tr1->c.value==0);
-	if (tree->t.op==ANDN) {
+	if (tree->t.op==AND)
 		tree->t.op = TAND;
-		tree->t.tr2 = optim(tnode(COMPL, LONG, tree->t.tr2, TNULL));
-	}
+	/*
+	 * Otherwise the long is computed into registers and tested for
+	 * zero: or-ing its halves sets the zero flag (the PDP-11's
+	 * ashc $0 set the sign flag as well; here op is only == or !=).
+	 */
 	if (cexpr(tree, cctab, reg) < 0) {
+		if (op != EQUAL && op != NEQUAL)
+			error("compiler error: long relation %d", op);
 		reg = rcexpr(tree, regtab, reg);
-		printf("ashc	$0,r%d\n", reg);
+		printf("mov\tbx,%s\nor\tbx,%s\n", regname[reg+1], regname[reg]);
 		branch(xlab1, op, 0);
 	}
 	xlab1 = xl1;
@@ -1085,16 +1093,23 @@ getree()
 		else if (op==EXPR)
 			rcexpr(tp, efftab, 0);
 		else {
+			/*
+			 * Fortran's three-way branch: lbl if negative, lbl2
+			 * if zero, lbl3 if positive.  A long's sign is its
+			 * high word's; with that zero, the low word decides
+			 * only zero or positive.
+			 */
 			if (tp->t.type==LONG || tp->t.type==UNLONG) {
 				rcexpr(tnode(RFORCE, tp->t.type, tp, TNULL), efftab, 0);
-				printf("ashc	$0,r0\n");
+				printf("cmp\tdx,0\njg\tL%d\njl\tL%d\n", lbl3, lbl);
+				printf("test\tax,ax\njne\tL%d\njmp\tL%d\n", lbl3, lbl2);
 			} else {
 				rcexpr(tp, cctab, 0);
 				if (isfloat(tp))
 					printf("cfcc\n");
+				printf("jg\tL%d\n", lbl3);
+				printf("jl\tL%d\njmp\tL%d\n", lbl, lbl2);
 			}
-			printf("jgt	L%d\n", lbl3);
-			printf("jlt	L%d\njbr	L%d\n", lbl, lbl2);
 		}
 		curbase = funcbase;
 		break;

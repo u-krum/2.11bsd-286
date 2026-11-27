@@ -24,6 +24,7 @@ compile() {	# compile NAME: $here/NAME.c to $work/NAME.s
 }
 
 compile lib || { echo "lib: does not compile"; exit 1; }
+rtlib=$(ls "$here"/../lib286/*.s)	# the compiler's runtime: long helpers
 pass=0 fail=0
 for t in $tests; do
 	if ! compile "$t" 2> "$work/$t.cerr"; then
@@ -31,7 +32,7 @@ for t in $tests; do
 		fail=$((fail+1)); continue
 	fi
 	python3 -I "$top/tools/run286/run286.py" ${keep:+-k "$work/$t.run"} \
-	    "$work/lib.s" "$work/$t.s" > "$work/$t.out" 2> "$work/$t.rerr"
+	    $rtlib "$work/lib.s" "$work/$t.s" > "$work/$t.out" 2> "$work/$t.rerr"
 	rc=$?
 	want=$(cat "$here/expect/$t.rc")
 	if ! cmp -s "$work/$t.out" "$here/expect/$t.out"; then

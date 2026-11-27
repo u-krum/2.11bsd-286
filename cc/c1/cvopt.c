@@ -337,6 +337,7 @@ pf:
 	case 'Q':
 	case 'W':
 	case 'N':
+	case 'U':
 	case 'X':
 	case 'Y':
 	case 'T':
