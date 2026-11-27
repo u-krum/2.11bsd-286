@@ -427,10 +427,10 @@ static const yytype_int8 yyrhs[] =
 /* YYRLINE[YYN] -- source line where rule number YYN was defined.  */
 static const yytype_uint8 yyrline[] =
 {
-       0,    22,    22,    25,    27,    29,    31,    33,    35,    37,
-      39,    41,    43,    45,    47,    49,    51,    53,    55,    57,
-      59,    61,    63,    65,    68,    70,    72,    74,    76,    78,
-      80
+       0,    27,    27,    30,    32,    34,    36,    38,    40,    42,
+      44,    46,    48,    50,    52,    54,    56,    58,    60,    62,
+      64,    66,    68,    70,    73,    75,    77,    79,    81,    83,
+      85
 };
 #endif
 
@@ -1404,147 +1404,147 @@ yyreduce:
   switch (yyn)
     {
         case 2:
-#line 22 "cpy.y"
+#line 27 "cpy.y"
     {return((yyvsp[(1) - (2)]));}
     break;
 
   case 3:
-#line 26 "cpy.y"
+#line 31 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) * (yyvsp[(3) - (3)]);}
     break;
 
   case 4:
-#line 28 "cpy.y"
+#line 33 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) / (yyvsp[(3) - (3)]);}
     break;
 
   case 5:
-#line 30 "cpy.y"
+#line 35 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) % (yyvsp[(3) - (3)]);}
     break;
 
   case 6:
-#line 32 "cpy.y"
+#line 37 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) + (yyvsp[(3) - (3)]);}
     break;
 
   case 7:
-#line 34 "cpy.y"
+#line 39 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) - (yyvsp[(3) - (3)]);}
     break;
 
   case 8:
-#line 36 "cpy.y"
+#line 41 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) << (yyvsp[(3) - (3)]);}
     break;
 
   case 9:
-#line 38 "cpy.y"
+#line 43 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) >> (yyvsp[(3) - (3)]);}
     break;
 
   case 10:
-#line 40 "cpy.y"
+#line 45 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) < (yyvsp[(3) - (3)]);}
     break;
 
   case 11:
-#line 42 "cpy.y"
+#line 47 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) > (yyvsp[(3) - (3)]);}
     break;
 
   case 12:
-#line 44 "cpy.y"
+#line 49 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) <= (yyvsp[(3) - (3)]);}
     break;
 
   case 13:
-#line 46 "cpy.y"
+#line 51 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) >= (yyvsp[(3) - (3)]);}
     break;
 
   case 14:
-#line 48 "cpy.y"
+#line 53 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) == (yyvsp[(3) - (3)]);}
     break;
 
   case 15:
-#line 50 "cpy.y"
+#line 55 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) != (yyvsp[(3) - (3)]);}
     break;
 
   case 16:
-#line 52 "cpy.y"
+#line 57 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) & (yyvsp[(3) - (3)]);}
     break;
 
   case 17:
-#line 54 "cpy.y"
+#line 59 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) ^ (yyvsp[(3) - (3)]);}
     break;
 
   case 18:
-#line 56 "cpy.y"
+#line 61 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) | (yyvsp[(3) - (3)]);}
     break;
 
   case 19:
-#line 58 "cpy.y"
+#line 63 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) && (yyvsp[(3) - (3)]);}
     break;
 
   case 20:
-#line 60 "cpy.y"
+#line 65 "cpy.y"
     {(yyval) = (yyvsp[(1) - (3)]) || (yyvsp[(3) - (3)]);}
     break;
 
   case 21:
-#line 62 "cpy.y"
+#line 67 "cpy.y"
     {(yyval) = (yyvsp[(1) - (5)]) ? (yyvsp[(3) - (5)]) : (yyvsp[(5) - (5)]);}
     break;
 
   case 22:
-#line 64 "cpy.y"
+#line 69 "cpy.y"
     {(yyval) = (yyvsp[(3) - (3)]);}
     break;
 
   case 23:
-#line 66 "cpy.y"
+#line 71 "cpy.y"
     {(yyval) = (yyvsp[(1) - (1)]);}
     break;
 
   case 24:
-#line 69 "cpy.y"
+#line 74 "cpy.y"
     {(yyval) = -(yyvsp[(2) - (2)]);}
     break;
 
   case 25:
-#line 71 "cpy.y"
+#line 76 "cpy.y"
     {(yyval) = !(yyvsp[(2) - (2)]);}
     break;
 
   case 26:
-#line 73 "cpy.y"
+#line 78 "cpy.y"
     {(yyval) = ~(yyvsp[(2) - (2)]);}
     break;
 
   case 27:
-#line 75 "cpy.y"
+#line 80 "cpy.y"
     {(yyval) = (yyvsp[(2) - (3)]);}
     break;
 
   case 28:
-#line 77 "cpy.y"
+#line 82 "cpy.y"
     {(yyval)= (yyvsp[(3) - (4)]);}
     break;
 
   case 29:
-#line 79 "cpy.y"
+#line 84 "cpy.y"
     {(yyval) = (yyvsp[(2) - (2)]);}
     break;
 
   case 30:
-#line 81 "cpy.y"
+#line 86 "cpy.y"
     {(yyval)= (yyvsp[(1) - (1)]);}
     break;
 
@@ -1764,7 +1764,7 @@ yyreturn:
 }
 
 
-#line 82 "cpy.y"
+#line 87 "cpy.y"
 
 # include "yylex.c"
 
