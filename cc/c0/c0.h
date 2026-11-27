@@ -52,6 +52,29 @@ typedef	long	tlong;
 #define	STAUTO	(-6)	 offset of first auto variable */
 int	STAUTO;
 #define	STARG	4	/* offset of first argument */
+
+/*
+ * The frame and the register variables, which differ by target.
+ *
+ * TARGET_PDP11 is the machine 2.11BSD's c0 was written for, kept so the
+ * host build can still be checked against the PDP-11's own c0
+ * (tools/c0compare.py).  Otherwise the target is the 286, as
+ * docs/ABI.md describes.
+ *
+ * TSTAUTO is the frame offset the first automatic is allocated below.
+ * Register variables are given out downward from REGVAR0, and while
+ * regvar is at least REGVARMIN; c0 tells c1 the lowest one in use with
+ * SETREG, and c1 uses the registers below it as scratch.
+ */
+#ifdef	TARGET_PDP11
+#define	TSTAUTO	(-8)	/* csv saves r4, r3, r2, and a word for overlays */
+#define	REGVAR0	5	/* register variables r4, r3, r2 */
+#define	REGVARMIN 3
+#else
+#define	TSTAUTO	(-4)	/* the prologue saves si, di */
+#define	REGVAR0	6	/* register variables r5 (di), r4 (si) */
+#define	REGVARMIN 5
+#endif
 #define	DCLSLOP	(512*HOSTSCALE)	/* Amount trees lie above declaration stuff */
 
 

@@ -89,7 +89,7 @@ char	*argv[];
 	 * Overlays: allow an extra word on the stack for
 	 * each stack from to store the overlay number.
 	 */
-	STAUTO = -8;
+	STAUTO = TSTAUTO;
 	while (argc>4) {
 		switch (argv[4][1]) {
 		case 'P':

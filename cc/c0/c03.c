@@ -734,7 +734,7 @@ struct nmlist *hp;
 
 	type = hp->htype;
 	if ((type!=INT && type!=UNSIGN && (type&XTYPE)==0)
-	 || (type&XTYPE)>PTR || regvar<3)
+	 || (type&XTYPE)>PTR || regvar<REGVARMIN)
 		return(-1);
 	return(--regvar);
 }

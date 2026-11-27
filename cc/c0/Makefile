@@ -20,17 +20,31 @@ CFLAGS	= -O2 -g -std=gnu89 -DCCHOST -fwrapv -fsigned-char -fcommon \
 	  -Wno-parentheses -Wno-dangling-else -Wno-tentative-definition-array \
 	  -Wno-constant-conversion
 
-OBJS	= c00.o c01.o c02.o c03.o c04.o c05.o host.o
+SRCS	= c00.c c01.c c02.c c03.c c04.c c05.c host.c
+OBJS	= $(SRCS:.c=.o)
+
+# c0 is the 286 compiler (docs/ABI.md).  c0-pdp11 is the same source
+# built for the PDP-11, whose output tools/c0compare.py checks against
+# the PDP-11's own c0; it is built from objects in pdp11/.
+all: c0 c0-pdp11
 
 c0: $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $(OBJS)
 
+c0-pdp11: $(SRCS:%.c=pdp11/%.o)
+	$(CC) $(CFLAGS) -o $@ $(SRCS:%.c=pdp11/%.o)
+
+pdp11/%.o: %.c c0.h host.h
+	@mkdir -p pdp11
+	$(CC) $(CFLAGS) -DTARGET_PDP11 -c $< -o $@
+
 $(OBJS): c0.h host.h
 
-test: c0
+test: c0 c0-pdp11
 	./tests/fold.sh ./c0
+	./tests/fold.sh ./c0-pdp11
 
 clean:
-	rm -f c0 $(OBJS)
+	rm -rf c0 c0-pdp11 $(OBJS) pdp11
 
-.PHONY: clean test
+.PHONY: all clean test

@@ -100,7 +100,7 @@ cfunc()
 	sloc = isn;
 	isn += 2;
 	outcode("BBS", PROG, RLABEL, funcsym->name);
-	regvar = 5;
+	regvar = REGVAR0;
 	autolen = STAUTO;
 	maxauto = STAUTO;
 	blklev = 1;
