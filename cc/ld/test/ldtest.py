@@ -98,6 +98,47 @@ def theirs(files, work):
     return open(text, "rb").read(), open(data, "rb").read()
 
 
+# The kernel's several code segments: what may cross one and what may not.
+# Each case is the caller's code and whether a link with the callee in
+# segment 1 should succeed.
+SEGCASES = [
+    ("call", "\tcall\t_f\n", False),
+    ("address", "\tmov\tax,_f\n\tcall\tax\n", False),
+    ("data", "\tsection\t.data\ntab:\tdw\t_f\n", True),
+    ("far", "\tcall\tfar _f:0\n", True),     # R_SEG16 names a segment
+]
+
+
+def segments(work):
+    """ld -T: a code reference into another code segment is refused."""
+    bad = 0
+    callee = os.path.join(work, "segb.s")
+    with open(callee, "w") as f:
+        f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n"
+                "\tglobal\t_f\n_f:\tret\n")
+    run([AS, "-o", os.path.join(work, "segb.o"), callee])
+    recipe = os.path.join(work, "recipe")
+    with open(recipe, "w") as f:
+        f.write("segment 0 code\nsegment 1 code\nmodule segb.o 1\n")
+    for name, body, ok in SEGCASES:
+        src = os.path.join(work, "sega.s")
+        with open(src, "w") as f:
+            f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n"
+                    "\textern\t_f\n\tglobal\t_start\n_start:\n" + body)
+        run([AS, "-o", os.path.join(work, "sega.o"), src])
+        r = subprocess.run([LD, "-T", recipe, "-f", "image", "-o",
+                            os.path.join(work, "seg.img"), "sega.o", "segb.o"],
+                           capture_output=True, text=True, cwd=work)
+        if (r.returncode == 0) != ok:
+            print("FAIL segments %s: ld %s it%s" % (
+                name, "linked" if r.returncode == 0 else "refused",
+                ": " + r.stderr.strip() if r.stderr else ""))
+            bad += 1
+        elif verbose:
+            print("ok   segments %s" % name)
+    return bad
+
+
 def main():
     global verbose
     verbose = "-v" in sys.argv[1:]
@@ -141,7 +182,8 @@ def main():
                 print("FAIL %s: %s" % (name, "; ".join(diff)))
                 bad += 1
             elif verbose:
-                print("ok   %s (%d bytes of text)" % (name, len(a[0][0])))
+                print("ok   %s (%d bytes of text)" % (name, len(a[0])))
+        bad += segments(work)
         print("%d failures" % bad)
         return 1 if bad else 0
     finally:

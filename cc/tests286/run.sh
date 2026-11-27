@@ -15,6 +15,12 @@ top=$(cd "$here/../.." && pwd)
 keep=
 if [ "$1" = -k ]; then keep=$2; shift 2; fi
 tests=${*:-$(cd "$here/expect" && ls *.out | sed 's/\.out$//')}
+if [ -n "$AS$LD" ]; then
+	[ -n "$AS" ] && [ -n "$LD" ] || { echo "run.sh: AS and LD go together"; exit 2; }
+	tools="--as $AS --ld $LD"
+else
+	tools=
+fi
 c0=$here/../c0/c0
 c1=$here/../c1/c1
 work=${keep:-$(mktemp -d)} || exit 1

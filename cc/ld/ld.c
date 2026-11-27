@@ -807,6 +807,22 @@ char **argv;
 				errors++;
 				continue;
 			}
+			/*
+			 * A near address of a function in another code
+			 * segment is an offset in that segment, which the
+			 * code taking it would use in its own: mov ax,_f
+			 * and dw _f in code are as wrong as the call.
+			 */
+			if ((r->type == R_ABS16 || r->type == R_ABS8) &&
+			    ob->sym[r->sym].sec != -1 && sseg != fseg &&
+			    segs[sseg].type == 0 && segs[fseg].type == 0) {
+				fprintf(stderr,
+					"ld: %s: takes the address of %s in "
+					"another code segment\n", ob->name,
+					ob->sym[r->sym].name);
+				errors++;
+				continue;
+			}
 			if (reloclog)
 				fprintf(relog, "%d %ld %s\n", fseg, p,
 					ob->sym[r->sym].name);
