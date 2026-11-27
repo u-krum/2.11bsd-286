@@ -1,0 +1,207 @@
+# The 286 C ABI
+
+What the retargeted 2.11BSD compiler emits, and what the assembler, linker,
+libc, kernel and hand-written assembly must agree with. Where this differs
+from the PDP-11's ABI, the PDP-11's is shown alongside, because c0 and c1
+were written for it and every difference is a change in one of them.
+
+Decided 2026-11-27. The three choices that were open, and what was chosen:
+
+| | chosen | instead of |
+|---|---|---|
+| floating point | IEEE format, operations as helper calls | 80287 code with a kernel emulator; leaving it out |
+| `long` in memory | low word first | the PDP-11's high word first |
+| assembly | a subset of nasm syntax | the PDP-11 `as` conventions |
+
+## 1. Memory model
+
+- **User programs: small model, separate code and data.** One code segment
+  of up to 64K and one data segment of up to 64K, like 2.11BSD's `cc -i` on a
+  PDP-11 with separate I and D space. `SS = DS = ES` always, so the address of
+  an automatic is an ordinary data pointer.
+- **The kernel: middle model, without the compiler knowing.** Several code
+  segments share the one data segment, and only `CS` ever changes. The
+  compiler emits near calls only; a call that crosses a segment goes through
+  a stub pair the build generates (the earlier port's `docs/PORT.md` §3.1.3).
+  Function pointers stay near, so a table of them and the functions it names
+  share a segment (§3.1.6 there).
+- **Every pointer is 16 bits**, data or function: an offset in `DS` or in the
+  caller's `CS`.
+
+## 2. Data
+
+Sizes and alignment are the PDP-11's, so every structure has the size and
+member offsets 2.11BSD's sources were written against.
+
+| type | size | alignment | notes |
+|---|---|---|---|
+| `char` | 1 | 1 | signed, as on the PDP-11 |
+| `unsigned char` | 1 | 1 | |
+| `int`, `short`, `unsigned` | 2 | 2 | `short` is `int` (c0 treats it so) |
+| pointer | 2 | 2 | |
+| `long`, `unsigned long` | 4 | 2 | **low word first** |
+| `float` | 4 | 2 | IEEE single |
+| `double` | 8 | 2 | IEEE double, **low word first** |
+| structure | rounded up to 2 | 2 | members aligned as above; bit-fields as upstream |
+
+Word order is the one real change from the PDP-11 and it is the x86's own:
+the low word of a `long` is at the lower address, and so are the low words of
+a `double`, so a value is laid out as a little-endian 32- or 64-bit integer.
+Nothing needs PDP-11 data read as-is: the 286 gets new file systems from its
+own tools. What depends on the order in upstream code (`hiint`/`loint`, PDP-11
+assembly that reads a `long` argument a word at a time) is changed as it is
+ported, as the earlier port's `docs/PORT.md` §3.2 lists.
+
+Floating point is IEEE because the host compiler is IEEE too, so a constant
+is converted to exactly the same bits by the cross compiler and by the native
+one. That removes the one difference the PDP-11 comparison could not: the
+host's 53-bit doubles against the PDP-11's 56-bit ones.
+
+## 3. Registers
+
+c1 numbers its registers; on the PDP-11 the number was the register's name.
+On the 286 each number names one register:
+
+| c1 | 286 | role | across a call |
+|---|---|---|---|
+| r0 | `ax` | scratch; `int` and pointer result; `mul`/`div` operand | not kept |
+| r1 | `dx` | scratch; high word of a `long` result; `mul`/`div` | not kept |
+| r2 | `bx` | scratch; the scratch register that can address memory | not kept |
+| r3 | `cx` | scratch; variable shift count, as `cl` | not kept |
+| r4 | `si` | `register` variable | kept |
+| r5 | `di` | `register` variable | kept |
+| — | `bp` | frame pointer (the PDP-11's `r5`) | kept |
+| — | `sp` | stack pointer | kept |
+| — | `ds`, `es`, `ss` | the data segment, always | kept |
+
+Consequences for c0 and c1:
+
+- **Two register variables, not three.** c0's `goodreg()` gives out r5 then
+  r4 (`di`, `si`); a third `register` declaration becomes an automatic, as a
+  fourth did on the PDP-11. Only `int`, `unsigned` and pointer variables go in
+  registers, as upstream: `si` and `di` have no byte halves.
+- **Four scratch registers, always.** On the PDP-11 an unused register
+  variable's register was also scratch. Here `si` and `di` are register
+  variables or nothing, because neither can hold a byte, so c1's `nreg` is
+  never more than 3.
+- **Only `bx` among the scratch registers can be a base register.** On the
+  PDP-11 any register could hold a pointer that was then dereferenced. Here a
+  pointer computed into `ax`, `cx` or `dx` is moved to `bx` before it is
+  used, and c1's tables prefer to compute it in `bx` to begin with. Register
+  variables, being `si` and `di`, are base registers already, which is
+  where most pointers in 2.11BSD's code live.
+- **`mul`, `div` and variable shifts use fixed registers** (`dx:ax`, and
+  `cl`), where the PDP-11 wanted an odd register or an even/odd pair. c1's
+  `oddreg()` becomes the routine that steers those operations into place.
+- **Bytes go through `al`, `bl`, `cl` or `dl`**, and signed widening is
+  `cbw`, which only works on `al`. The 386's `movsx` and `movzx` are not
+  available.
+
+## 4. Calls
+
+**Arguments** are pushed right to left and popped by the caller, so the first
+argument has the lowest address and a K&R function can walk them, as
+2.11BSD's `printf` does. Each takes a whole number of words:
+
+| argument | words | layout |
+|---|---|---|
+| `char`, `int`, pointer | 1 | `char` widened to `int` |
+| `long` | 2 | low word at the lower address |
+| `float`, `double` | 4 | a `float` is widened to `double`, low word first |
+| structure | its size, in words | copied, as upstream |
+
+**The frame**, made by every function:
+
+```nasm
+	push	bp
+	mov	bp,sp
+	push	si
+	push	di
+	sub	sp,N		; N bytes of automatics, when there are any
+```
+
+```
+	[bp+6]	second argument word
+	[bp+4]	first argument word		c0's STARG, unchanged at 4
+	[bp+2]	return address
+	[bp+0]	caller's bp
+	[bp-2]	caller's si
+	[bp-4]	caller's di			c0's STAUTO: -4, was -8
+	[bp-6]	first automatic
+```
+
+The PDP-11's `csv` saved `r4`, `r3` and `r2` and kept a word for the
+overlay number, which is why its `STAUTO` was -8.
+
+**The return** is `jmp cret`, as on the PDP-11. `cret` is one shared
+epilogue, linked once into each code segment:
+
+```nasm
+cret:	lea	sp,[bp-4]
+	pop	di
+	pop	si
+	pop	bp
+	ret
+```
+
+**Results:**
+
+| type | where |
+|---|---|
+| `char`, `int`, pointer | `ax` |
+| `long` | `dx:ax`, `dx` the high word |
+| `float`, `double` | `dx:cx:bx:ax`, `dx` the highest word (a `float` result is returned as a `double`) |
+| structure | copied to a static buffer, its address in `ax`, as upstream |
+
+The struct convention is upstream's and is not reentrant, as it was not on
+the PDP-11.
+
+## 5. Arithmetic the 286 does not have
+
+- **`long` addition, subtraction, comparison, shifts and logic** are inline,
+  with `adc`, `sbb` and `rcl`/`rcr`.
+- **`long` multiplication, division and remainder** are helper calls, with
+  upstream's names: `lmul`, `ldiv`, `lrem`, `uldiv`, `ulrem`, and the
+  assignment forms `almul`, `aldiv`, `alrem`, `ualdiv`, `ualrem`. They follow
+  §4; each may also promise to leave some scratch registers untouched, which
+  c1's tables can then rely on, and that promise is recorded here when the
+  tables are written.
+- **All floating point** is helper calls on IEEE values: arithmetic,
+  comparison and conversion to and from integers. Their calling convention
+  is set when c1's floating-point tables are written, and recorded here.
+  As in K&R C, arithmetic is done in `double`.
+- **Integer division by zero** raises the processor's divide error, which the
+  kernel delivers as `SIGFPE`.
+
+## 6. Instructions
+
+Output is **80286 code**: no 386 instruction, no operand- or address-size
+prefix, no `movsx`/`movzx`/`setcc`, and no near conditional jump (a
+conditional jump past 127 bytes is a short inverted one over a `jmp`). The
+186's additions are allowed and used: `push imm`, `imul r,r/m,imm`, shifts by
+an immediate count, `enter`/`leave`, `pusha`/`popa`.
+
+## 7. Assembly and symbols
+
+c1 writes a subset of **nasm syntax**, so its output can be assembled,
+disassembled and run with existing tools before this project's own assembler
+exists; the assembler then implements exactly the subset c1 writes.
+
+- A C name `x` is `_x` in assembly, as upstream; c1's own labels are `L123`.
+- Sections are `.text`, `.data` and `.bss`.
+- External names are declared `global`; uninitialized externals are common
+  symbols, as upstream's `.comm`.
+- `cpu 286` heads every file, so nasm itself refuses any 386 instruction.
+
+The object format and the linker are not decided here.
+
+## 8. Not covered here
+
+- The system call interface: how a program reaches the kernel (the machine
+  layer already has gate `0x80` at DPL 3), and how arguments and `errno`
+  come back.
+- The kernel's segment layout and stub generation, which follow the earlier
+  port.
+- `setjmp`/`longjmp` and `label_t`, which follow from §3 and §4 and are
+  written with libc.
+- Profiling (`mcount`).
