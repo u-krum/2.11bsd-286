@@ -91,6 +91,7 @@ extern void outb();
 extern void outw();
 extern void outbuf();
 extern void pad();
+extern void addreloc();
 extern struct expr evalexpr();
 extern void evalsym();
 extern int do_insn();
@@ -98,6 +99,7 @@ extern int do_insn();
 extern long sectbase[];
 extern long nlines;
 extern char **srclines;
+extern int *srclineno;
 
 /* ins.c */
 extern int insn();

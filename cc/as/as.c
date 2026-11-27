@@ -30,6 +30,7 @@ long curline;
 char *outname;
 long nlines;
 char **srclines;
+int *srclineno;
 long sectbase[MAXSEC];		/* bin mode: where each section starts */
 
 static char *outformat = "obj";
@@ -72,9 +73,15 @@ char *a, *b;
 	return (p);
 }
 
+int quiet;			/* layout passes say nothing; the last one does */
+
 void error(s)
 char *s;
 {
+	if (quiet) {
+		errors++;
+		return;
+	}
 	if (filename)
 		fprintf(stderr, "%s:%d: %s\n", filename, lineno, s);
 	else
@@ -741,6 +748,9 @@ static struct define *defines;
 static char **outlines;
 static long nout, aout;
 
+static int *outlineno;
+static int srcline;
+
 static void emitline(s)
 char *s;
 {
@@ -748,8 +758,11 @@ char *s;
 		aout = aout ? aout * 2 : 256;
 		outlines = (char **)xrealloc((char *)outlines,
 					     aout * sizeof(char *));
+		outlineno = (int *)xrealloc((char *)outlineno,
+					    aout * sizeof(int));
 	}
-	outlines[nout++] = savestr(s);
+	outlines[nout] = savestr(s);
+	outlineno[nout++] = srcline;
 }
 
 static struct macro *findmacro(n)
@@ -797,24 +810,32 @@ char *n, *t;
 static char *applydefines(s)
 char *s;
 {
-	char *buf, *p, *q, *start;
+	char *buf, *p, *q, *start, *end;
 	struct define *d;
 	int depth, changed;
+	long cap, n;
 
-	buf = xmalloc(strlen(s) * 4 + 64);
+	cap = strlen(s) + 64;
+	buf = xmalloc(cap);
 	for (depth = 0; depth < 32; depth++) {
 		changed = 0;
 		p = s;
 		q = buf;
+		end = buf + cap;
 		while (*p) {
 			if (*p == '"' || *p == '\'') {
 				int c;
 
 				c = *p;
-				*q++ = *p++;
-				while (*p && *p != c)
-					*q++ = *p++;
-				if (*p)
+				if (q + 1 < end)
+					*q++ = *p;
+				p++;
+				while (*p && *p != c) {
+					if (q < end)
+						*q++ = *p;
+					p++;
+				}
+				if (*p && q < end)
 					*q++ = *p++;
 				continue;
 			}
@@ -832,21 +853,31 @@ char *s;
 				if (d) {
 					char *t;
 
-					for (t = d->text; *t; t++)
-						*q++ = *t;
+					for (t = d->text; *t; t++) {
+						if (q < end)
+							*q++ = *t;
+					}
 					changed = 1;
 					continue;
 				}
-				while (start < p)
-					*q++ = *start++;
+				while (start < p) {
+					if (q < end)
+						*q++ = *start;
+					start++;
+				}
 				continue;
 			}
-			*q++ = *p++;
+			if (q < end)
+				*q++ = *p;
+			p++;
 		}
 		*q = 0;
 		s = savestr(buf);
 		if (!changed)
 			break;
+		n = strlen(buf);
+		if (n + 64 > cap)
+			cap = n + 64;
 	}
 	return (savestr(s));
 }
@@ -941,8 +972,13 @@ char **args;
 int nargs;
 {
 	char *buf, *p, *q;
+	long cap;
+	int i;
 
-	buf = xmalloc(strlen(s) * 2 + 64);
+	cap = strlen(s) + 1;
+	for (i = 0; i < nargs; i++)
+		cap += strlen(args[i]) * (strlen(s) + 1);
+	buf = xmalloc(cap);
 	p = s;
 	q = buf;
 	while (*p) {
@@ -1364,9 +1400,10 @@ int p;
 	long i;
 
 	pass = p;
+	quiet = 1;
 	for (i = 0; i < nlines; i++) {
 		curline = i;
-		lineno = (int)i;
+		lineno = srclineno[i];
 		do_statement(srclines[i]);
 	}
 	if (binmode)
@@ -1477,6 +1514,7 @@ char *text;
 	lineno = 0;
 	while ((line = getrawline(&p)) != NULL) {
 		lineno++;
+		srcline = lineno;
 		stripcomment(line);
 
 		if (strncmp(skipws(line), "%macro", 6) == 0) {
@@ -1606,12 +1644,14 @@ char **argv;
 	preprocess(text);
 	nlines = nout;
 	srclines = outlines;
+	srclineno = outlineno;
 	relaxed = (unsigned char *)xmalloc(nlines + 1);
 	memset(relaxed, 0, nlines + 1);
 
 	if (getenv("AS_LIST")) {
 		for (n = 0; n < nlines; n++)
-			fprintf(stderr, "%4ld %s\n", n, srclines[n]);
+			fprintf(stderr, "%4ld %4d %s\n", n, srclineno[n],
+				srclines[n]);
 		exit(0);
 	}
 	binmode = strcmp(outformat, "bin") == 0;
@@ -1626,8 +1666,15 @@ char **argv;
 		if (converged())
 			break;
 	}
-	if (i == 40)
-		error("addresses did not settle");
+	{
+		int unsettled;
+
+		unsettled = (i == 40);
+		errors = 0;
+		quiet = 0;
+		if (unsettled)
+			error("addresses did not settle");
+	}
 
 	emitting = 1;
 	pass = -1;
@@ -1635,7 +1682,7 @@ char **argv;
 	setbases();
 	for (n = 0; n < nlines; n++) {
 		curline = n;
-		lineno = (int)n;
+		lineno = srclineno[n];
 		do_statement(srclines[n]);
 	}
 

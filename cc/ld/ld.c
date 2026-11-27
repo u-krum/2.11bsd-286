@@ -298,10 +298,12 @@ int flags;
 			memset(s->data + s->len, 0, pad);
 	}
 	s->len += pad;
-	if (p)
-		memcpy(s->data + s->len, p, n);
-	else
-		memset(s->data + s->len, 0, n);
+	if (n) {
+		if (p)
+			memcpy(s->data + s->len, p, n);
+		else
+			memset(s->data + s->len, 0, n);
+	}
 	s->len += n;
 	if (align > (int)s->align)
 		s->align = align;
