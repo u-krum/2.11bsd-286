@@ -12,7 +12,11 @@ register union tree *tree;
 	register op, dope;
 	int d1, d2;
 	union tree *t;
+#ifdef	CCHOST
+	tuint fp11[4];
+#else
 	union { double dv; int iv[4];} fp11;
+#endif
 
 	if (tree==NULL)
 		return(NULL);
@@ -26,6 +30,17 @@ register union tree *tree;
 	dope = opdope[op];
 	if ((dope&LEAF) != 0) {
 		if (op==FCON) {
+			/*
+			 * A double whose low three words are zero can be an
+			 * immediate operand: its high word is the value.
+			 */
+#ifdef	CCHOST
+			fp11d(tree->f.fvalue, fp11);
+			if (fp11[1]==0 && fp11[2]==0 && fp11[3]==0) {
+				tree->t.op = SFCON;
+				tree->f.value = fp11[0];
+			}
+#else
 			fp11.dv = tree->f.fvalue;
 			if (fp11.iv[1]==0
 			 && fp11.iv[2]==0
@@ -33,6 +48,7 @@ register union tree *tree;
 				tree->t.op = SFCON;
 				tree->f.value = fp11.iv[0];
 			}
+#endif
 		}
 		return(tree);
 	}
@@ -65,7 +81,7 @@ register union tree *tree;
 
 	case MINUS:
 		if ((t = isconstant(tree->t.tr2)) && (!uns(t) || tree->t.type!=LONG)
-		 && (t->t.type!=INT || t->c.value!=0100000)) {
+		 && (t->t.type!=INT || UNS(t->c.value)!=0100000)) {
 			tree->t.op = PLUS;
 			if (t->t.type==DOUBLE)
 				/* PDP-11 FP representation */
@@ -264,7 +280,7 @@ register union tree *tree;
 
 	constant:
 		if (tree->t.tr1->t.op==CON && tree->t.tr2->t.op==CON) {
-			const(op, &tree->t.tr1->c.value, tree->t.tr2->c.value, tree->t.type);
+			cfold(op, &tree->t.tr1->c.value, tree->t.tr2->c.value, tree->t.type);
 			return(tree->t.tr1);
 		}
 
@@ -356,7 +372,7 @@ register union tree *tree;
 			tree->t.type = DOUBLE;
 			tree->f.value = isn++;
 			if (uns(subtre))
-				tree->f.fvalue = (unsigned)subtre->c.value;
+				tree->f.fvalue = (tuint)subtre->c.value;
 			else
 				tree->f.fvalue = subtre->c.value;
 			return(optim(tree));
@@ -533,7 +549,7 @@ register union tree *tree;
 				tree->t.op = LCON;
 				tree->t.type = LONG;
 				if (uns(subtre->t.tr1))
-					tree->l.lvalue = ~(long)(unsigned)subtre->t.tr1->c.value;
+					tree->l.lvalue = ~(tlong)(tuint)subtre->t.tr1->c.value;
 				else
 					tree->l.lvalue = ~subtre->t.tr1->c.value;
 				return(tree);
@@ -565,7 +581,7 @@ register union tree *tree;
 			tree->t.op = LCON;
 			tree->t.type = LONG;
 			if (uns(subtre->t.tr1))
-				tree->l.lvalue = -(long)(unsigned)subtre->t.tr1->c.value;
+				tree->l.lvalue = -(tlong)(tuint)subtre->t.tr1->c.value;
 			else
 				tree->l.lvalue = -subtre->t.tr1->c.value;
 			return(tree);
@@ -672,7 +688,7 @@ register union tree *tree;
 			if (t2[0]->t.op==CON && t2[-1]->t.op==CON) {
 				acl.nextl--;
 				t2--;
-				const(op, &t2[0]->c.value, t2[1]->c.value, d);
+				cfold(op, &t2[0]->c.value, t2[1]->c.value, d);
 				t2[0]->t.type = d;
 			} else if (t = lconst(op, t2[-1], t2[0])) {
 				acl.nextl--;
@@ -871,13 +887,25 @@ union tree **p, **maxp;
 		*np = *(np+1);
 }
 
-const(op, vp, v, type)
-register int *vp, v;
+/*
+ * Fold "*vp op v" for int constants, at the target's width.
+ *
+ * Was named const(), a keyword to every compiler since C89.  The
+ * unsigned cases convert to tuint, not unsigned: at host width the
+ * quotients and shifts of negative values differ.  A shift by a negative
+ * count is a shift the other way (c1 itself makes "x >> n" into
+ * "x << -n"), and a count of TINTBITS (16) or more gives what that many single
+ * shifts would, as the PDP-11's ash does for counts to 31.
+ */
+#define	TINTBITS	16
+cfold(op, vp, v, type)
+register tint *vp;
+register int v;
 {
 	switch (op) {
 
 	case PTOI:
-		(*vp) /= (unsigned)v;
+		*vp = (tuint)*vp / (tuint)v;
 		return;
 
 	case PLUS:
@@ -909,14 +937,14 @@ register int *vp, v;
 			if (op==UDIV || op==DIVIDE) {
 				if (v==1)
 					return;
-				*vp = *(unsigned *)vp >= (unsigned)v;
+				*vp = (tuint)*vp >= (tuint)v;
 				return;
 			} else {
 				if (v==1) {
 					*vp = 0;
 					return;
 				}
-				if (*(unsigned *)vp >= (unsigned)v)
+				if ((tuint)*vp >= (tuint)v)
 					*vp -= v;
 				return;
 			}
@@ -931,9 +959,9 @@ register int *vp, v;
 					*vp %= v;
 			else
 				if (op==DIVIDE || op==UDIV)
-					*(unsigned *)vp /= (unsigned)v;
+					*vp = (tuint)*vp / (tuint)v;
 				else
-					*(unsigned *)vp %= (unsigned)v;
+					*vp = (tuint)*vp % (tuint)v;
 			return;
 
 	case RSHIFT:
@@ -942,10 +970,17 @@ register int *vp, v;
 			v = -v;
 			goto lshift;
 		}
-		if (type==INT)
-			*vp >>= v;
-		else
-			*(unsigned *)vp >>= (unsigned)v;
+		if (type==INT) {
+			if (v >= TINTBITS)
+				*vp = *vp < 0? -1: 0;
+			else
+				*vp >>= v;
+		} else {
+			if (v >= TINTBITS)
+				*vp = 0;
+			else
+				*vp = (tuint)*vp >> v;
+		}
 		return;
 
 	case ULSH:
@@ -957,10 +992,10 @@ register int *vp, v;
 			v = -v;
 			goto rshift;
 		}
-		if (type==INT)
-			*vp <<= v;
+		if (v >= TINTBITS)
+			*vp = 0;
 		else
-			*(unsigned *)vp <<= (unsigned)v;
+			*vp = (tuint)*vp << v;
 		return;
 
 	case ANDN:
@@ -974,7 +1009,7 @@ union tree *
 lconst(op, lp, rp)
 register union tree *lp, *rp;
 {
-	long l, r;
+	tlong l, r;
 
 	if (lp->t.op==LCON)
 		l = lp->l.lvalue;
@@ -982,7 +1017,7 @@ register union tree *lp, *rp;
 		if (lp->t.tr1->t.type==INT)
 			l = lp->t.tr1->c.value;
 		else
-			l = (unsigned)lp->t.tr1->c.value;
+			l = (tuint)lp->t.tr1->c.value;
 	} else
 		return(0);
 	if (rp->t.op==LCON)
@@ -991,7 +1026,7 @@ register union tree *lp, *rp;
 		if (rp->t.tr1->t.type==INT)
 			r = rp->t.tr1->c.value;
 		else
-			r = (unsigned)rp->t.tr1->c.value;
+			r = (tuint)rp->t.tr1->c.value;
 	} else
 		return(0);
 	switch (op) {
@@ -1041,12 +1076,23 @@ register union tree *lp, *rp;
 		l ^= r;
 		break;
 
-	case LSHIFT:
-		l <<= r;
-		break;
-
+	/*
+	 * Long shifts, as the PDP-11's ashc does them: optim turns a right
+	 * shift into a left shift by the negated count, so a negative count
+	 * shifts right.  Counts of 32 or more give what that many single
+	 * shifts would.
+	 */
 	case RSHIFT:
-		l >>= r;
+		r = -r;
+	case LSHIFT:
+		if (r >= 32)
+			l = 0;
+		else if (r >= 0)
+			l = (tulong)l << r;
+		else if (r <= -32)
+			l = l < 0? -1: 0;
+		else
+			l >>= -r;
 		break;
 
 	default:
@@ -1142,8 +1188,7 @@ getblk(size)
 {
 	register union tree *p;
 
-	if (size&01)
-		size++;
+	size = ALLOCROUND(size);
 	p = (union tree *)curbase;
 	if ((curbase += size) >= coremax) {
 		if (sbrk(1024) == (char *)-1) {
@@ -1152,6 +1197,17 @@ getblk(size)
 		}
 		coremax += 1024;
 	}
+#ifdef	CCHOST
+	/*
+	 * Code reads n.nloc of external names, for which the target's
+	 * layout puts x.name in the same word: sreorder() compares it with
+	 * a register number, and a pointer never is one.  On the host the
+	 * pointer is aligned elsewhere and n.nloc is padding, holding
+	 * whatever an earlier expression left there.  Zero it: 0 is never
+	 * a register variable either.
+	 */
+	memset(p, 0, size);
+#endif
 	return(p);
 }
 

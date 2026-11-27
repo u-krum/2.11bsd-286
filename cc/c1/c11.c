@@ -32,7 +32,7 @@ register union tree *t;
 pname(p, flag)
 register union tree *p;
 {
-	register i;
+	register tint i;	/* a target offset: +2 wraps at 16 bits */
 
 loop:
 	switch(p->t.op) {
@@ -381,7 +381,7 @@ struct swtab *afp, *alp;
 		return;
 	ncase = lp-fp;
 	lp--;
-	range = lp->swval - fp->swval;
+	range = (tint)(lp->swval - fp->swval);	/* wraps, as on the target */
 	/* direct switch */
 	if (range>0 && range <= 3*ncase) {
 		if (fp->swval)
@@ -415,7 +415,7 @@ struct swtab *afp, *alp;
 			poctab[j] = 0;
 		for (swp=fp; swp<=lp; swp++)
 			/* lrem(0, swp->swval, i) */
-			poctab[(unsigned)swp->swval%i]++;
+			poctab[(tuint)swp->swval%i]++;
 		worst = 0;
 		for (j=0; j<i; j++)
 			if (poctab[j]>worst)
@@ -435,9 +435,9 @@ struct swtab *afp, *alp;
 		printf("L%d:", isn++);
 		for (swp=fp; swp<=lp; swp++) {
 			/* lrem(0, swp->swval, tabs) */
-			if ((unsigned)swp->swval%tabs == i) {
+			if ((tuint)swp->swval%tabs == i) {
 				/* ldiv(0, swp->swval, tabs) */
-				breq((int)((unsigned)swp->swval/tabs), swp->swlab);
+				breq((int)((tuint)swp->swval/tabs), swp->swlab);
 			}
 		}
 		printf("jbr	L%d\n", deflab);
@@ -794,6 +794,21 @@ char *s;
 	fprintf(stderr, "%d: %s\n",line,s);
 }
 
+#ifdef	CCHOST
+int
+error(char *s, ...)
+{
+	va_list ap;
+
+	nerror++;
+	fprintf(stderr, "%d: ", line);
+	va_start(ap, s);
+	vfprintf(stderr, s, ap);
+	va_end(ap);
+	putc('\n', stderr);
+	return(0);
+}
+#else
 /* VARARGS1 */
 error(s, p1, p2, p3, p4, p5, p6)
 char *s;
@@ -804,6 +819,7 @@ char *s;
 	fprintf(stderr, s, p1, p2, p3, p4, p5, p6);
 	putc('\n', stderr);
 }
+#endif
 
 psoct(an)
 {
@@ -822,10 +838,13 @@ psoct(an)
  * Read in an intermediate file.
  */
 #define	STKS	100
+static outname();
+
 getree()
 {
 	union tree *expstack[STKS], **sp;
 	register union tree *tp;
+	union tree *p1;
 	register int t, op;
 	char s[80];		/* big for asm() stuff & long variable names */
 	struct swtab *swp;
@@ -895,7 +914,7 @@ getree()
 
 	case SSPACE:
 		printf(".=.+%o\n", UNS(t=geti()));
-		totspace += (unsigned)t;
+		totspace += (tuint)t;
 		break;
 
 	case EVEN:
@@ -1033,7 +1052,7 @@ getree()
 		tp = getblk(sizeof(struct lconst));
 		tp->t.op = LCON;
 		tp->t.type = LONG;
-		tp->l.lvalue = ((long)t<<16) + UNS(op);	/* nonportable */
+		tp->l.lvalue = ((tlong)t<<16) + UNS(op);	/* nonportable */
 		*sp++ = tp;
 		break;
 
@@ -1099,8 +1118,15 @@ getree()
 				error("Binary expression botch");
 				exit(1);
 			}
+			/*
+			 * Pop the right operand, then the left, push the node.
+			 * This was *sp++ = tnode(op, geti(), *--sp, tp), which
+			 * modifies sp twice; the PDP-11 compiler happened to
+			 * evaluate the arguments first.
+			 */
 			tp = *--sp;
-			*sp++ = tnode(op, geti(), *--sp, tp);
+			p1 = *--sp;
+			*sp++ = tnode(op, geti(), p1, tp);
 		} else
 			sp[-1] = tnode(op, geti(), sp[-1], TNULL);
 		break;

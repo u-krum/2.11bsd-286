@@ -580,24 +580,14 @@ struct table *table;
 	string = opt->tabstring;
 	p1 = tree->t.tr1;
 	if (p1->t.op==FCON && p1->f.value>0) {
-/* nonportable */
-		printf(".data\nL%d:%o;%o;%o;%o\n.text\n", p1->f.value,
-			((unsigned short *)&(p1->f.fvalue))[0],
-			((unsigned short *)&(p1->f.fvalue))[1],
-			((unsigned short *)&(p1->f.fvalue))[2],
-			((unsigned short *)&(p1->f.fvalue))[3] );
+		pfcon(p1);
 		p1->c.value = -p1->c.value;
 	}
 	p2 = 0;
 	if (opdope[tree->t.op]&BINARY) {
 		p2 = tree->t.tr2;
 		if (p2->t.op==FCON && p2->f.value>0) {
-/* nonportable */
-			printf(".data\nL%d:%o;%o;%o;%o\n.text\n", p2->f.value,
-				((unsigned short *)&(p2->f.fvalue))[0],
-				((unsigned short *)&(p2->f.fvalue))[1],
-				((unsigned short *)&(p2->f.fvalue))[2],
-				((unsigned short *)&(p2->f.fvalue))[3] );
+			pfcon(p2);
 			p2->f.value = -p2->f.value;
 		}
 	}
@@ -903,6 +893,29 @@ loop:
 }
 
 /*
+ * Put a floating constant in the data segment, as the label that
+ * the FCON's value numbers.
+ */
+pfcon(p)
+register union tree *p;
+{
+#ifdef	CCHOST
+	tuint w[4];
+
+	fp11d(p->f.fvalue, w);
+	printf(".data\nL%d:%o;%o;%o;%o\n.text\n", p->f.value,
+		w[0], w[1], w[2], w[3]);
+#else
+/* nonportable */
+	printf(".data\nL%d:%o;%o;%o;%o\n.text\n", p->f.value,
+		((unsigned short *)&(p->f.fvalue))[0],
+		((unsigned short *)&(p->f.fvalue))[1],
+		((unsigned short *)&(p->f.fvalue))[2],
+		((unsigned short *)&(p->f.fvalue))[3] );
+#endif
+}
+
+/*
  * This routine just calls sreorder (below)
  * on the subtrees and then on the tree itself.
  * It returns non-zero if anything changed.
@@ -1172,6 +1185,12 @@ struct table *table;
 	lbuf.type = tree->t.type;
 	lbuf.degree = tree->t.degree;
 	lbuf.tr1 = tree;
+	/*
+	 * LOAD is unary, but cexpr() tests tr2 before it looks at the
+	 * operator.  Upstream left it uninitialized: on the PDP-11 a
+	 * stale stack word, read and found not to be AUTOI or AUTOD.
+	 */
+	lbuf.tr2 = TNULL;
 	return(rcexpr((union tree *)&lbuf, table, reg));
 }
 
@@ -1198,7 +1217,8 @@ int *flagp;
 			paint(tree, INT);
 			goto normal;
 		}
-		if (size <= sizeof(long)) {
+		/* sizeof (long) on the target */
+		if (size <= 2*sizeof(short)) {
 			paint(tree, LONG);
 			goto normal;
 		}
@@ -1255,7 +1275,10 @@ register union tree *tree;
 {
 	float sfval;
 	double fval;
-	long lval;
+	tlong lval;
+#ifdef	CCHOST
+	tuint w[4];
+#endif
 
 	if (type==CHAR || type==UNCHAR) {
 		printf(".byte ");
@@ -1306,6 +1329,15 @@ register union tree *tree;
 			fval = tree->t.tr1->l.lvalue;
 		} else
 			goto illinit;
+#ifdef	CCHOST
+		if (type==FLOAT) {
+			fp11f(fval, w);
+			printf("%o; %o\n", w[0], w[1]);
+		} else {
+			fp11d(fval, w);
+			printf("%o; %o; %o; %o\n", w[0], w[1], w[2], w[3]);
+		}
+#else
 		if (type==FLOAT) {
 			sfval = fval;
 /* nonportable */
@@ -1318,6 +1350,7 @@ register union tree *tree;
 				((unsigned short *)&fval)[1],
 				((unsigned short *)&fval)[2],
 				((unsigned short *)&fval)[3] );
+#endif
 		return;
 
 	case UNLONG:
@@ -1333,7 +1366,7 @@ register union tree *tree;
 			if (tree->t.tr1->t.op != CON)
 				goto illinit;
 			if (uns(tree->t.tr1))
-				lval = (unsigned)tree->t.tr1->c.value;
+				lval = (tuint)tree->t.tr1->c.value;
 			else
 				lval = tree->t.tr1->c.value;
 		} else if (tree->t.op==LCON)

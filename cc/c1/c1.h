@@ -5,8 +5,24 @@
 #include <stdio.h>
 #include <setjmp.h>
 
-#define	LTYPE	long	/* change to int for no long consts */
+/*
+ * Target integer types, as in c0: a variable holding a value that is an
+ * int, unsigned or long on the object machine is declared with one of
+ * these, so a compiler built on a host with wider types computes what the
+ * target-built compiler computes.  See host.h.
+ */
+#ifdef	CCHOST
+#include "host.h"
+#else
+typedef	int	tint;
+typedef	unsigned tuint;
+typedef	long	tlong;
+typedef	unsigned long tulong;
+#define	ALLOCROUND(n)	(((n)+1) & ~1)
 #define	NULL	0
+#endif
+
+#define	LTYPE	tlong	/* change to int for no long consts */
 #define	TNULL	(union tree *)NULL
 #define	UNS(x)	((unsigned short)(x))
 
@@ -29,8 +45,8 @@ struct	tname {
 	int	type;
 	char	class;
 	char	regno;
-	int	offset;
-	int	nloc;
+	tint	offset;
+	tint	nloc;
 };
 
 /*
@@ -41,7 +57,7 @@ struct	xtname {
 	int	type;
 	char	class;
 	char	regno;
-	int	offset;
+	tint	offset;
 	char	*name;
 };
 
@@ -51,7 +67,7 @@ struct	xtname {
 struct	tconst {
 	int	op;
 	int	type;
-	int	value;
+	tint	value;
 };
 
 /*
@@ -69,7 +85,7 @@ struct	lconst {
 struct	ftconst {
 	int	op;
 	int	type;
-	int	value;
+	tint	value;
 	double	fvalue;
 };
 
@@ -82,7 +98,7 @@ struct	fasgn {
 	int	degree;
 	union	tree *tr1;
 	union	tree *tr2;
-	int	mask;
+	tint	mask;
 };
 
 union	tree {
@@ -116,7 +132,7 @@ struct	instab {
 
 struct	swtab {
 	int	swlab;
-	int	swval;
+	tint	swval;
 };
 
 char	maprel[];
@@ -141,7 +157,7 @@ char	*funcbase;
 char	*curbase;
 char	*coremax;
 struct	tconst czero, cone;
-long	totspace;
+tlong	totspace;
 int	regpanic;		/* set when SU register alg. fails */
 int	panicposs;		/* set when there might be need for regpanic */
 jmp_buf	jmpbuf;
