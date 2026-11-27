@@ -5,8 +5,9 @@
 # Each directory has its own Makefile and its own test:
 #
 #   make		build them all
-#   make test		run every test, including the 286 tests through the
-#			port's own as and ld in QEMU
+#   make test		run every test, including float.s against the host's
+#			IEEE arithmetic and the 286 tests through the port's
+#			own as and ld in QEMU
 #
 # The 286 tests also run through nasm and GNU ld, which is the reference
 # path c1's own test uses: two independent ways to build the same image,
@@ -25,6 +26,8 @@ test: all
 		echo "	test $$d"; \
 		$(MAKE) -C $$d test || exit 1; \
 	done
+	@echo "	test lib286 floating point against the host's IEEE"
+	@python3 -I lib286/test/fptest.py
 	@echo "	test tests286 through as and ld"
 	@AS=$(CURDIR)/as/as LD=$(CURDIR)/ld/ld tests286/run.sh
 	@echo "	test tests286 through nasm and GNU ld"

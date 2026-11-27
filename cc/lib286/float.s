@@ -29,9 +29,10 @@
 ;
 ; Arithmetic is done on an unpacked value: a 64-bit mantissa with its
 ; leading 1 at bit 63, a sign, and an unbiased exponent, so that the
-; value is mantissa * 2**(exponent-63).  Bits shifted out of a mantissa
-; during alignment are remembered in sticky, and the last rounding to
-; 53 bits is to nearest, ties to even.  Arithmetic saturates to infinity
+; value is mantissa * 2**(exponent-63).  A bit shifted out of a mantissa
+; is ORed into its lowest bit (a "jammed" sticky bit), which keeps it
+; below the rounding position and lets a subtraction borrow from it; the
+; last rounding to 53 bits is to nearest, ties to even.  Arithmetic saturates to infinity
 ; and underflows to zero or a subnormal; a NaN is treated as an
 ; infinity.
 
@@ -60,7 +61,7 @@
 ; keeps values in ax, cx and dx (and si and di are register variables),
 ; so a helper that changed any of them would corrupt the expression it is
 ; part of; results come back in memory instead.
-%macro	enter	0
+%macro	fenter	0
 	push	bp
 	mov	bp,sp
 	push	ax
@@ -71,7 +72,7 @@
 	push	di
 %endmacro
 
-%macro	leave	0
+%macro	fret	0
 	pop	di
 	pop	si
 	pop	dx
@@ -94,45 +95,62 @@
 	mov	[di+6],ax
 %endmacro
 
-; The 64-bit mantissa at di shifted right one bit, the bit out added
-; to sticky.
-sf_shr1:
-	shr	word [di+R_M3],1
-	rcr	word [di+R_M2],1
-	rcr	word [di+R_M1],1
-	rcr	word [di+R_M0],1
-	adc	word [sticky],0
-	ret
-
-; The mantissa at di shifted right cx bits, all of them to sticky.  A
-; shift of 64 or more leaves the mantissa zero, and sticky set if it
-; was not zero.
+; The mantissa at di shifted right cx bits, any bit shifted out ORed
+; into bit 0.  A shift of 64 or more leaves 1 if the mantissa was not
+; zero, 0 if it was.
+;
+; Jamming the lost bits into bit 0 is what makes the rounding right:
+; the true value and the jammed one lie strictly between the same two
+; even numbers, and every rounding boundary is a multiple of 2**9 even
+; after the one-bit normalization a subtraction or a product can need,
+; so the two always round alike.  A separate flag could not do that for
+; a subtraction, whose true result is below the computed one.
 sf_shrn:
 	push	ax
 	push	cx
 	test	cx,cx
 	jz	.done
+	xor	ax,ax
 	cmp	cx,64
 	jb	.loop
 	mov	ax,[di+R_M0]
 	or	ax,[di+R_M1]
 	or	ax,[di+R_M2]
 	or	ax,[di+R_M3]
-	jz	.clear
-	mov	word [sticky],1
-.clear:
 	mov	word [di+R_M0],0
 	mov	word [di+R_M1],0
 	mov	word [di+R_M2],0
 	mov	word [di+R_M3],0
-	jmp	.done
+	jmp	.jam
 .loop:
-	call	sf_shr1
+	shr	word [di+R_M3],1
+	rcr	word [di+R_M2],1
+	rcr	word [di+R_M1],1
+	rcr	word [di+R_M0],1
+	adc	ax,0
 	dec	cx
 	jnz	.loop
+.jam:
+	test	ax,ax
+	jz	.done
+	or	word [di+R_M0],1
 .done:
 	pop	cx
 	pop	ax
+	ret
+
+; The mantissa at di shifted right cx bits, 0 < cx < 64, truncated: for
+; a conversion to an integer, where nothing lost may show.
+sf_shrt:
+	push	cx
+.loop:
+	shr	word [di+R_M3],1
+	rcr	word [di+R_M2],1
+	rcr	word [di+R_M1],1
+	rcr	word [di+R_M0],1
+	dec	cx
+	jnz	.loop
+	pop	cx
 	ret
 
 ; The mantissa at di shifted left until bit 63 is set or it is zero, the
@@ -213,7 +231,7 @@ sf_unpk:
 	mov	word [di+R_M3],0
 	jmp	.done
 .notzero:
-	cmp	ax,0x7fff
+	cmp	ax,0x7ff
 	je	.huge
 	sub	ax,1023
 	mov	[di+R_EXP],ax
@@ -227,7 +245,7 @@ sf_unpk:
 	ret
 
 ; di = an unpacked value, si = where its double goes.  Rounds to 53 bits
-; to nearest, ties to even, sticky the bits already lost.
+; to nearest, ties to even; a bit already lost is jammed into bit 0.
 sf_pack:
 	push	ax
 	push	bx
@@ -257,10 +275,8 @@ sf_pack:
 	cmp	ax,0x400
 	jb	.drop
 	ja	.up
-	test	word [di+R_M0],0x800
-	jnz	.up
-	cmp	word [sticky],0
-	je	.drop
+	test	word [di+R_M0],0x800	; a tie: to even
+	jz	.drop
 .up:
 	add	word [di+R_M0],0x800
 	adc	word [di+R_M1],0
@@ -335,37 +351,37 @@ sf_pack:
 ; --- loading and storing ---
 
 fldd:
-	enter
+	fenter
 	mov	di,[bp+4]
 	mov	si,[bp+6]
 	mov8
-	leave
+	fret
 
 fstd:
-	enter
+	fenter
 	mov	si,[bp+4]
 	mov	di,[bp+6]
 	mov8
-	leave
+	fret
 
 fzero:
-	enter
+	fenter
 	mov	di,[bp+4]
 	mov	word [di],0
 	mov	word [di+2],0
 	mov	word [di+4],0
 	mov	word [di+6],0
-	leave
+	fret
 
 fneg:
-	enter
+	fenter
 	mov	di,[bp+4]
 	xor	word [di+6],0x8000
-	leave
+	fret
 
 ; a float to a double: exact
 fldf:
-	enter
+	fenter
 	mov	bx,[bp+6]
 	mov	ax,[bx]
 	mov	dx,[bx+2]
@@ -406,12 +422,11 @@ fldf:
 	mov	di,ua
 	mov	si,[bp+4]
 	call	sf_pack
-	leave
+	fret
 
 ; a double to a float, rounded to nearest
 fstf:
-	enter
-	mov	word [sticky],0
+	fenter
 	mov	si,[bp+4]
 	mov	di,ua
 	call	sf_unpk
@@ -433,23 +448,17 @@ fstf:
 	or	ax,[di+R_M2]
 	or	ax,[di+R_M3]
 	jz	.zero
-	mov	ax,[di+R_M0]
-	or	ax,[di+R_M1]
+	mov	cx,[di+R_M0]		; cx: the bits below the round bit
+	or	cx,[di+R_M1]
 	mov	bx,[di+R_M2]
 	and	bx,0x7f
-	or	ax,bx
-	jnz	.stky
-	cmp	word [sticky],0
-	je	.nostky
-.stky:
-	mov	word [sticky],1
-.nostky:
-	test	word [di+R_M2],0x80
+	or	cx,bx
+	test	word [di+R_M2],0x80	; the round bit
 	jz	.drop
-	test	word [di+R_M2],0x100
-	jnz	.up
-	cmp	word [sticky],0
-	je	.drop
+	test	cx,cx
+	jnz	.up			; above half way
+	test	word [di+R_M2],0x100	; a tie: to even
+	jz	.drop
 .up:
 	add	word [di+R_M2],0x100
 	adc	word [di+R_M3],0
@@ -507,12 +516,12 @@ fstf:
 	mov	[si+2],bx
 	mov	word [si],0
 .done:
-	leave
+	fret
 
 ; --- comparison ---
 
 fcmp:
-	enter
+	fenter
 	mov	si,[bp+4]
 	lea	di,[bp+6]
 	mov	ax,[si+6]
@@ -577,7 +586,7 @@ fcmp:
 	neg	ax
 .ret:
 	mov	[fcmpres],ax
-	leave
+	fret
 
 ; --- addition and subtraction ---
 
@@ -587,8 +596,7 @@ fadd:
 fsub:
 	mov	word [fsubf],1
 sf_addsub:
-	enter
-	mov	word [sticky],0
+	fenter
 	mov	si,[bp+4]
 	mov	di,ua
 	call	sf_unpk
@@ -600,7 +608,14 @@ sf_addsub:
 	xor	word [ub+R_SGN],1
 .nosub:
 	cmp	word [ub+R_EXP],E_ZERO
-	je	.packa
+	jne	.bnz
+	; b is zero: the answer is a, and for two zeros -0 only if both are
+	cmp	word [ua+R_EXP],E_ZERO
+	jne	.packa
+	mov	ax,[ub+R_SGN]
+	and	[ua+R_SGN],ax
+	jmp	.packa
+.bnz:
 	cmp	word [ua+R_EXP],E_ZERO
 	jne	.both
 	; a is zero: the answer is b
@@ -645,7 +660,9 @@ sf_addsub:
 	rcr	word [ua+R_M2],1
 	rcr	word [ua+R_M1],1
 	rcr	word [ua+R_M0],1
-	adc	word [sticky],0
+	jnc	.nojam
+	or	word [ua+R_M0],1
+.nojam:
 	inc	word [ua+R_EXP]
 	jmp	.packa
 .subt:
@@ -692,13 +709,12 @@ sf_addsub:
 	mov	si,[bp+4]
 	call	sf_pack
 .done:
-	leave
+	fret
 
 ; --- multiplication ---
 
 fmul:
-	enter
-	mov	word [sticky],0
+	fenter
 	mov	si,[bp+4]
 	mov	di,ua
 	call	sf_unpk
@@ -719,7 +735,7 @@ fmul:
 	or	ax,[prod+4]
 	or	ax,[prod+6]
 	jz	.nost
-	mov	word [sticky],1
+	or	word [prod+8],1		; the low half, jammed
 .nost:
 	mov	ax,[prod+8]
 	mov	[ua+R_M0],ax
@@ -753,7 +769,7 @@ fmul:
 	mov	di,ua
 	mov	si,[bp+4]
 	call	sf_pack
-	leave
+	fret
 
 ; prod = the 64-bit mantissas of ua and ub multiplied: eight words.
 sf_mul64:
@@ -813,8 +829,7 @@ sf_mul64:
 ; --- division ---
 
 fdiv:
-	enter
-	mov	word [sticky],0
+	fenter
 	mov	si,[bp+4]
 	mov	di,ua
 	call	sf_unpk
@@ -862,10 +877,10 @@ fdiv:
 	mov	di,ua
 	mov	si,[bp+4]
 	call	sf_pack
-	leave
+	fret
 
-; quo = floor(ua.m * 2**63 / ub.m), rem what is left, sticky set if it is
-; not zero.  Both mantissas are normalized, so the quotient is between
+; quo = floor(ua.m * 2**63 / ub.m), with bit 0 jammed if the remainder
+; is not zero.  Both mantissas are normalized, so the quotient is between
 ; 2**62 and 2**64.
 sf_div64:
 	push	ax
@@ -974,7 +989,7 @@ sf_div64:
 	or	ax,[rem+4]
 	or	ax,[rem+6]
 	jz	.nost
-	mov	word [sticky],1
+	or	word [quo+0],1
 .nost:
 	pop	di
 	pop	si
@@ -995,8 +1010,13 @@ sf_toint:
 	mov	cx,63
 	sub	cx,[ua+R_EXP]
 	js	.zero
+	cmp	cx,64
+	jae	.zero
 	mov	di,ua
-	call	sf_shrn
+	test	cx,cx
+	jz	.whole
+	call	sf_shrt
+.whole:
 	mov	ax,[ua+R_M0]
 	mov	dx,[ua+R_M1]
 	mov	cx,[ua+R_SGN]
@@ -1015,36 +1035,36 @@ sf_toint:
 	jmp	.ret
 
 fint:
-	enter
+	fenter
 	mov	si,[bp+4]
 	mov	di,ua
 	call	sf_unpk
 	call	sf_toint
 	mov	word [fres+2],0
-	leave
+	fret
 
 flng:
-	enter
+	fenter
 	mov	si,[bp+4]
 	mov	di,ua
 	call	sf_unpk
 	call	sf_toint
-	leave
+	fret
 
 fif:
-	enter
+	fenter
 	mov	ax,[bp+6]
 	cwd
 	jmp	sf_fromlong
 
 flf:
-	enter
+	fenter
 	mov	ax,[bp+6]
 	mov	dx,[bp+8]
 	jmp	sf_fromlong
 
 fulf:
-	enter
+	fenter
 	mov	ax,[bp+6]
 	mov	dx,[bp+8]
 	; magnitude as it is, sign 0
@@ -1084,7 +1104,7 @@ sf_frommag:
 	call	sf_pack
 	pop	di
 	pop	si
-	leave
+	fret
 
 	section	.bss
 fltacc:	resb	32			; the four accumulators
@@ -1093,7 +1113,6 @@ ub:	resb	RSIZE
 prod:	resb	16			; a product, eight words
 quo:	resb	8
 rem:	resb	8
-sticky:	resw	1
 fsubf:	resw	1
 fptr:	resw	1			; a destination between two helpers
 fres:	resw	2			; an int or long a helper returned
