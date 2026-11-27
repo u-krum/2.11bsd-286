@@ -341,6 +341,12 @@ pf:
 	case 'X':
 	case 'Y':
 	case 'T':
+	case '$':
+	case '~':
+	case '`':
+	case '=':
+	case '|':
+	case '{':
 		snlflg++;
 		break;
 

@@ -31,9 +31,13 @@ double	atof(const char *);
 int	error(char *, ...);
 
 /*
- * The PDP-11's floating formats: c1 prints float and double constants as
- * the 16-bit words the target stores, high word first.  The native c1
- * reinterpreted its own doubles; the host converts its IEEE ones.
+ * The PDP-11's floating formats, which the c1-pdp11 tag's build still
+ * uses: c1 prints float and double constants as the 16-bit words the
+ * target stores, high word first.
  */
 void	fp11d(double, tuint *);		/* 4 words, D format */
 void	fp11f(double, tuint *);		/* 2 words, F format */
+
+/* The 286's: IEEE, the host's own, low word first (docs/ABI.md). */
+void	ieeed(double, tuint *);		/* 4 words */
+void	ieeef(double, tuint *);		/* 2 words */

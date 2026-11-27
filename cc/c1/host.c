@@ -100,3 +100,31 @@ fp11f(double d, tuint *w)
 	w[0] = u >> 48;
 	w[1] = u >> 32;
 }
+
+/*
+ * IEEE words, low word first: what a 286 float or double constant is.
+ * The host is little-endian where this matters, and the target is too.
+ */
+void
+ieeed(double d, tuint *w)
+{
+	unsigned char b[8];
+	int i;
+
+	memcpy(b, &d, sizeof(b));
+	for (i = 0; i < 4; i++)
+		w[i] = b[2*i] | b[2*i+1] << 8;
+}
+
+void
+ieeef(double d, tuint *w)
+{
+	float f;
+	unsigned char b[4];
+	int i;
+
+	f = d;
+	memcpy(b, &f, sizeof(b));
+	for (i = 0; i < 2; i++)
+		w[i] = b[2*i] | b[2*i+1] << 8;
+}

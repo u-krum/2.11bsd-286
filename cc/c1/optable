@@ -33,6 +33,17 @@
  *	U1	R = the long in R:R+ / A2, for a pointer difference
  *	U2	move the long a helper returned in ax:dx to R:R+
  *	< >	a word pushed, a word popped: c1 counts the stack
+ *	@ &	the accumulator of R (R1): fltacc+0 and +8, one of four
+ *		8-byte doubles.  @+ @++ @+++ are its later words, as a
+ *		memory operand's A1+ and A1++ are
+ *	$1 $2	the address of operand A1 or A2, pushed
+ *	~1 ~2	operand A1 or A2 loaded into the accumulator of R (R1),
+ *		widened if it is a float; {1 {2 stores it back, narrowed
+ *	` `i	the floating-point helper for this operator, on the
+ *		accumulator of R and what the entry pushed at [bp+6], or
+ *		on the address the entry pushed, for `i (a store)
+ *	=	` for a comparison: the flags are set from its result
+ *	| |1	the int, or the long, a helper left in ax (dx:ax), into R
  *
  * A long is two words, low first, in memory and in a register pair:
  * A1 and R are the low words, A1+ and R+ the high.  Where c1 has taken
@@ -45,6 +56,13 @@
  * it with Q just before it uses it, and may use it freely otherwise.
  * The 286 has no memory-to-memory moves: one operand of anything is a
  * register or an immediate.
+ *
+ * There is no floating point either (docs/ABI.md section 5): a double
+ * lives in one of the accumulators, never in a register, and every
+ * operation is a call to a helper in cc/lib286/float.s.  The helpers
+ * keep ax, bx, cx and dx, so an entry can push an operand with `push`
+ * and call, and no value c1 is holding is lost.  A float is computed as
+ * a double and only narrowed when it is stored.
  */
 
 struct table regtab[] = {
@@ -86,6 +104,11 @@ struct table regtab[] = {
 	{74,cr72},
 	{119,cr72},
 	{120,cr72},
+	{51,cr51},
+	{52,cr52},
+	{56,cr56},
+	{57,cr57},
+	{127,cr127},
 	{58,cr58},
 	{59,cr59},
 	{91,cr45},
@@ -174,6 +197,16 @@ cr106:
 	mov	R.,#1
 	xor	R^,R^
 
+%ad,n
+%af,n
+	~1
+
+%nd*,n
+%nf*,n
+	F*
+	Q
+	~1
+
 %n,n
 	F
 
@@ -235,6 +268,18 @@ cr80:
 	S
 	>pop	bx
 	mov	#1,R.
+
+%ad,nf
+%af,nf
+	S
+	{1
+
+%nd*,nf
+%nf*,nf
+	FS*
+	S
+	>pop	bx
+	{1
 
 /* +, - */
 cr40:
@@ -298,6 +343,38 @@ cr40:
 	F
 	>pop	bx
 	I	R,bx
+
+%nf,ad
+	<push	A2+++
+	<push	A2++
+	<push	A2+
+	<push	A2
+	F
+	`
+
+%nf,ef
+	F
+	S1
+	<push	word [&+++]
+	<push	word [&++]
+	<push	word [&+]
+	<push	word [&]
+	`
+
+%nf,nd*
+	F
+	S1*
+	Q1
+	<push	#2+++
+	<push	#2++
+	<push	#2+
+	<push	#2
+	`
+
+%nf,nf
+	SS
+	F
+	`
 
 /* &, |, ^ */
 cr47:
@@ -363,6 +440,12 @@ cr37:
 	F
 	neg	R
 
+%nf,n
+	F
+	push	word @
+	call	fneg
+	add	sp,2
+
 /* ~ */
 cr38:
 %nl,n
@@ -377,6 +460,66 @@ cr38:
 
 /* ++, -- prefix, with the value wanted */
 cr30:
+%ad,nf
+	SS
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldd
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstd
+	add	sp,4
+
+%nd*,nf
+	SS
+	F*
+	Q
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldd
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstd
+	add	sp,4
+
+%af,nf
+	SS
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldf
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstf
+	add	sp,4
+
+%nf*,nf
+	SS
+	F*
+	Q
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldf
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstf
+	add	sp,4
+
 %al,c
 %aul,c
 	I	A1,A2
@@ -455,6 +598,66 @@ cr32:
 
 /* +=, -= with the value wanted */
 cr70:
+%ad,nf
+	SS
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldd
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstd
+	add	sp,4
+
+%nd*,nf
+	SS
+	F*
+	Q
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldd
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstd
+	add	sp,4
+
+%af,nf
+	SS
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldf
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstf
+	add	sp,4
+
+%nf*,nf
+	SS
+	F*
+	Q
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldf
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstf
+	add	sp,4
+
 %al,nl
 %al,nul
 %aul,nl
@@ -590,6 +793,98 @@ cr58:
 	mov	R+,R
 	sar	R+,15
 
+/* int to double, from memory, through bx or a register */
+cr51:
+%aw,n
+	push	A1
+	push	word @
+	call	fif
+	add	sp,4
+
+%nw*,n
+	F*
+	Q
+	push	#1
+	push	word @
+	call	fif
+	add	sp,4
+
+%n,n
+	F
+	push	R
+	push	word @
+	call	fif
+	add	sp,4
+
+/* double to int */
+cr52:
+%nf,n
+	F
+	push	word @
+	call	fint
+	add	sp,2
+	|
+
+/* double to long */
+cr56:
+%nf,n
+	F
+	push	word @
+	call	flng
+	add	sp,2
+	|1
+
+/* long to double */
+cr57:
+%al,n
+%aul,n
+	push	A1+
+	push	A1
+	push	word @
+	call	flf
+	add	sp,6
+
+%nl*,n
+%nul*,n
+	F*
+	Q
+	push	#1+
+	push	#1
+	push	word @
+	call	flf
+	add	sp,6
+
+%nl,n
+%nul,n
+	FS
+	push	word @
+	call	flf
+	add	sp,6
+
+/* unsigned long to double */
+cr127:
+%aul,n
+	push	A1+
+	push	A1
+	push	word @
+	call	fulf
+	add	sp,6
+
+%nul*,n
+	F*
+	Q
+	push	#1+
+	push	#1
+	push	word @
+	call	fulf
+	add	sp,6
+
+%nul,n
+	FS
+	push	word @
+	call	fulf
+	add	sp,6
+
 /* long to int: the low word; otherwise rcexpr takes it from R */
 cr59:
 %al,n
@@ -693,6 +988,38 @@ cr16:
 
 /* *: by a constant in any register, otherwise through ax and dx */
 cr42:
+%nf,ad
+	<push	A2+++
+	<push	A2++
+	<push	A2+
+	<push	A2
+	F
+	`
+
+%nf,ef
+	F
+	S1
+	<push	word [&+++]
+	<push	word [&++]
+	<push	word [&+]
+	<push	word [&]
+	`
+
+%nf,nd*
+	F
+	S1*
+	Q1
+	<push	#2+++
+	<push	#2++
+	<push	#2+
+	<push	#2
+	`
+
+%nf,nf
+	SS
+	F
+	`
+
 %n,c
 	F
 	imul	R,R,A2
@@ -714,6 +1041,38 @@ cr42:
 
 /* /, %, and unsigned / and %: through ax and dx */
 cr43:
+%nf,ad
+	<push	A2+++
+	<push	A2++
+	<push	A2+
+	<push	A2
+	F
+	`
+
+%nf,ef
+	F
+	S1
+	<push	word [&+++]
+	<push	word [&++]
+	<push	word [&+]
+	<push	word [&]
+	`
+
+%nf,nd*
+	F
+	S1*
+	Q1
+	<push	#2+++
+	<push	#2++
+	<push	#2+
+	<push	#2
+	`
+
+%nf,nf
+	SS
+	F
+	`
+
 %n,aw
 	F
 	W2
@@ -731,6 +1090,66 @@ cr43:
 
 /* *=, /=, %=, unsigned /= and %=, with the value wanted */
 cr72:
+%ad,nf
+	SS
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldd
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstd
+	add	sp,4
+
+%nd*,nf
+	SS
+	F*
+	Q
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldd
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstd
+	add	sp,4
+
+%af,nf
+	SS
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldf
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstf
+	add	sp,4
+
+%nf*,nf
+	SS
+	F*
+	Q
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldf
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstf
+	add	sp,4
+
 %aw,aw
 	mov	R,A1
 	W2
@@ -870,8 +1289,62 @@ ci80:
 	>pop	bx
 	mov	#1,R.
 
+%ad,nf
+%af,nf
+	S
+	{1
+
+%nd*,nf
+%nf*,nf
+	FS*
+	S
+	>pop	bx
+	{1
+
 /* +=, -=, and ++, -- either way, for effect */
 ci70:
+%ad,nf
+	SS
+	$1
+	`i
+
+%nd*,nf
+	SS
+	F*
+	Q
+	$1
+	`i
+
+%af,nf
+	SS
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldf
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstf
+	add	sp,4
+
+%nf*,nf
+	SS
+	F*
+	Q
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldf
+	add	sp,4
+	`
+	push	word [fptr]
+	push	word @
+	call	fstf
+	add	sp,4
+
 %al,rl
 %aul,rl
 	I	A1,A2
@@ -1161,6 +1634,46 @@ struct table cctab[] = {
  * first operand of cmp or test, so a constant is moved to bx first.
  */
 cc60:
+%nf,z
+	F
+	<push	word 0
+	<push	word 0
+	<push	word 0
+	<push	word 0
+	=
+
+%nf,ad
+	<push	A2+++
+	<push	A2++
+	<push	A2+
+	<push	A2
+	F
+	=
+
+%nf,ef
+	F
+	S1
+	<push	word [&+++]
+	<push	word [&++]
+	<push	word [&+]
+	<push	word [&]
+	=
+
+%nf,nd*
+	F
+	S1*
+	Q1
+	<push	#2+++
+	<push	#2++
+	<push	#2+
+	<push	#2
+	=
+
+%nf,nf
+	SS
+	F
+	=
+
 %al,z
 %aul,z
 	cmp	A1+,0

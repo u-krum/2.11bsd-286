@@ -178,9 +178,38 @@ the PDP-11.
   across one. Multiplication gives the low 32 bits, the same signed or not;
   division truncates toward zero and a remainder has the dividend's sign.
 - **All floating point** is helper calls on IEEE values: arithmetic,
-  comparison and conversion to and from integers. Their calling convention
-  is set when c1's floating-point tables are written, and recorded here.
-  As in K&R C, arithmetic is done in `double`.
+  comparison, and conversion to and from integers, in `cc/lib286/float.s`.
+  As in K&R C, arithmetic is done in `double`: a `float` is widened when it
+  is loaded and narrowed when it is stored.
+
+  The 286 has no floating-point registers, so a value c1 is working with
+  lives in one of four 8-byte accumulators, `fltacc+0`, `+8`, `+16` and
+  `+24`, numbered like c1's registers. Every operation is a call, with the
+  accumulator's address as the first argument:
+
+  | | arguments | result |
+  |---|---|---|
+  | `fadd`, `fsub`, `fmul`, `fdiv` | a pointer `a` to a `double`, then a `double` `v` by value | `*a = *a op v` |
+  | `fcmp` | as above | -1, 0 or 1 at `fcmpres`, a word |
+  | `fneg`, `fzero` | a pointer `a` | `*a = -*a`, `*a = 0.0` |
+  | `fldd`, `fldf` | a pointer `a`, a pointer `p` to the value | `*a = *p`, a `float` widened |
+  | `fstd`, `fstf` | the same, reversed | `*p = *a`, a `float` narrowed |
+  | `fint`, `flng` | a pointer `a` | the `int` at `fres`, the `long` at `fres` and `fres+2` |
+  | `fif`, `flf`, `fulf` | a pointer `a`, then an `int`, `long` or `unsigned long` | `*a = ` that value as a `double` |
+
+  These helpers keep every register: `ax`, `bx`, `cx`, `dx`, `si`, `di` and
+  `bp` are all as they were on return, and a result c1 needs beyond that is
+  in memory. That is unlike the `long` helpers above, and it is deliberate:
+  c1 keeps values in `ax`, `cx` and `dx` while it works through an
+  expression, and a floating-point operation can fall anywhere in one, so a
+  helper that clobbered them would have to be spilled around. Pushing the
+  operands and calling is all a caller has to do; `bx` carries a pointer to
+  an operand, since it holds no value between code table entries (§3).
+
+  A caller pops the arguments as §4 says: 10 bytes for a binary operation
+  (a pointer and the second operand), 4 for `fldd`/`fstd`, 2 for the rest.
+  Arithmetic saturates to an infinity, underflows to zero or a subnormal,
+  rounds to nearest with ties to even, and treats a NaN as an infinity.
 - **Integer division by zero** raises the processor's divide error, which the
   kernel delivers as `SIGFPE`.
 

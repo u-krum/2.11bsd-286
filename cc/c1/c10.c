@@ -64,12 +64,10 @@ char	*argv[];
 	section('t');
 	getree();
 	/*
-	 * If any floating-point instructions
-	 * were used, generate a reference that
-	 * pulls in the floating-point part of printf.
+	 * nfloat says a floating-point operation was compiled; the helpers
+	 * are in cc/lib286/float.s, which is linked with every program, so
+	 * there is no flag to reference as there was on the PDP-11.
 	 */
-	if (nfloat)
-		refname("fltused");
 	/*
 	 * tack on the string file.
 	 */
@@ -194,6 +192,7 @@ struct table *atable;
 {
 	register r;
 	int modf, nargs, recurf;
+	int i;
 	register union tree *tree;
 	register struct table *table;
 
@@ -255,7 +254,19 @@ again:
 	 */
 	case RFORCE:
 		tree = tree->t.tr1;
-		if((r=rcexpr(tree, regtab, reg)) != 0)
+		r = rcexpr(tree, regtab, reg);
+		if (isfloat(tree)) {
+			/*
+			 * A floating-point result goes in dx:cx:bx:ax, the
+			 * highest word in dx (docs/ABI.md section 4).
+			 */
+			if (r != 0)
+				movreg(r, 0, tree);
+			printf("mov\tax,word [fltacc]\n");
+			printf("mov\tcx,word [fltacc+2]\n");
+			printf("mov\tbx,word [fltacc+4]\n");
+			printf("mov\tdx,word [fltacc+6]\n");
+		} else if (r != 0)
 			movreg(r, 0, tree);
 		return(0);
 
@@ -330,6 +341,16 @@ again:
 			error("compiler botch: call");
 		popstk(r);
 		nstack -= nargs;
+		/*
+		 * A floating-point result comes back in dx:cx:bx:ax;
+		 * c1 wants it in accumulator reg.
+		 */
+		if (isfloat(tree)) {
+			printf("mov\tword [fltacc+%d],ax\n", 8*reg);
+			printf("mov\tword [fltacc+%d],cx\n", 8*reg+2);
+			printf("mov\tword [fltacc+%d],bx\n", 8*reg+4);
+			printf("mov\tword [fltacc+%d],dx\n", 8*reg+6);
+		}
 		if (table==efftab || table==regtab)
 			return(0);
 		r = 0;
@@ -412,18 +433,38 @@ again:
 			dbprint(tree->t.op);
 			/*
 			 * A long pushed is high word first, so the low word
-			 * ends at the lower address (docs/ABI.md section 4).
+			 * ends at the lower address (docs/ABI.md section 4);
+			 * a float is pushed as the double it was computed
+			 * as, the same way.
 			 */
 			if (table==sptab || table==lsptab) {
-				if (tree->t.type==LONG || tree->t.type==UNLONG){
-					printf("push\t%s\n", regname[r+1]);
+				if (isfloat(tree)) {
+					for (i=6; i>=0; i-=2) {
+						printf("push\tword [fltacc+%d]\n",
+							8*r+i);
+						nstack++;
+					}
+				} else {
+					if (tree->t.type==LONG
+					 || tree->t.type==UNLONG) {
+						printf("push\t%s\n", regname[r+1]);
+						nstack++;
+					}
+					printf("push\t%s\n", regname[r]);
 					nstack++;
 				}
-				printf("push\t%s\n", regname[r]);
-				nstack++;
 			}
-			if (table==cctab || table==cregtab)
-				printf("test\t%s,%s\n", regname[r], regname[r]);
+			if (table==cctab || table==cregtab) {
+				if (isfloat(tree)) {
+					printf("push\tword 0\npush\tword 0\n");
+					printf("push\tword 0\npush\tword 0\n");
+					printf("push\tword fltacc+%d\n", 8*r);
+					printf("call\tfcmp\nadd\tsp,10\n");
+					printf("cmp\tword [fcmpres],0\n");
+				} else
+					printf("test\t%s,%s\n", regname[r],
+						regname[r]);
+			}
 			return(r);
 		}
 	}
@@ -468,7 +509,7 @@ cexpr(tree, table, areg)
 register union tree *tree;
 struct table *table;
 {
-	int c, r;
+	int c, r, m;
 	register union tree *p, *p1;
 	struct table *ctable;
 	union tree *p2;
@@ -638,9 +679,16 @@ loop:
 			c++;
 			string++;
 		}
+		/*
+		 * A1+ is a long's high word; for a double, A1++, A1+++ are
+		 * the words above it (pname reads the count from flag).
+		 */
 		if (*string=='+') {
-			c = 100;
-			string++;
+			c = 99;
+			while (*string=='+') {
+				c++;
+				string++;
+			}
 		}
 		pname(p, c);
 		goto loop;
@@ -720,7 +768,12 @@ loop:
 			ctable = sptab;
 		if ((c&04)!=0)
 			ctable = cctab;
-		if ((flag&01) && ctable==regtab && (c&01)==0
+		/*
+		 * The PDP-11 wanted the left operand of a divide in a
+		 * register with the flags set; a float has no flags to set,
+		 * and cregtab is not a table the 286 has.
+		 */
+		if ((flag&01) && ctable==regtab && (c&01)==0 && !isfloat(tree)
 		  && ((c&040)||tree->t.op==DIVIDE||tree->t.op==MOD
 		   || tree->t.op==ASDIV||tree->t.op==ASMOD||tree->t.op==ITOL))
 			ctable = cregtab;
@@ -865,9 +918,9 @@ loop:
 	nmbr:
 		printf("%s [bx", psize(p));
 		c = 0;
-		if (*string=='+') {
+		while (*string=='+') {
+			c += 2;
 			string++;
-			c = 2;
 		}
 		p = p->t.tr1;
 		if (!ptrwhole && collcon(p)) {
@@ -881,6 +934,81 @@ loop:
 		poffs((tint)c);
 		putchar(']');
 		goto loop;
+
+	/*
+	 * @ and &: the accumulator of R or R1, fltacc+0, +8 and so on, which
+	 * is passed to the floating-point helpers; a '+' adds a later word
+	 * of the value, as A1+++ does for an operand.
+	 */
+	case '@':
+	case '&':
+		r = (c=='@'? reg: reg1) * 8;
+		while (*string=='+') {
+			r += 2;
+			string++;
+		}
+		printf("fltacc+%d", r);
+		goto loop;
+
+	/*
+	 * $1, $2: the address of operand A1 or A2 pushed, to store through
+	 * or to hand to a helper.  ~1, ~2: operand A1 or A2 loaded into
+	 * accumulator R or R1, widened if it is a float.  {1, {2:
+	 * accumulator R or R1 stored to A1 or A2, narrowed if it is a float.
+	 */
+	case '$':
+		p = *string++=='1'? p1: p2;
+		pushadr(p, ptrwhole);
+		goto loop;
+
+	case '~':
+	case '{':
+		m = c;
+		c = *string++;
+		p = c=='1'? p1: p2;
+		r = (c=='1'? reg: reg1) * 8;
+		pushadr(p, ptrwhole);
+		printf("push\tword fltacc+%d\n", r);
+		if (m=='~')
+			printf("call\t%s\n", p->t.type==FLOAT? "fldf": "fldd");
+		else
+			printf("call\t%s\n", p->t.type==FLOAT? "fstf": "fstd");
+		printf("add\tsp,4\n");
+		goto loop;
+
+	/*
+	 * `: the floating-point helper for this operator, on accumulator R
+	 * and the second operand, which the table has pushed at [bp+6]; `i
+	 * works on the address the table pushed instead, to store through.
+	 * = is ` for a comparison, with the flags set from its result.
+	 */
+	case '`':
+		if (*string!='i')
+			printf("push\tword fltacc+%d\n", reg*8);
+		else
+			string++;
+		printf("call\t%s\nadd\tsp,10\n", fhelp(tree->t.op));
+		nstack -= 4;
+		goto loop;
+
+	case '=':
+		printf("push\tword fltacc+%d\n", reg*8);
+		printf("call\tfcmp\nadd\tsp,10\ncmp\tword [fcmpres],0\n");
+		nstack -= 4;
+		goto loop;
+
+	/*
+	 * |, |1: the int, or the long, a helper returned in ax (dx:ax),
+	 * into R (R:R+); nothing to do when that is where it already is.
+	 */
+	case '|':
+		printf("mov\t%s,word [fres]\n", regname[reg]);
+		if (*string=='1') {
+			string++;
+			printf("mov\t%s,word [fres+2]\n", regname[reg+1]);
+		}
+		goto loop;
+
 
 	/*
 	 * Certain adjustments for / %
@@ -966,12 +1094,13 @@ register union tree *p;
 #ifdef	CCHOST
 	tuint w[4];
 
-	fp11d(p->f.fvalue, w);
-	printf(".data\nL%d:%o;%o;%o;%o\n.text\n", p->f.value,
-		w[0], w[1], w[2], w[3]);
+	ieeed(p->f.fvalue, w);
+	printf("section\t.data\nL%d:\n", p->f.value);
+	printf("\tdw\t%u,%u,%u,%u\nsection\t.text\n", w[0], w[1], w[2], w[3]);
 #else
 /* nonportable */
-	printf(".data\nL%d:%o;%o;%o;%o\n.text\n", p->f.value,
+	printf("section\t.data\nL%d:\n", p->f.value);
+	printf("\tdw\t%u,%u,%u,%u\nsection\t.text\n",
 		((unsigned short *)&(p->f.fvalue))[0],
 		((unsigned short *)&(p->f.fvalue))[1],
 		((unsigned short *)&(p->f.fvalue))[2],
@@ -1399,23 +1528,24 @@ register union tree *tree;
 			fval = tree->t.tr1->l.lvalue;
 		} else
 			goto illinit;
+		/* IEEE words, low first: docs/ABI.md section 2 */
 #ifdef	CCHOST
 		if (type==FLOAT) {
-			fp11f(fval, w);
-			printf("%o; %o\n", w[0], w[1]);
+			ieeef(fval, w);
+			printf("dw\t%u, %u\n", w[0], w[1]);
 		} else {
-			fp11d(fval, w);
-			printf("%o; %o; %o; %o\n", w[0], w[1], w[2], w[3]);
+			ieeed(fval, w);
+			printf("dw\t%u, %u, %u, %u\n", w[0], w[1], w[2], w[3]);
 		}
 #else
 		if (type==FLOAT) {
 			sfval = fval;
 /* nonportable */
-			printf("%o; %o\n",
+			printf("dw\t%u, %u\n",
 				((unsigned short *)&sfval)[0],
 				((unsigned short *)&sfval)[1] );
 		} else
-			printf("%o; %o; %o; %o\n",
+			printf("dw\t%u, %u, %u, %u\n",
 				((unsigned short *)&fval)[0],
 				((unsigned short *)&fval)[1],
 				((unsigned short *)&fval)[2],
@@ -1456,9 +1586,18 @@ union tree *tree;
 {
 	register char *s;
 	char c;
+	int i;
 
 	if (r0==r1)
 		return;
+	if (isfloat(tree)) {
+		/* a value in an accumulator: eight bytes, four words */
+		for (i=0; i<8; i+=2) {
+			printf("push\tword [fltacc+%d]\n", 8*r0+i);
+			printf("pop\tword [fltacc+%d]\n", 8*r1+i);
+		}
+		return;
+	}
 	if (tree->t.type==LONG || tree->t.type == UNLONG) {
 		if (r0>=nreg || r1>=nreg) {
 			error("register overflow: compiler error");
@@ -1557,6 +1696,37 @@ union tree *p2;
 		printf("pop\tdx\n");
 	if (sax)
 		printf("pop\tax\n");
+}
+
+/*
+ * The floating-point helper for an operator: the 286 has no floating
+ * point, so every operation is a call (docs/ABI.md section 5).  A helper
+ * leaves ax, bx, cx, dx, si, di and bp as it found them, so a table entry
+ * that calls one never has to spill a value c1 is holding.
+ */
+char *
+fhelp(op)
+{
+	switch (op) {
+	case PLUS:
+	case ASPLUS:
+	case INCBEF:
+	case INCAFT:
+		return("fadd");
+	case MINUS:
+	case ASMINUS:
+	case DECBEF:
+	case DECAFT:
+		return("fsub");
+	case TIMES:
+	case ASTIMES:
+		return("fmul");
+	case DIVIDE:
+	case ASDIV:
+		return("fdiv");
+	}
+	error("compiler error: no floating point helper for op %d", op);
+	return("fadd");
 }
 
 /*

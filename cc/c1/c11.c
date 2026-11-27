@@ -34,8 +34,10 @@ register union tree *t;
  *
  * flag is as on the PDP-11: more than 10 (A1+ in the tables) asks for
  * the second word of a long, which on the 286 is the high word, at +2
- * (docs/ABI.md section 2).  A memory operand always carries its size,
- * so that nasm never has to guess it from a register that is not there.
+ * (docs/ABI.md section 2).  A double's words above it are A1++ (+4) and
+ * A1+++ (+6): flag counts the 2-byte steps past the first word.  A
+ * memory operand always carries its size, so that nasm never has to
+ * guess it from a register that is not there.
  *
  * An expression of function type is a code address: a function's name
  * prints as the bare symbol, for "call _f", and *fp as the word fp
@@ -78,13 +80,17 @@ loop:
 		return;
 
 	case FCON:
-		printf("L%d", (p->c.value>0? p->c.value: -p->c.value));
+		printf("%s [L%d", psize(p),
+			(p->c.value>0? p->c.value: -p->c.value));
+		if (flag>10)
+			poffs((tint)((flag-99)*2));
+		putchar(']');
 		return;
 
 	case NAME:
 		i = p->n.offset;
 		if (flag>10)
-			i += 2;
+			i += (flag-99)*2;
 		if (p->n.class==REG) {
 			if (i)
 				error("Illegal use of register");
@@ -136,6 +142,124 @@ loop:
 		}
 	}
 	error("compiler error: bad pname");
+}
+
+/*
+ * The address of an operand, as an expression a helper can be given or
+ * an lea can use: pname prints "word [<what this prints>]".  whole says
+ * the pointer of a %n* operand was pushed as it stands (SS*, or FS* when
+ * the table says so), and then there is no constant part to add.
+ */
+void
+paddr(p, flag, whole)
+register union tree *p;
+{
+	register tint i;
+
+	switch (p->t.op) {
+
+	case FCON:
+		printf("L%d", (p->c.value>0? p->c.value: -p->c.value));
+		return;
+
+	case NAME:
+		i = p->n.offset;
+		if (flag>10)
+			i += (flag-99)*2;
+		switch (p->n.class) {
+
+		case REG:
+			printf("%s", regname[p->n.nloc]);
+			return;
+
+		case SOFFS:
+		case XOFFS:
+			printf("%s+", regname[p->n.regno]);
+			pbase(p);
+			poffs(i);
+			return;
+
+		case OFFS:
+			printf("%s", regname[p->n.regno]);
+			poffs(i);
+			return;
+
+		case EXTERN:
+		case STATIC:
+			pbase(p);
+			poffs(i);
+			return;
+		}
+		break;
+
+	case AMPER:
+		p = p->t.tr1;
+		if (p->t.op==NAME && (p->n.class==EXTERN || p->n.class==STATIC)) {
+			pbase(p);
+			poffs(p->n.offset);
+			return;
+		}
+		break;
+
+	case STAR:
+		if (p->t.tr1->t.op==CON) {
+			psoct(p->t.tr1->c.value);
+			return;
+		}
+		/* through bx, where Q put the pointer, and its constant part */
+		printf("bx");
+		if (!whole && collcon(p->t.tr1)) {
+			p = p->t.tr1->t.tr2;
+			if (p->t.op==CON)
+				poffs(p->c.value);
+			else if (p->t.op==AMPER) {
+				putchar('+');
+				pname(p, 0);
+			}
+		}
+		return;
+	}
+	error("Compiler error: paddr");
+}
+
+/*
+ * Push the address of operand p, for a helper: the assembler can push a
+ * constant address, and for a %n* operand the pointer is in bx, which is
+ * free to be adjusted.  So no register c1 is holding a value in is
+ * touched.
+ */
+void
+pushadr(p, whole)
+register union tree *p;
+{
+	register union tree *q;
+
+	if (p->t.op==STAR && p->t.tr1->t.op!=CON) {
+		if (!whole && collcon(p->t.tr1)) {
+			q = p->t.tr1->t.tr2;
+			if (q->t.op==CON) {
+				if (q->c.value)
+					printf("add\tbx,%d\n", (tint)q->c.value);
+			} else if (q->t.op==AMPER) {
+				printf("add\tbx,");
+				pname(q, 0);
+				putchar('\n');
+			}
+		}
+		printf("push\tbx\n");
+		return;
+	}
+	if (p->t.op==NAME && (p->n.class==OFFS || p->n.class==SOFFS
+	   || p->n.class==XOFFS)) {
+		/* an address in a register: bx, which no value is kept in */
+		printf("lea\tbx,[");
+		paddr(p, 0, whole);
+		printf("]\npush\tbx\n");
+		return;
+	}
+	printf("push\tword ");
+	paddr(p, 0, whole);
+	putchar('\n');
 }
 
 /*
@@ -727,8 +851,10 @@ again:
 		if ((l1==CON || l1==SFCON) && tree->t.tr2->c.value==0)
 			op += 200;		/* special for ptr tests */
 	}
-	if (isfloat(tree))
-		printf("cfcc\n");
+	/*
+	 * A comparison of floats is a call to fcmp, whose sign in ax the
+	 * table leaves the flags from (the = macro), as an int's cmp does.
+	 */
 	branch(lbl, op, !cond);
 }
 
@@ -1105,8 +1231,6 @@ getree()
 				printf("test\tax,ax\njne\tL%d\njmp\tL%d\n", lbl3, lbl2);
 			} else {
 				rcexpr(tp, cctab, 0);
-				if (isfloat(tp))
-					printf("cfcc\n");
 				printf("jg\tL%d\n", lbl3);
 				printf("jl\tL%d\njmp\tL%d\n", lbl, lbl2);
 			}

@@ -339,6 +339,10 @@ char	jmijeq[] = "js\tL%d\nje";
 char	*helpers[] = {
 	"cret",
 	slmul, sldiv, slrem, uldiv, ulrem, ualdiv, ualrem, almul, aldiv, alrem,
+	"fltacc", "fptr", "fres", "fcmpres",
+	"fadd", "fsub", "fmul", "fdiv", "fcmp", "fneg",
+	"fldd", "fldf", "fstd", "fstf", "fzero",
+	"fint", "flng", "fif", "flf", "fulf",
 	0
 };
 

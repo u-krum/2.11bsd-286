@@ -200,6 +200,9 @@ union	tree *acommute();
 union	tree *lvfield();
 union	tree *paint();
 char	*psize();
+char	*fhelp();
+void	paddr();
+void	pushadr();
 long	ftell();
 
 /*
