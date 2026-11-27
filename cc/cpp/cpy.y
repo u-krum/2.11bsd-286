@@ -1,9 +1,14 @@
 /*
+ * The 2.11BSD grammar (lib/cpp/cpy.y), with two host-build edits:
+ * %term and %binary are spelled %token and %left, and the action
+ * marker "={...}" is "{...}", which is what a modern yacc accepts.
+ */
+/*
  * @(#)cpy.y 1.2 1/2/83
  */
-%term number stop DEFINED
-%term EQ NE LE GE LS RS
-%term ANDAND OROR
+%token number stop DEFINED
+%token EQ NE LE GE LS RS
+%token ANDAND OROR
 %left ','
 %right '='
 %right '?' ':'
@@ -11,73 +16,73 @@
 %left ANDAND
 %left '|' '^'
 %left '&'
-%binary EQ NE
-%binary '<' '>' LE GE
+%left EQ NE
+%left '<' '>' LE GE
 %left LS RS
 %left '+' '-'
 %left '*' '/' '%'
 %right '!' '~' UMINUS
 %left '(' '.'
 %%
-S:	e stop	={return($1);}
+S:	e stop	 {return($1);}
 
 
 e:	  e '*' e
-		={$$ = $1 * $3;}
+		 {$$ = $1 * $3;}
 	| e '/' e
-		={$$ = $1 / $3;}
+		 {$$ = $1 / $3;}
 	| e '%' e
-		={$$ = $1 % $3;}
+		 {$$ = $1 % $3;}
 	| e '+' e
-		={$$ = $1 + $3;}
+		 {$$ = $1 + $3;}
 	| e '-' e
-		={$$ = $1 - $3;}
+		 {$$ = $1 - $3;}
 	| e LS e
-		={$$ = $1 << $3;}
+		 {$$ = $1 << $3;}
 	| e RS e
-		={$$ = $1 >> $3;}
+		 {$$ = $1 >> $3;}
 	| e '<' e
-		={$$ = $1 < $3;}
+		 {$$ = $1 < $3;}
 	| e '>' e
-		={$$ = $1 > $3;}
+		 {$$ = $1 > $3;}
 	| e LE e
-		={$$ = $1 <= $3;}
+		 {$$ = $1 <= $3;}
 	| e GE e
-		={$$ = $1 >= $3;}
+		 {$$ = $1 >= $3;}
 	| e EQ e
-		={$$ = $1 == $3;}
+		 {$$ = $1 == $3;}
 	| e NE e
-		={$$ = $1 != $3;}
+		 {$$ = $1 != $3;}
 	| e '&' e
-		={$$ = $1 & $3;}
+		 {$$ = $1 & $3;}
 	| e '^' e
-		={$$ = $1 ^ $3;}
+		 {$$ = $1 ^ $3;}
 	| e '|' e
-		={$$ = $1 | $3;}
+		 {$$ = $1 | $3;}
 	| e ANDAND e
-		={$$ = $1 && $3;}
+		 {$$ = $1 && $3;}
 	| e OROR e
-		={$$ = $1 || $3;}
+		 {$$ = $1 || $3;}
 	| e '?' e ':' e
-		={$$ = $1 ? $3 : $5;}
+		 {$$ = $1 ? $3 : $5;}
 	| e ',' e
-		={$$ = $3;}
+		 {$$ = $3;}
 	| term
-		={$$ = $1;}
+		 {$$ = $1;}
 term:
 	  '-' term %prec UMINUS
-		={$$ = -$2;}
+		 {$$ = -$2;}
 	| '!' term
-		={$$ = !$2;}
+		 {$$ = !$2;}
 	| '~' term
-		={$$ = ~$2;}
+		 {$$ = ~$2;}
 	| '(' e ')'
-		={$$ = $2;}
+		 {$$ = $2;}
 	| DEFINED '(' number ')'
-		={$$= $3;}
+		 {$$= $3;}
 	| DEFINED number
-		={$$ = $2;}
+		 {$$ = $2;}
 	| number
-		={$$= $1;}
+		 {$$= $1;}
 %%
 # include "yylex.c"

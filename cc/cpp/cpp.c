@@ -153,7 +153,9 @@ STATIC	char	*dirs[10];	/* -I and <> directories */
 char *strdex(), *copy(), *subst(), *trmdir();
 struct symtab *stsym();
 STATIC	int	fin	= STDIN;
-STATIC	FILE	*fout	= stdout;
+/* the host's stdout is not a constant, so this is set in main; the
+/* 2.11BSD build could write "= stdout" and this one cannot */
+STATIC	FILE	*fout;
 STATIC	int	nd	= 1;
 STATIC	int	pflag;	/* don't put out lines "# 12 foo.c" */
 int	passcom;	/* don't delete comments */
@@ -1015,6 +1017,7 @@ main(argc,argv)
 	register char *p;
 	char *tf,**cp2, obuf[BUFSIZ];
 
+	fout = stdout;
 # if gcos
 	if (setjmp(env)) return (exfail);
 # endif

@@ -11,7 +11,10 @@ CFLAGS	= -O2 -g -std=gnu89 -fwrapv -fsigned-char \
 ld: ld.c
 	$(CC) $(CFLAGS) -o $@ ld.c
 
+test: ld
+	python3 -I test/ldtest.py
+
 clean:
 	rm -f ld
 
-.PHONY: clean
+.PHONY: test clean
