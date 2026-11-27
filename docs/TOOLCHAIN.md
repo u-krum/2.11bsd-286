@@ -43,6 +43,7 @@ real inputs the port uses:
 | `cc/ld/test/ldtest.py` | the image `ld` links for every test | `nasm`, GNU `ld` and `objcopy`, with `tools/run286/link.ld` |
 | `cc/lib286/test/fptest.py` | every floating-point helper in `float.s`, on generated cases | the host's IEEE arithmetic |
 | `cc/tests286/run.sh` | what each test program prints and its exit status | what the same program did on a PDP-11 |
+| `tools/kernsweep.py` | a kernel tree's sources through `cpp`, `c0`, `c1` and `as` | that they compile at all: a measure, not a test |
 
 `cc/tests286/run.sh` runs the programs in QEMU through `tools/run286`.
 Besides the nine written by hand there are the operator tests, `o_*`,
