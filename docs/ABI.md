@@ -66,8 +66,8 @@ On the 286 each number names one register:
 |---|---|---|---|
 | r0 | `ax` | scratch; `int` and pointer result; `mul`/`div` operand | not kept |
 | r1 | `dx` | scratch; high word of a `long` result; `mul`/`div` | not kept |
-| r2 | `bx` | scratch; the scratch register that can address memory | not kept |
-| r3 | `cx` | scratch; variable shift count, as `cl` | not kept |
+| r2 | `cx` | scratch; variable shift count, as `cl` | not kept |
+| r3 | `bx` | the address register: holds no value between operations | not kept |
 | r4 | `si` | `register` variable | kept |
 | r5 | `di` | `register` variable | kept |
 | — | `bp` | frame pointer (the PDP-11's `r5`) | kept |
@@ -80,16 +80,19 @@ Consequences for c0 and c1:
   r4 (`di`, `si`); a third `register` declaration becomes an automatic, as a
   fourth did on the PDP-11. Only `int`, `unsigned` and pointer variables go in
   registers, as upstream: `si` and `di` have no byte halves.
-- **Four scratch registers, always.** On the PDP-11 an unused register
+- **Three scratch registers, always.** On the PDP-11 an unused register
   variable's register was also scratch. Here `si` and `di` are register
   variables or nothing, because neither can hold a byte, so c1's `nreg` is
-  never more than 3.
-- **Only `bx` among the scratch registers can be a base register.** On the
-  PDP-11 any register could hold a pointer that was then dereferenced. Here a
-  pointer computed into `ax`, `cx` or `dx` is moved to `bx` before it is
-  used, and c1's tables prefer to compute it in `bx` to begin with. Register
-  variables, being `si` and `di`, are base registers already, which is
-  where most pointers in 2.11BSD's code live.
+  never more than 2. The PDP-11 had two scratch registers once all three
+  register variables were in use, so c1 already copes with three.
+- **`bx` is never given a value.** On the PDP-11 any register could hold a
+  pointer that was then dereferenced; on the 286 only `bx`, `si`, `di` and
+  `bp` can. If `bx` were an ordinary scratch register, every table entry
+  that addresses through a computed pointer would have to work around
+  whatever value `bx` might be holding, so instead it holds none: a
+  pointer is computed in a scratch register, moved to `bx`, and used
+  straight away. Register variables, being `si` and `di`, are base
+  registers already, which is where most pointers in 2.11BSD's code live.
 - **`mul`, `div` and variable shifts use fixed registers** (`dx:ax`, and
   `cl`), where the PDP-11 wanted an odd register or an even/odd pair. c1's
   `oddreg()` becomes the routine that steers those operations into place.

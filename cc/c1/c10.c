@@ -34,7 +34,7 @@ struct tname sfuncr = { NAME, STRUCT, STATIC, 0, 0, 0 };
 
 struct	table	*cregtab;
 
-int	nreg	= 3;
+int	nreg	= NSCRATCH-1;
 int	isn	= 10000;
 
 main(argc, argv)
@@ -59,6 +59,9 @@ char	*argv[];
 	}
 	setbuf(stdout,buf2);	/* sbrk problems */
 	funcbase = curbase = coremax = sbrk(0);
+	/* nasm, 286 code only, 16-bit */
+	printf("cpu\t286\nbits\t16\n");
+	section('t');
 	getree();
 	/*
 	 * If any floating-point instructions
@@ -66,11 +69,11 @@ char	*argv[];
 	 * pulls in the floating-point part of printf.
 	 */
 	if (nfloat)
-		printf(".globl	fltused\n");
+		refname("fltused");
 	/*
 	 * tack on the string file.
 	 */
-	printf(".globl\n.data\n");
+	section('d');
 	if (*argv[2] != '-') {
 		if (freopen(argv[2], "r", stdin)==NULL) {
 			error("Missing temp file");
@@ -79,6 +82,7 @@ char	*argv[];
 		setbuf(stdin,buf1);	/* sbrk problems */
 		getree();
 	}
+	doexterns();
 	if (totspace >= (unsigned)56000)
 		werror("possibly too much data");
 	exit(nerror!=0);
@@ -266,15 +270,12 @@ again:
 		goto again;
 
 	/*
-	 * In the generated &~ operator,
-	 * fiddle things so a PDP-11 "bit"
-	 * instruction will be produced when cctab is used.
+	 * An & whose value is only tested is a test instruction, which
+	 * leaves its operands alone (on the PDP-11, bit).
 	 */
-	case ANDN:
-		if (table==cctab) {
+	case AND:
+		if (table==cctab)
 			tree->t.op = TAND;
-			tree->t.tr2 = optim(tnode(COMPL, tree->t.type, tree->t.tr2, TNULL));
-		}
 		break;
 
 	/*
@@ -398,9 +399,13 @@ again:
 	tree = atree;
 	if (table==efftab && tree->t.op==NAME)
 		return(reg);
+	/*
+	 * cregtab wants the value in a register and the flags set from
+	 * it.  The PDP-11 got the flags from the last instruction, mov
+	 * included; on the 286 they are set with a test.
+	 */
 	if ((r=cexpr(tree, table, reg))>=0) {
-		if (table==cregtab && (tree->t.op==INCAFT
-		    || tree->t.op==DECAFT || tree->t.op==TIMES))
+		if (table==cregtab)
 			goto fixup;
 		return(r);
 	}
@@ -409,17 +414,20 @@ again:
 	fixup:
 			modf = isfloat(tree);
 			dbprint(tree->t.op);
+			/*
+			 * A long pushed is high word first, so the low word
+			 * ends at the lower address (docs/ABI.md section 4).
+			 */
 			if (table==sptab || table==lsptab) {
 				if (tree->t.type==LONG || tree->t.type==UNLONG){
-					printf("mov\tr%d,-(sp)\n",r+1);
+					printf("push\t%s\n", regname[r+1]);
 					nstack++;
 				}
-				printf("mov%s	r%d,%s(sp)\n", modf=='f'?"f":"", r,
-					table==sptab? "-":"");
+				printf("push\t%s\n", regname[r]);
 				nstack++;
 			}
 			if (table==cctab || table==cregtab)
-				printf("tst%s	r%d\n", modf=='f'?"f":"", r);
+				printf("test\t%s,%s\n", regname[r], regname[r]);
 			return(r);
 		}
 	}
@@ -433,12 +441,11 @@ again:
 	/*
 	 * There's a last chance for this operator
 	 */
+	/* the low word of a long in registers is the first of the pair */
 	if (tree->t.op==LTOI) {
 		r = rcexpr(tree->t.tr1, regtab, reg);
-		if (r >= 0) {
-			r++;
+		if (r >= 0)
 			goto fixup;
-		}
 	}
 
 	r = tree->t.op;
@@ -571,12 +578,13 @@ struct table *table;
 	 * r = nreg - reg - (reg-areg) - (reg1-reg-1);
 	 */
 	r = nreg - reg + areg - reg1 + 1;
-	if (table!=cctab || c==INCAFT || c==DECAFT || tree->t.type==LONG || tree->t.type==UNLONG
-/*	 || c==ASRSH || c==ASLSH || c==ASULSH || tree->t.tr1->t.type==UNCHAR */
-	 || c==ASRSH || c==ASLSH || c==ASULSH
-	 || (opt = match(tree, efftab, r, 0)) == 0)
-		if ((opt=match(tree, table, r, 0))==0)
-			return(-1);
+	/*
+	 * The PDP-11 tried efftab first when only the condition codes
+	 * were wanted, because its mov set them.  The 286's mov sets no
+	 * flags, so cctab means cctab.
+	 */
+	if ((opt=match(tree, table, r, 0))==0)
+		return(-1);
 	string = opt->tabstring;
 	p1 = tree->t.tr1;
 	if (p1->t.op==FCON && p1->f.value>0) {
@@ -606,12 +614,13 @@ loop:
 		break;
 
 	case '\0':
-		if (!isfloat(tree))
-			if (tree->t.op==DIVIDE||tree->t.op==ASDIV)
-				reg--;
+		/*
+		 * The value of an assignment to a char is the char, sign
+		 * extended, as on the PDP-11.
+		 */
 		if (table==regtab && (opdope[tree->t.op]&ASSGOP)) {
 			if (tree->t.tr1->t.type==CHAR)
-				printf("movb	r%d,r%d\n", reg, reg);
+				psext(reg);
 		}
 		return(reg);
 
@@ -754,7 +763,11 @@ loop:
 				movreg(rreg, reg, p);
 		goto loop;
 
-	/* R */
+	/*
+	 * R, R1, and R+, R1+ for a long's high word.  A '.' after them is
+	 * the register's low byte and '^' its high byte (':' is cvopt's label
+	 * syntax), which only r0-r3 have.
+	 */
 	case 'I':
 		r = reg;
 		if (*string=='-') {
@@ -763,7 +776,6 @@ loop:
 		}
 		goto preg;
 
-	/* R1 */
 	case 'J':
 		r = reg1;
 	preg:
@@ -771,65 +783,109 @@ loop:
 			string++;
 			r++;
 		}
-		if (r>nreg || r>=4 && tree->t.type==DOUBLE) {
+		if (r>nreg) {
 			if (regpanic)
 				error("Register overflow: simplify expression");
 			else
 				longjmp(jmpbuf, 1);
 		}
-		printf("r%d", r);
-		goto loop;
-
-	case '-':		/* check -(sp) */
-		if (*string=='(') {
-			nstack++;
-			if (table!=lsptab)
-				putchar('-');
+		if (*string=='.' || *string=='^') {
+			if (r >= NSCRATCH)
+				error("compiler error: no byte register r%d", r);
+			printf("%s", *string++=='.'? bregname[r]: hregname[r]);
 			goto loop;
 		}
-		break;
-
-	case ')':		/* check (sp)+ */
-		putchar(')');
-		if (*string=='+')
-			nstack--;
+		printf("%s", regname[r]);
 		goto loop;
 
-	/* #1 */
+	/*
+	 * < and > count a word pushed and a word popped, for the stack
+	 * depth c1 keeps; they print nothing.
+	 */
+	case '<':
+		nstack++;
+		goto loop;
+
+	case '>':
+		nstack--;
+		goto loop;
+
+	/*
+	 * Q puts the pointer the subtree computed into R (Q1: into R1) in
+	 * bx, so that #1 and #2 can address through it.  bx holds no value
+	 * between code table entries, so nothing needs saving.
+	 */
+	case 'Q':
+		r = reg;
+		if (*string=='1') {
+			string++;
+			r = reg1;
+		}
+		printf("mov\tbx,%s\n", regname[r]);
+		goto loop;
+
+	/* sign-extend R's low byte into R */
+	case 'Y':
+		psext(reg);
+		goto loop;
+
+	/*
+	 * W1, W2, Wb: R = R op R1, A2 or bx, for *, / and % (see muldiv).
+	 * N1, N2: R = R shifted by R1, or by A2 (see shiftn).
+	 */
+	case 'W':
+		c = *string++;
+		muldiv(tree->t.op, reg, c=='1'? reg1: c=='b'? BXREG: -1, p2, areg,
+		    uns(p1) || uns(p2));
+		goto loop;
+
+	case 'N':
+		c = *string++;
+		shiftn(tree->t.op, reg, c=='1'? reg1: -1, p2);
+		goto loop;
+
+	/*
+	 * #1, #2: the memory operand p1 or p2 (a *, in a %n* entry), as
+	 * addressed through bx with the subtree's constant part as the
+	 * offset; Q has put the pointer in bx.  #1+ is the high word of a
+	 * long.
+	 */
 	case '#':
-		p = p1->t.tr1;
+		p = p1;
 		goto nmbr;
 
-	/* #2 */
 	case '"':
-		p = p2->t.tr1;
+		p = p2;
 
 	nmbr:
-		if(collcon(p)) {
-			if (p->t.op==STAR) {
-				printf("*");
-				p = p->t.tr1;
-			}
-			if ((p = p->t.tr2)->t.op == CON) {
-				if (p->c.value)
-					psoct(p->c.value);
-			} else if (p->t.op==AMPER)
-				pname(p->t.tr1, 0);
+		printf("%s [bx", psize(p));
+		c = 0;
+		if (*string=='+') {
+			string++;
+			c = 2;
 		}
+		p = p->t.tr1;
+		if (collcon(p)) {
+			if ((p = p->t.tr2)->t.op == CON)
+				c += p->c.value;
+			else if (p->t.op==AMPER) {
+				putchar('+');
+				pname(p->t.tr1, 0);
+			}
+		}
+		poffs((tint)c);
+		putchar(']');
 		goto loop;
 
 	/*
 	 * Certain adjustments for / %
 	 */
+	/* T: extend the dividend in ax into dx:ax, as div and idiv want */
 	case 'T':
-		c = reg-1;
-		if (uns(p1) || uns(p2)) {
-			printf("clr	r%d\n", c);
-			goto loop;
-		}
-		if (dcalc(p1, 5)>12 && !match(p1, cctab, 10, 0))
-			printf("tst	r%d\n", reg);
-		printf("sxt	r%d\n", c);
+		if (uns(p1) || uns(p2))
+			printf("xor\tdx,dx\n");
+		else
+			printf("cwd\n");
 		goto loop;
 
 	case 'V':	/* adc sbc, clr, or sxt as required for longs */
@@ -875,7 +931,7 @@ loop:
 	 * Mask used in field assignments
 	 */
 	case 'Z':
-		printf("$%o", UNS(tree->F.mask));
+		printf("%u", UNS(tree->F.mask));
 		goto loop;
 
 	/*
@@ -1229,31 +1285,32 @@ int *flagp;
 		tree = tnode(AMPER, STRUCT+PTR, tree, TNULL);
 		tree = tnode(PLUS, STRUCT+PTR, tree, tconst(size, INT));
 		tree = optim(tree);
+		/*
+		 * tree is the address just past the structure: push its
+		 * words last first, through bx.
+		 */
 		retval = rcexpr(tree, regtab, 0);
+		if (retval != BXREG)
+			printf("mov\tbx,%s\n", regname[retval]);
 		size >>= 1;
 		if (size <= 5) {
-			for (i=0; i<size; i++)
-				printf("mov	-(r%d),-(sp)\n", retval);
+			for (i=1; i<=size; i++)
+				printf("push\tword [bx-%d]\n", 2*i);
 		} else {
-			if (retval!=0)
-				printf("mov	r%d,r0\n", retval);
-			printf("mov	$%o,r1\n", UNS(size));
-			printf("L%d:mov	-(r0),-(sp)\ndec\tr1\njne\tL%d\n", isn, isn);
+			printf("mov\tcx,%u\n", UNS(size));
+			printf("L%d:\tsub\tbx,2\npush\tword [bx]\nloop\tL%d\n", isn, isn);
 			isn++;
 		}
 		nstack++;
 		return(size*2);
 	}
 normal:
-	if (nstack || isfloat(tree) || tree->t.type==LONG || tree->t.type==UNLONG) {
-		rcexpr(tree, sptab, 0);
-		retval = arlength(tree->t.type);
-	} else {
-		(*flagp)++;
-		rcexpr(tree, lsptab, 0);
-		retval = 0;
-	}
-	return(retval);
+	/*
+	 * The PDP-11 passed a first argument in the word its csv left
+	 * free at the top of the stack; the 286 pushes every argument.
+	 */
+	rcexpr(tree, sptab, 0);
+	return(arlength(tree->t.type));
 }
 
 union tree *
@@ -1281,10 +1338,14 @@ register union tree *tree;
 #endif
 
 	if (type==CHAR || type==UNCHAR) {
-		printf(".byte ");
+		printf("db\t");
 		if (tree->t.type&XTYPE)
 			goto illinit;
-		type = INT;
+		if (tree->t.op == CON) {
+			printf("%d\n", (char)tree->c.value);
+			return;
+		}
+		goto illinit;
 	}
 	if (type&XTYPE)
 		type = INT;
@@ -1306,9 +1367,10 @@ register union tree *tree;
 			tree->c.value = lval;
 		}
 		if (tree->t.op == CON)
-			printf("%o\n", UNS(tree->c.value));
+			printf("dw\t%u\n", UNS(tree->c.value));
 		else if (tree->t.op==AMPER) {
-			pname(tree->t.tr1, 0);
+			printf("dw\t");
+			pname(tree, 0);
 			putchar('\n');
 		} else
 			goto illinit;
@@ -1373,8 +1435,8 @@ register union tree *tree;
 			lval = tree->l.lvalue;
 		else
 			goto illinit;
-/* nonportable */
-		printf("%o; %o\n", UNS((lval>>16)), UNS(lval));
+		/* low word first: docs/ABI.md section 2 */
+		printf("dw\t%u, %u\n", UNS(lval), UNS((lval>>16)));
 		return;
 	}
 illinit:
@@ -1393,13 +1455,158 @@ union tree *tree;
 		if (r0>=nreg || r1>=nreg) {
 			error("register overflow: compiler error");
 		}
-		s = "mov	r%d,r%d\nmov	r%d,r%d\n";
+		s = "mov\t%s,%s\nmov\t%s,%s\n";
 		if (r0 < r1)
-			printf(s, r0+1,r1+1,r0,r1);
+			printf(s, regname[r1+1], regname[r0+1], regname[r1], regname[r0]);
 		else
-			printf(s, r0,r1,r0+1,r1+1);
+			printf(s, regname[r1], regname[r0], regname[r1+1], regname[r0+1]);
 		return;
 	}
-	c = isfloat(tree);
-	printf("mov%.1s	r%d,r%d\n", &c, r0, r1);
+	printf("mov\t%s,%s\n", regname[r1], regname[r0]);
+}
+
+/*
+ * R = R op operand, for the operators the 286 does only in ax and dx.
+ *
+ * The operand is register r1, or with r1 < 0 the addressable p2.  It is
+ * moved to bx when it is an immediate (imul, idiv and div take none), or
+ * a register that the operation itself is about to use.  The value in r
+ * is moved to ax; ax and dx are saved around the operation when a value
+ * c1 is keeping is in them, which is when they are below areg; and the
+ * result, ax for a product or quotient, dx for a remainder, is moved to
+ * r.  Unsigned division is div; signed is idiv.  The dividend's high
+ * word is zero when either operand is unsigned (unsf), and otherwise its
+ * sign: c1 leaves an unsigned value divided by a constant as a signed
+ * divide, which is right only with a zero high word, as the PDP-11's
+ * tables also made it.  A product's low word is the same either way.
+ */
+muldiv(op, r, r1, p2, areg, unsf)
+union tree *p2;
+{
+	char *ins, *res;
+	int sax, sdx, isdiv, opnd;
+
+	switch (op) {
+	case TIMES:
+	case ASTIMES:
+		ins = "imul";
+		isdiv = 0;
+		break;
+	case DIVIDE:
+	case ASDIV:
+	case MOD:
+	case ASMOD:
+		ins = "idiv";
+		isdiv = 1;
+		break;
+	case UDIV:
+	case ASUDIV:
+	case UMOD:
+	case ASUMOD:
+		ins = "div";
+		isdiv = 1;
+		break;
+	default:
+		error("compiler error: muldiv op %d", op);
+		return;
+	}
+	res = op==MOD || op==ASMOD || op==UMOD || op==ASUMOD? "dx": "ax";
+
+	/* the operand: a register, or memory, but not an immediate */
+	opnd = -1;
+	if (r1 >= 0) {
+		if (r1 == 0 || r1 == 1) {
+			printf("mov\tbx,%s\n", regname[r1]);
+			opnd = BXREG;
+		} else
+			opnd = r1;
+	} else if (p2->t.op==CON || p2->t.op==AMPER) {
+		printf("mov\tbx,");
+		pname(p2, 0);
+		putchar('\n');
+		opnd = BXREG;
+	}
+
+	sax = r != 0 && 0 < areg;
+	sdx = r != 1 && 1 < areg;
+	if (sax)
+		printf("push\tax\n");
+	if (sdx)
+		printf("push\tdx\n");
+	if (r != 0)
+		printf("mov\tax,%s\n", regname[r]);
+	if (isdiv)
+		printf(unsf || ins[0]!='i'? "xor\tdx,dx\n": "cwd\n");
+	printf("%s\t", ins);
+	if (opnd >= 0)
+		printf("%s", regname[opnd]);
+	else
+		pname(p2, 0);
+	putchar('\n');
+	if (strcmp(regname[r], res) != 0)
+		printf("mov\t%s,%s\n", regname[r], res);
+	if (sdx)
+		printf("pop\tdx\n");
+	if (sax)
+		printf("pop\tax\n");
+}
+
+/*
+ * R = R shifted by a count: register r1, or with r1 < 0 the addressable
+ * p2.  The 286 shifts by a variable count only in cl.  cx is r2, the
+ * highest scratch register, so it holds no value c1 is keeping unless it
+ * is r itself, in which case the value is shifted in bx instead.
+ */
+shiftn(op, r, r1, p2)
+union tree *p2;
+{
+	char *ins;
+	int v;
+
+	switch (op) {
+	case LSHIFT:
+	case ASLSH:
+		ins = "shl";
+		break;
+	case RSHIFT:
+	case ASRSH:
+		ins = "sar";
+		break;
+	case ULSH:
+	case ASULSH:
+		ins = "shr";
+		break;
+	default:
+		error("compiler error: shiftn op %d", op);
+		return;
+	}
+	v = r;
+	if (r == 2) {
+		printf("mov\tbx,cx\n");
+		v = BXREG;
+	}
+	if (r1 != 2) {
+		printf("mov\tcx,");
+		if (r1 >= 0)
+			printf("%s", regname[r1]);
+		else
+			pname(p2, 0);
+		putchar('\n');
+	}
+	printf("%s\t%s,cl\n", ins, regname[v]);
+	if (v != r)
+		printf("mov\t%s,%s\n", regname[r], regname[v]);
+}
+
+/*
+ * Sign-extend the low byte of register r into the whole of it.  cbw does
+ * it for ax; the 286 has no movsx for the others.
+ */
+psext(r)
+{
+	if (r==0)
+		printf("cbw\n");
+	else
+		printf("mov\t%s,%s\nsar\t%s,7\n", hregname[r], bregname[r],
+		    hregname[r]);
 }

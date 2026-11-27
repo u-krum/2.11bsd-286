@@ -333,6 +333,10 @@ pf:
 	case '/':
 		comment(c); goto loop;
 
+	/* macros that write whole lines of their own */
+	case 'Q':
+	case 'W':
+	case 'N':
 	case 'X':
 	case 'Y':
 	case 'T':

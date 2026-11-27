@@ -135,6 +135,25 @@ struct	swtab {
 	tint	swval;
 };
 
+/*
+ * The 286's registers (docs/ABI.md section 3).  c1 computes in r0 up to
+ * nreg, which is never above NSCRATCH-1: r0-r2 are ax, dx and cx.  bx,
+ * the one other register that can address memory, is BXREG and is never
+ * given a value: a code table loads it just before it addresses through
+ * it.  r4 and r5 (si, di) are register variables or nothing; FRAMEREG
+ * is bp, which c0's frame offsets are relative to.  A long in registers
+ * is the pair (r, r+1), low word in r: so a long result is r0:r1, ax and
+ * dx.
+ */
+#define	NSCRATCH	3
+#define	BXREG		3
+#define	FRAMEREG	6
+extern	char	*regname[];
+extern	char	*bregname[];
+extern	char	*hregname[];
+extern	char	*helpers[];
+int	cursect;		/* 't', 'd' or 'b': see section() in c11.c */
+
 char	maprel[];
 char	notrel[];
 int	nreg;
@@ -179,6 +198,7 @@ union	tree *lconst();
 union	tree *acommute();
 union	tree *lvfield();
 union	tree *paint();
+char	*psize();
 long	ftell();
 
 /*

@@ -29,22 +29,51 @@ register union tree *t;
 	return(t->t.degree);
 }
 
+/*
+ * Print an operand, in nasm syntax.
+ *
+ * flag is as on the PDP-11: more than 10 (A1+ in the tables) asks for
+ * the second word of a long, which on the 286 is the high word, at +2
+ * (docs/ABI.md section 2).  A memory operand always carries its size,
+ * so that nasm never has to guess it from a register that is not there.
+ *
+ * An expression of function type is a code address: a function's name
+ * prints as the bare symbol, for "call _f", and *fp as the word fp
+ * holds, for "call word [_fp]".  Otherwise the PDP-11's deferred mode,
+ * *x, has no 286 form; dcalc() does not offer it to the tables.
+ */
 pname(p, flag)
 register union tree *p;
 {
 	register tint i;	/* a target offset: +2 wraps at 16 bits */
 
+	if ((p->t.type&XTYPE) == FUNC) {
+		if (p->t.op==NAME && (p->n.class==EXTERN || p->n.class==STATIC)) {
+			pbase(p);
+			return;
+		}
+		if (p->t.op==STAR) {
+			p = p->t.tr1;
+			goto loop;
+		}
+		/*
+		 * *r for a register variable r, which unoptim() has made
+		 * an offset of 0 from r: the code address is r itself.
+		 */
+		if (p->t.op==NAME && p->n.class==OFFS && p->n.offset==0) {
+			printf("%s", regname[p->n.regno]);
+			return;
+		}
+	}
 loop:
 	switch(p->t.op) {
 
 	case LCON:
-		printf("$%o", flag<=10? UNS(p->l.lvalue>>16):
-		   UNS(p->l.lvalue));
+		printf("%d", flag<=10? (tint)p->l.lvalue: (tint)(p->l.lvalue>>16));
 		return;
 
 	case SFCON:
 	case CON:
-		printf("$");
 		psoct(p->c.value);
 		return;
 
@@ -56,58 +85,80 @@ loop:
 		i = p->n.offset;
 		if (flag>10)
 			i += 2;
-		if (i) {
-			psoct(i);
-			if (p->n.class!=OFFS)
-				putchar('+');
-			if (p->n.class==REG)
+		if (p->n.class==REG) {
+			if (i)
 				error("Illegal use of register");
+			printf("%s", regname[p->n.nloc]);
+			return;
 		}
+		printf("%s [", psize(p));
 		switch(p->n.class) {
 
 		case SOFFS:
 		case XOFFS:
+			printf("%s+", regname[p->n.regno]);
 			pbase(p);
+			break;
 
 		case OFFS:
-			printf("(r%d)", p->n.regno);
-			return;
+			printf("%s", regname[p->n.regno]);
+			break;
 
 		case EXTERN:
 		case STATIC:
 			pbase(p);
-			return;
+			break;
 
-		case REG:
-			printf("r%d", p->n.nloc);
-			return;
-
+		default:
+			error("Compiler error: pname");
 		}
-		error("Compiler error: pname");
+		poffs(i);
+		putchar(']');
 		return;
 
 	case AMPER:
-		putchar('$');
 		p = p->t.tr1;
-		if (p->t.op==NAME && p->n.class==REG)
-			error("Illegal use of register");
-		goto loop;
-
-	case AUTOI:
-		printf("(r%d)%s", p->n.nloc, flag==1?"":"+");
-		return;
-
-	case AUTOD:
-		printf("%s(r%d)", flag==2?"":"-", p->n.nloc);
+		if (p->t.op==NAME && (p->n.class==EXTERN || p->n.class==STATIC)) {
+			pbase(p);
+			poffs(p->n.offset);
+			return;
+		}
+		error("Illegal use of register");
 		return;
 
 	case STAR:
-		p = p->t.tr1;
-		putchar('*');
-		goto loop;
-
+		/* an absolute address */
+		if (p->t.tr1->t.op==CON) {
+			printf("%s [", psize(p));
+			psoct(p->t.tr1->c.value);
+			putchar(']');
+			return;
+		}
 	}
 	error("compiler error: bad pname");
+}
+
+/*
+ * The size word for a memory operand of the type of p.
+ */
+char *
+psize(p)
+register union tree *p;
+{
+	if (p->t.type==CHAR || p->t.type==UNCHAR)
+		return("byte");
+	return("word");
+}
+
+/*
+ * An offset added to an address, signed: nothing for 0.
+ */
+poffs(i)
+{
+	if (i > 0)
+		printf("+%d", i);
+	else if (i < 0)
+		printf("%d", i);
 }
 
 pbase(p)
@@ -146,13 +197,26 @@ register union tree *p;
 		return(0);
 	switch (p->t.op) {
 
+	/*
+	 * A name in memory is addressable, 12; a register variable 9.
+	 * (On the PDP-11 this fell through to the case below, when every
+	 * case there was 12.)
+	 */
 	case NAME:
 		if (p->n.class==REG && p->n.type!=CHAR && p->n.type!=UNCHAR)
 			return(9);
+		return(12);
 
+	/*
+	 * On the 286 any constant is an immediate: a negative one, an
+	 * address and each half of a long, all class c (8).  On the PDP-11
+	 * a negative constant or an address cost a word, as memory did.
+	 */
 	case AMPER:
-	case FCON:
 	case LCON:
+		return(8);
+
+	case FCON:
 	case AUTOI:
 	case AUTOD:
 		return(12);
@@ -163,13 +227,17 @@ register union tree *p;
 			return(4);
 		if (p->c.value==1)
 			return(5);
-		if (p->c.value > 0)
-			return(8);
-		return(12);
+		return(8);
 
 	case STAR:
+		/*
+		 * The 286 has no deferred mode: *x is addressable only as
+		 * an absolute address, or as a code address in a call
+		 * through a pointer held in memory.
+		 */
 		p1 = p->t.tr1;
-		if (p1->t.op==NAME||p1->t.op==CON||p1->t.op==AUTOI||p1->t.op==AUTOD)
+		if (p1->t.op==CON
+		 || (p->t.type&XTYPE)==FUNC && p1->t.op==NAME && p1->n.class!=REG)
 			if (p->t.type!=LONG && p->t.type!=UNLONG)
 				return(12);
 	}
@@ -244,11 +312,9 @@ register union tree *p;
 
 	if (p==NULL)
 		return(0);
-	if (p->t.op==STAR) {
-		if (p->t.type==LONG+PTR || p->t.type==UNLONG+PTR) /* avoid *x(r); *x+2(r) */
-			return(0);
-		p = p->t.tr1;
-	}
+	/* the PDP-11's *x(r) is deferred, which the 286 has not */
+	if (p->t.op==STAR)
+		return(0);
 	if (p->t.op==PLUS) {
 		op = p->t.tr2->t.op;
 		if (op==CON || op==AMPER)
@@ -270,11 +336,18 @@ register union tree *t;
 	return(0);
 }
 
+/*
+ * The PDP-11 multiplied in an odd register and divided in an even/odd
+ * pair, and oddreg() moved reg up to suit.  The 286's fixed registers are
+ * handled by the code tables (muldiv() and shiftn() in c10.c), so reg is
+ * left where it is.
+ */
 oddreg(t, reg)
 register union tree *t;
 register reg;
 {
 
+	return(reg);
 	if (!isfloat(t)) {
 		if (opdope[t->t.op]&RELAT) {
 			if (t->t.tr1->t.type==LONG || t->t.tr1->t.type==UNLONG)
@@ -339,22 +412,29 @@ arlength(t)
  * This is useful in overlays to reduce the size of data space load.
  * wfj 5/80 
  */
+/*
+ * The value switched on is in r0, ax; these may use bx, cx and dx.  The
+ * jump tables are in the data segment, as upstream's: their entries are
+ * code addresses, read through ds.
+ */
 char	dirsw[] = {"\
-cmp	r0,$%o\n\
-jhi	L%d\n\
-asl	r0\n\
-jmp	*L%d(r0)\n\
-\t.data\n\
+cmp	ax,%u\n\
+ja	L%d\n\
+mov	bx,ax\n\
+shl	bx,1\n\
+jmp	word [L%d+bx]\n\
+section	.data\n\
 L%d:\
 " };
 
 char	hashsw[] = {"\
-mov	r0,r1\n\
-clr	r0\n\
-div	$%o,r0\n\
-asl	r1\n\
-jmp	*L%d(r1)\n\
-\t.data\n\
+xor	dx,dx\n\
+mov	cx,%u\n\
+div	cx\n\
+mov	bx,dx\n\
+shl	bx,1\n\
+jmp	word [L%d+bx]\n\
+section	.data\n\
 L%d:\
 "};
 
@@ -373,7 +453,7 @@ struct swtab *afp, *alp;
 	fp = afp;
 	lp = alp;
 	if (fp==lp) {
-		printf("jbr	L%d\n", deflab);
+		printf("jmp	L%d\n", deflab);
 		return;
 	}
 	isn++;
@@ -385,26 +465,26 @@ struct swtab *afp, *alp;
 	/* direct switch */
 	if (range>0 && range <= 3*ncase) {
 		if (fp->swval)
-			printf("sub	$%o,r0\n", UNS(fp->swval));
+			printf("sub	ax,%d\n", fp->swval);
 		printf(dirsw, UNS(range), deflab, isn, isn);
 		isn++;
 		for (i=fp->swval; ; i++) {
 			if (i==fp->swval) {
-				printf("L%d\n", fp->swlab);
+				printf("dw	L%d\n", fp->swlab);
 				if (fp==lp)
 					break;
 				fp++;
 			} else
-				printf("L%d\n", deflab);
+				printf("dw	L%d\n", deflab);
 		}
-		printf(".text\n");
+		printf("section	.text\n");
 		return;
 	}
 	/* simple switch */
 	if (ncase<10) {
 		for (fp = afp; fp<=lp; fp++)
 			breq(fp->swval, fp->swlab);
-		printf("jbr	L%d\n", deflab);
+		printf("jmp	L%d\n", deflab);
 		return;
 	}
 	/* hash switch */
@@ -429,8 +509,8 @@ struct swtab *afp, *alp;
 	printf(hashsw, UNS(tabs), i, i);
 	isn++;
 	for (i=0; i<tabs; i++)
-		printf("L%d\n", isn+i);
-	printf(".text\n");
+		printf("dw	L%d\n", isn+i);
+	printf("section	.text\n");
 	for (i=0; i<tabs; i++) {
 		printf("L%d:", isn++);
 		for (swp=fp; swp<=lp; swp++) {
@@ -440,17 +520,17 @@ struct swtab *afp, *alp;
 				breq((int)((tuint)swp->swval/tabs), swp->swlab);
 			}
 		}
-		printf("jbr	L%d\n", deflab);
+		printf("jmp	L%d\n", deflab);
 	}
 }
 
 breq(v, l)
 {
 	if (v==0)
-		printf("tst	r0\n");
+		printf("test	ax,ax\n");
 	else
-		printf("cmp	r0,$%o\n", UNS(v));
-	printf("jeq	L%d\n", l);
+		printf("cmp	ax,%d\n", v);
+	printf("je	L%d\n", l);
 }
 
 sort(afp, alp)
@@ -529,14 +609,13 @@ register union tree *tree;
 			tree = tnode(LTOI, i, tree, TNULL);
 			break;
 
+		/* uns(x)/2^i is x>>i, shr, ULSH on the 286 */
 		case DIVIDE:
 			tree->t.op = ULSH;
-			tree->t.tr2->c.value = -i;
 			break;
 
 		case ASDIV:
 			tree->t.op = ASULSH;
-			tree->t.tr2->c.value = -i;
 			break;
 
 		case MOD:
@@ -636,11 +715,14 @@ again:
 	if ((opdope[op]&RELAT)==0)
 		op = NEQUAL;
 	else {
+		/*
+		 * The PDP-11's tables compared as "cmp A2,A1", whose flags
+		 * are those of A2-A1, and the relation was swapped here to
+		 * match.  The 286's tables compare as "cmp A1,A2".
+		 */
 		l1 = tree->t.tr2->t.op;
 		if ((l1==CON || l1==SFCON) && tree->t.tr2->c.value==0)
 			op += 200;		/* special for ptr tests */
-		else
-			op = maprel[op-EQUAL];
 	}
 	if (isfloat(tree))
 		printf("cfcc\n");
@@ -655,11 +737,11 @@ branch(lbl, aop, c)
 	if(op = aop) {
 		skip = prins(op, c, branchtab, lbl);
 	} else {
-		printf("jbr");
+		printf("jmp");
 		skip = 0;
 	}
 	if (skip)
-		printf("\tL%d\nL%d:", lbl, skip);
+		printf("\tL%d\nL%d:\n", lbl, skip);
 	else
 		printf("\tL%d\n", lbl);
 }
@@ -764,27 +846,16 @@ xlongrel(f)
 	return(0);
 }
 
+/* on a line of its own: nasm takes one label to a line */
 label(l)
 {
-	printf("L%d:", l);
+	printf("L%d:\n", l);
 }
 
 popstk(a)
 {
-	switch(a) {
-
-	case 0:
-		return;
-
-	case 2:
-		printf("tst	(sp)+\n");
-		return;
-
-	case 4:
-		printf("cmp	(sp)+,(sp)+\n");
-		return;
-	}
-	printf("add	$%o,sp\n", UNS(a));
+	if (a)
+		printf("add	sp,%d\n", UNS(a));
 }
 
 werror(s)
@@ -826,12 +897,10 @@ psoct(an)
 	register int n;
 	register char *sign;
 
+	/* a target int, in decimal */
 	sign = "";
-	if ((n = an) < 0) {
-		n = -n;
-		sign = "-";
-	}
-	printf("%s%o", sign, n);
+	n = (tint)an;
+	printf("%s%d", sign, n);
 }
 
 /*
@@ -866,7 +935,7 @@ getree()
 		switch(op &= 0377) {
 
 	case SINIT:
-		printf("%o\n", UNS(geti()));
+		printf("dw	%u\n", UNS(geti()));
 		break;
 
 	case EOFC:
@@ -874,9 +943,9 @@ getree()
 
 	case BDATA:
 		if (geti() == 1) {
-			printf(".byte ");
+			printf("db	");
 			for (;;)  {
-				printf("%o", UNS(geti()));
+				printf("%u", UNS(geti()));
 				if (geti() != 1)
 					break;
 				printf(",");
@@ -886,20 +955,21 @@ getree()
 		break;
 
 	case PROG:
-		printf(".text\n");
+		section('t');
 		break;
 
 	case DATA:
-		printf(".data\n");
+		section('d');
 		break;
 
 	case BSS:
-		printf(".bss\n");
+		section('b');
 		break;
 
 	case SYMDEF:
 		outname(s);
-		printf(".globl\t%s\n", s);
+		if (*s)		/* c0 sends an empty one as a marker */
+			printf("global\t%s\n", s);
 		sfuncr.nloc = 0;
 		break;
 
@@ -909,35 +979,44 @@ getree()
 
 	case CSPACE:
 		outname(s);
-		printf(".comm\t%s,%o\n", s, UNS(geti()));
+		defname(s);
+		printf("common\t%s %u\n", s, UNS(geti()));
 		break;
 
+	/* in the data segment space is zeros; in bss it is only reserved */
 	case SSPACE:
-		printf(".=.+%o\n", UNS(t=geti()));
+		t = geti();
+		if (cursect=='b')
+			printf("resb\t%u\n", UNS(t));
+		else
+			printf("times\t%u db 0\n", UNS(t));
 		totspace += (tuint)t;
 		break;
 
 	case EVEN:
-		printf(".even\n");
+		if (cursect=='b')
+			printf("alignb\t2\n");
+		else
+			printf("align\t2, db 0\n");
 		break;
 
+	/* the prologue: docs/ABI.md section 4 */
 	case SAVE:
-		printf("jsr	r5,csv\n");
+		printf("push\tbp\nmov\tbp,sp\npush\tsi\npush\tdi\n");
 		break;
 
 	case SETSTK:
 		t = geti();
-		if (t==2)
-			printf("tst	-(sp)\n");
-		else if (t != 0)
-			printf("sub	$%o,sp\n", UNS(t));
+		if (t != 0)
+			printf("sub\tsp,%u\n", UNS(t));
 		break;
 
 	case PROFIL:
 		t = geti();
 		outname(s);
-		printf("mov	$L%d,r0\njsr	pc,mcount\n", t);
-		printf(".data\nL%d:%s+1\n.text\n", t, s);
+		printf("mov\tax,L%d\ncall\tmcount\n", t);
+		printf("section\t.data\nL%d:\tdw\t%s+1\nsection\t.text\n", t, s);
+		refname("mcount");
 		break;
 
 	case ASSEM:
@@ -945,19 +1024,23 @@ getree()
 		printf("%s\n", s);
 		break;
 
+	/*
+	 * Where locals live, for a debugger.  The PDP-11's as kept these
+	 * as ~name symbols; here they are comments.
+	 */
 	case SNAME:
 		outname(s);
-		printf("~%s=L%d\n", s+1, geti());
+		printf("; %s = L%d\n", s+1, geti());
 		break;
 
 	case ANAME:
 		outname(s);
-		printf("~%s=%o\n", s+1, UNS(geti()));
+		printf("; %s = [bp%+d]\n", s+1, geti());
 		break;
 
 	case RNAME:
 		outname(s);
-		printf("~%s=r%d\n", s+1, geti());
+		printf("; %s = %s\n", s+1, regname[geti()]);
 		break;
 
 	case SWIT:
@@ -1024,6 +1107,7 @@ getree()
 			outname(s);
 			tp->x.name = (char *)getblk(strlen(s) + 1);
 			strcpy(tp->x.name, s);
+			refname(s);
 		} else {
 			tp = getblk(sizeof(struct tname));
 			tp->t.type = geti();
@@ -1096,20 +1180,25 @@ getree()
 
 	case NLABEL:
 		outname(s);
+		defname(s);
 		printf("%s:\n", s);
 		break;
 
 	case RLABEL:
 		outname(s);
-		printf("%s:\n~~%s:\n", s, s+1);
+		defname(s);
+		printf("%s:\n", s);
 		break;
 
 	case BRANCH:
 		branch(geti(), 0, 0);
 		break;
 
+	/* registers below the lowest register variable; never si or di */
 	case SETREG:
 		nreg = geti()-1;
+		if (nreg > NSCRATCH-1)
+			nreg = NSCRATCH-1;
 		break;
 
 	default:
@@ -1141,6 +1230,83 @@ geti()
 	i = getchar() & 0xff;
 	i |= (getchar() & 0xff) << 8;
 	return(i);
+}
+
+/*
+ * Switch sections, remembering which: SSPACE and EVEN are written
+ * differently in bss, where nasm only reserves space.
+ */
+int	cursect = 't';
+
+section(c)
+{
+	cursect = c;
+	printf("section\t.%s\n", c=='t'? "text": c=='d'? "data": "bss");
+}
+
+/*
+ * External names.  nasm wants an extern for every name a file refers to
+ * and does not define, and refuses one for a name it does define; the
+ * PDP-11's as took undefined names as external.  So c1 remembers each
+ * name it sees referred to and each it sees defined, and doexterns()
+ * declares the difference at the end of the file, with the helpers the
+ * code tables call (helpers[] in c13.c).
+ *
+ * The names are kept in a fixed pool, as getblk's space is reused for
+ * every expression.
+ */
+#define	NXNAMES	600
+#define	XPOOL	8000
+static	char	xpool[XPOOL];
+static	char	*xpoolp = xpool;
+static	char	*xname[NXNAMES];
+static	char	xdef[NXNAMES];
+static	int	nxname;
+
+static
+xlook(s, def)
+char *s;
+{
+	register int i;
+
+	for (i=0; i<nxname; i++)
+		if (strcmp(xname[i], s) == 0)
+			break;
+	if (i==nxname) {
+		if (nxname>=NXNAMES || xpoolp+strlen(s)+1 > xpool+XPOOL) {
+			error("Too many external names");
+			exit(1);
+		}
+		xname[nxname++] = strcpy(xpoolp, s);
+		xpoolp += strlen(s)+1;
+		xdef[i] = 0;
+	}
+	if (def)
+		xdef[i] = 1;
+}
+
+defname(s)
+char *s;
+{
+	xlook(s, 1);
+}
+
+refname(s)
+char *s;
+{
+	xlook(s, 0);
+}
+
+doexterns()
+{
+	register int i;
+	register char **hp;
+
+	for (hp = helpers; *hp; hp++)
+		refname(*hp);
+	for (i=0; i<nxname; i++)
+		if (!xdef[i])
+			printf("extern\t%s\n", xname[i]);
 }
 
 static

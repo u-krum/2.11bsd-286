@@ -277,32 +277,34 @@ char	*opntab[] = {
 };
 
 /*
+ * Register names: c1 numbers registers, docs/ABI.md section 3 says which
+ * each number is.  r0-r2 are scratch, r3 (bx) is the address register,
+ * which no value is kept in, r4 and r5 are the register variables, and
+ * FRAMEREG is the frame pointer.  Only r0-r3 have byte halves.
+ */
+char	*regname[] = { "ax", "dx", "cx", "bx", "si", "di", "bp" };
+char	*bregname[] = { "al", "dl", "cl", "bl" };
+char	*hregname[] = { "ah", "dh", "ch", "bh" };
+
+/*
  * Strings for instruction tables.
  */
 char	mov[]	= "mov";
-char	clr[]	= "clr";
 char	cmp[]	= "cmp";
-char	tst[]	= "tst";
 char	add[]	= "add";
 char	sub[]	= "sub";
 char	inc[]	= "inc";
 char	dec[]	= "dec";
-char	mul[]	= "mul";
-char	div[]	= "div";
-char	asr[]	= "asr";
-char	ash[]	= "ash";
-char	asl[]	= "asl";
-char	bic[]	= "bic";
-char	bic1[]	= "bic $1,";
-char	bit[]	= "bit";
-char	bit1[]	= "bit $1,";
-char	bis[]	= "bis";
-char	bis1[]	= "bis $1,";
+char	adc[]	= "adc";
+char	sbb[]	= "sbb";
+char	and[]	= "and";
+char	or[]	= "or";
 char	xor[]	= "xor";
 char	neg[]	= "neg";
-char	com[]	= "com";
-char	stdol[]	= "*$";
-char	ashc[]	= "ashc";
+char	not[]	= "not";
+char	shl[]	= "shl";
+char	sar[]	= "sar";
+char	shr[]	= "shr";
 char	slmul[]	= "lmul";
 char	sldiv[]	= "ldiv";
 char	slrem[]	= "lrem";
@@ -310,30 +312,35 @@ char	uldiv[] = "uldiv";
 char	ulrem[] = "ulrem";
 char	ualdiv[] = "ualdiv";
 char	ualrem[] = "ualrem";
-char	ultof[] = "ultof";
-char	ulsh[] = "ulsh";
-char	ualsh[] = "ualsh";
 char	almul[]	= "almul";
 char	aldiv[]	= "aldiv";
 char	alrem[]	= "alrem";
-char	udiv[]	= "udiv";
-char	urem[]	= "urem";
-char	jeq[]	= "jeq";
+char	je[]	= "je";
 char	jne[]	= "jne";
 char	jle[]	= "jle";
-char	jgt[]	= "jgt";
-char	jlt[]	= "jlt";
+char	jg[]	= "jg";
+char	jl[]	= "jl";
 char	jge[]	= "jge";
-char	jlos[]	= "jlos";
-char	jhi[]	= "jhi";
-char	jlo[]	= "jlo";
-char	jhis[]	= "jhis";
-char	nop[]	= "/nop";
-char	jbr[]	= "jbr";
-char	jpl[] = "jpl";
-char	jmi[] = "jmi";
-char	jmijne[] = "jmi\tL%d\njne";
-char	jmijeq[] = "jmi\tL%d\njeq";
+char	jbe[]	= "jbe";
+char	ja[]	= "ja";
+char	jb[]	= "jb";
+char	jae[]	= "jae";
+char	js[]	= "js";
+char	jns[]	= "jns";
+char	nop[]	= "; never";
+char	jmp[]	= "jmp";
+char	jmijne[] = "js\tL%d\njne";
+char	jmijeq[] = "js\tL%d\nje";
+
+/*
+ * Names the code tables and c1 itself may refer to, declared extern at
+ * the end of every file that does not define them (see doexterns).
+ */
+char	*helpers[] = {
+	"cret",
+	slmul, sldiv, slrem, uldiv, ulrem, ualdiv, ualrem, almul, aldiv, alrem,
+	0
+};
 
 /*
  * Instruction tables, accessed by
@@ -341,18 +348,18 @@ char	jmijeq[] = "jmi\tL%d\njeq";
  */
 
 struct instab instab[] = {
-	LOAD,	mov,	tst,
-	ASSIGN,	mov,	clr,
-	EQUAL,	cmp,	tst,
-	NEQUAL,	cmp,	tst,
-	LESSEQ,	cmp,	tst,
-	LESS,	cmp,	tst,
-	GREATEQ,cmp,	tst,
-	GREAT,	cmp,	tst,
-	LESSEQP,cmp,	tst,
-	LESSP,	cmp,	tst,
-	GREATQP,cmp,	tst,
-	GREATP,	cmp,	tst,
+	LOAD,	mov,	mov,
+	ASSIGN,	mov,	mov,
+	EQUAL,	cmp,	cmp,
+	NEQUAL,	cmp,	cmp,
+	LESSEQ,	cmp,	cmp,
+	LESS,	cmp,	cmp,
+	GREATEQ,cmp,	cmp,
+	GREAT,	cmp,	cmp,
+	LESSEQP,cmp,	cmp,
+	LESSP,	cmp,	cmp,
+	GREATQP,cmp,	cmp,
+	GREATP,	cmp,	cmp,
 	PLUS,	add,	inc,
 	ASPLUS,	add,	inc,
 	MINUS,	sub,	dec,
@@ -361,82 +368,65 @@ struct instab instab[] = {
 	DECBEF,	sub,	dec,
 	INCAFT,	add,	inc,
 	DECAFT,	sub,	dec,
-	TIMES,	mul,	mul,
-	ASTIMES,mul,	mul,
-	DIVIDE,	div,	div,
-	ASDIV,	div,	div,
-	MOD,	div,	div,
-	ASMOD,	div,	div,
-	PTOI,	div,	div,
-	RSHIFT,	ash,	asr,
-	ASRSH,	ash,	asr,
-	LSHIFT,	ash,	asl,
-	ASLSH,	ash,	asl,
-	AND,	bic,	bic1,
-	ANDN,	bic,	bic1,
-	ASANDN,	bic,	bic1,
-	TAND,	bit,	bit1,
-	OR,	bis,	bis1,
-	ASOR,	bis,	bis1,
+	AND,	and,	and,
+	ASAND,	and,	and,
+	TAND,	"test",	"test",
+	OR,	or,	or,
+	ASOR,	or,	or,
 	EXOR,	xor,	xor,
 	ASXOR,	xor,	xor,
 	NEG,	neg,	neg,
-	COMPL,	com,	com,
-	CALL1,	stdol,	stdol,
-	CALL2,	"",	"",
-	LLSHIFT,ashc,	ashc,
-	ASLSHL,	ashc,	ashc,
+	COMPL,	not,	not,
+	LSHIFT,	shl,	shl,
+	ASLSH,	shl,	shl,
+	RSHIFT,	sar,	sar,
+	ASRSH,	sar,	sar,
+	ULSH,	shr,	shr,	/* on the 286, unsigned >> */
+	ASULSH,	shr,	shr,
 	LTIMES,	slmul,	slmul,
 	LDIV,	sldiv,	sldiv,
 	LMOD,	slrem,	slrem,
 	LASTIMES,almul,	almul,
 	LASDIV,	aldiv,	aldiv,
 	LASMOD,	alrem,	alrem,
-	ULSH,	ashc,	ashc,
-	ASULSH,	ashc,	ashc,
-	UDIV,	udiv,	udiv,
-	UMOD,	urem,	urem,
-	ASUDIV,	udiv,	udiv,
-	ASUMOD,	urem,	urem,
 	ULTIMES,slmul,	slmul,		/* symmetry */
 	ULDIV,	uldiv,	uldiv,
 	ULMOD,	ulrem,	ulrem,
 	ULASTIMES,almul,almul,		/* symmetry */
 	ULASDIV,ualdiv,	ualdiv,
 	ULASMOD,ualrem,	ualrem,
-	ULTOF,	ultof,	ultof,
-	ULLSHIFT, ulsh, ulsh,
-	UASLSHL, ualsh, ualsh,
 	0,	0,	0};
 
 /*
  * Similar table for relationals.
  * The first string is for the positive
  * test, the second for the inverted one.
- * The '200+' entries are 
- * used in tests against 0 where a 'tst'
- * instruction is used; it clears the c-bit
- * the c-bit so ptr tests are funny.
+ *
+ * The '200+' entries are used in tests against 0 of a value whose flags
+ * an arithmetic instruction set, where the overflow flag may be set and
+ * only the sign and zero flags mean anything: as on the PDP-11, signed
+ * tests use the sign alone (js, jns), and the unsigned ones reduce to
+ * equality, always or never.
  */
 struct instab branchtab[] = {
-	EQUAL,	jeq,	jne,
-	NEQUAL,	jne,	jeq,
-	LESSEQ,	jle,	jgt,
-	LESS,	jlt,	jge,
-	GREATEQ,jge,	jlt,
-	GREAT,	jgt,	jle,
-	LESSEQP,jlos,	jhi,
-	LESSP,	jlo,	jhis,
-	GREATQP,jhis,	jlo,
-	GREATP,	jhi,	jlos,
-	200+EQUAL,	jeq,	jne,
-	200+NEQUAL,	jne,	jeq,
+	EQUAL,	je,	jne,
+	NEQUAL,	jne,	je,
+	LESSEQ,	jle,	jg,
+	LESS,	jl,	jge,
+	GREATEQ,jge,	jl,
+	GREAT,	jg,	jle,
+	LESSEQP,jbe,	ja,
+	LESSP,	jb,	jae,
+	GREATQP,jae,	jb,
+	GREATP,	ja,	jbe,
+	200+EQUAL,	je,	jne,
+	200+NEQUAL,	jne,	je,
 	200+LESSEQ,	jmijeq,	jmijne,
-	200+LESS,	jmi,	jpl,
-	200+GREATEQ,	jpl,	jmi,
+	200+LESS,	js,	jns,
+	200+GREATEQ,	jns,	js,
 	200+GREAT,	jmijne,	jmijeq,
-	200+LESSEQP,	jeq,	jne,
-	200+LESSP,	nop,	jbr,
-	200+GREATQP,	jbr,	nop,
-	200+GREATP,	jne,	jeq,
+	200+LESSEQP,	je,	jne,
+	200+LESSP,	nop,	jmp,
+	200+GREATQP,	jmp,	nop,
+	200+GREATP,	jne,	je,
 	0,	0,	0 };

@@ -19,8 +19,11 @@ c1: $(OBJS)
 
 $(OBJS): c1.h host.h
 
+# The 286 tests: compiled with c0 and c1, run in QEMU, and compared with
+# what the same programs did on a PDP-11 (../tests286).  The PDP-11
+# c1's own test, against /lib/c1's output, is at the c1-pdp11 tag.
 test: c1 ../c0/c0
-	./tests/gen.sh ../c0/c0 ./c1
+	../tests286/run.sh
 
 ../c0/c0:
 	$(MAKE) -C ../c0

@@ -12,11 +12,6 @@ register union tree *tree;
 	register op, dope;
 	int d1, d2;
 	union tree *t;
-#ifdef	CCHOST
-	tuint fp11[4];
-#else
-	union { double dv; int iv[4];} fp11;
-#endif
 
 	if (tree==NULL)
 		return(NULL);
@@ -24,50 +19,23 @@ register union tree *tree;
 		return(tree);
 	if (op==NAME && tree->n.class==AUTO) {
 		tree->n.class = OFFS;
-		tree->n.regno = 5;
+		tree->n.regno = FRAMEREG;
 		tree->n.offset = tree->n.nloc;
 	}
 	dope = opdope[op];
-	if ((dope&LEAF) != 0) {
-		if (op==FCON) {
-			/*
-			 * A double whose low three words are zero can be an
-			 * immediate operand: its high word is the value.
-			 */
-#ifdef	CCHOST
-			fp11d(tree->f.fvalue, fp11);
-			if (fp11[1]==0 && fp11[2]==0 && fp11[3]==0) {
-				tree->t.op = SFCON;
-				tree->f.value = fp11[0];
-			}
-#else
-			fp11.dv = tree->f.fvalue;
-			if (fp11.iv[1]==0
-			 && fp11.iv[2]==0
-			 && fp11.iv[3]==0) {
-				tree->t.op = SFCON;
-				tree->f.value = fp11.iv[0];
-			}
-#endif
-		}
+	/*
+	 * The PDP-11 made a double whose low words were zero an immediate
+	 * operand (SFCON).  The 286 has no floating immediates: every
+	 * floating constant is in memory (docs/ABI.md section 5).
+	 */
+	if ((dope&LEAF) != 0)
 		return(tree);
-	}
 	if ((dope&BINARY) == 0)
 		return(unoptim(tree));
 	/* is known to be binary */
 	if (tree->t.type==CHAR)
 		tree->t.type = INT;
 	switch(op) {
-	/*
-	 * PDP-11 special:
-	 * generate new &=~ operator out of &=
-	 * by complementing the RHS.
-	 */
-	case ASAND:
-		tree->t.op = ASANDN;
-		tree->t.tr2 = tnode(COMPL, tree->t.tr2->t.type, tree->t.tr2, TNULL);
-		break;
-
 	/*
 	 * On the PDP-11, int->ptr via multiplication
 	 * Longs are just truncated.
@@ -101,10 +69,8 @@ register union tree *tree;
 		if (tree->t.op == op)
 			tree->t.type = d1;
 		/*
-		 * PDP-11 special:
-		 * replace a&b by a ANDN ~ b.
-		 * This will be undone when in
-		 * truth-value context.
+		 * The PDP-11 had no and, only bic: it made a&b into
+		 * a ANDN ~b here.  The 286 keeps the &.
 		 */
 		if (tree->t.op!=AND)
 			return(tree);
@@ -130,9 +96,7 @@ register union tree *tree;
 			tree->t.tr1 = tree->t.tr2;
 			tree->t.tr2 = t;
 		}
-		tree->t.op = ANDN;
-		op = ANDN;
-		tree->t.tr2 = tnode(COMPL, tree->t.tr2->t.type, tree->t.tr2, TNULL);
+		return(tree);
 	}
     again:
 	tree->t.tr1 = optim(tree->t.tr1);
@@ -254,29 +218,20 @@ register union tree *tree;
 	case ASLSH:
 		if (tree->t.tr2->t.op==CON && tree->t.tr2->c.value==0)
 			return(paint(tree->t.tr1, tree->t.type));
-		/*
-		 * PDP-11 special: turn right shifts into negative
-		 * left shifts
-		 */
 		if (tree->t.type == LONG || tree->t.type==UNLONG) {
 			d1++;
 			d2++;
 		}
-		if (op==LSHIFT||op==ASLSH)
-			goto constant;
-		if (tree->t.tr2->t.op==CON && tree->t.tr2->c.value==1
-		 && !uns(tree->t.tr1) && !uns(tree->t.tr2))
-			goto constant;
-		op += (LSHIFT-RSHIFT);
-		tree->t.op = op;
-		tree->t.tr2 = tnode(NEG, tree->t.tr2->t.type, tree->t.tr2, TNULL);
-		if (uns(tree->t.tr1) || uns(tree->t.tr2)) {
-			if (tree->t.op==LSHIFT)
-				tree->t.op = ULSH;
-			else if (tree->t.op==ASLSH)
-				tree->t.op = ASULSH;
+		/*
+		 * The PDP-11 had only ash, a left shift, and made x>>n
+		 * into x<<-n.  The 286 shifts right: sar, or for an
+		 * unsigned operand shr, which is ULSH here.
+		 */
+		if ((op==RSHIFT || op==ASRSH) && uns(tree->t.tr1)) {
+			op = op==RSHIFT? ULSH: ASULSH;
+			tree->t.op = op;
 		}
-		goto again;
+		goto constant;
 
 	constant:
 		if (tree->t.tr1->t.op==CON && tree->t.tr2->t.op==CON) {
@@ -410,14 +365,13 @@ register union tree *tree;
 			return(subtre);
 
 		case NAME:
-			subtre->n.offset += 2;
 			subtre->t.type = tree->t.type;
 			return(subtre);
 
+		/* the low word of a long is at +0 on the 286 */
 		case STAR:
 			subtre->t.type = tree->t.type;
 			subtre->t.tr1->t.type = tree->t.type+PTR;
-			subtre->t.tr1 = tnode(PLUS, tree->t.type, subtre->t.tr1, tconst(2, INT));
 			return(optim(subtre));
 
 		case ITOL:
@@ -490,14 +444,11 @@ register union tree *tree;
 			subtre->n.regno = subtre->n.nloc;
 			return(subtre);
 		}
+		/*
+		 * The PDP-11 made *r++ and *--r into its autoincrement and
+		 * autodecrement modes; the 286 has none.
+		 */
 		p = subtre->t.tr1;
-		if ((subtre->t.op==INCAFT||subtre->t.op==DECBEF)
-		 && tree->t.type!=LONG && tree->t.type!=UNLONG
-		 && p->t.op==NAME && p->n.class==REG && p->t.type==subtre->t.type) {
-			p->t.type = tree->t.type;
-			p->t.op = subtre->t.op==INCAFT? AUTOI: AUTOD;
-			return(p);
-		}
 		if (subtre->t.op==PLUS && p->t.op==NAME && p->n.class==REG) {
 			if (subtre->t.tr2->t.op==CON) {
 				p->n.offset += subtre->t.tr2->c.value;
@@ -747,14 +698,6 @@ register union tree *tree;
 		t1 = acl.nlist[i];
 		t1->t.tr2 = t = *++t2;
 		d1 = degree(t);
-		/*
-		 * PDP-11 strangeness:
-		 * rt. op of ^ must be in a register.
-		 */
-		if (op==EXOR && dcalc(t, 0)<=12) {
-			t1->t.tr2 = t = optim(tnode(LOAD, t->t.type, t, TNULL));
-			d1 = t->t.degree;
-		}
 		t1->t.degree = d = d==d1? d+islong(t1->t.type): MAX(d, d1);
 		t1->t.tr1 = tree;
 		tree = t1;
@@ -983,8 +926,9 @@ register int v;
 		}
 		return;
 
-	case ULSH:
+	case ULSH:		/* on the 286, unsigned >> */
 		type = UNSIGN;
+		goto rshift;
 
 	case LSHIFT:
 	lshift:
