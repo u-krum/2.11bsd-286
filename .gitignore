@@ -6,3 +6,5 @@ __pycache__/
 # downloaded 2.11BSD distribution and the simulator disks built from it;
 # tools/pdp11/README.md says how to recreate them
 ref/pdp11/
+
+CLAUDE.md
