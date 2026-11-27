@@ -27,7 +27,8 @@ by.  Those values are memory addresses, which the two machines do not
 share, so later output and diagnostics may differ.  Such files are
 listed in the report but are not failures.
 
-WORKDIR/report.txt lists every file that differs, in those two groups.
+WORKDIR/report.txt lists every file that differs, in those two groups;
+WORKDIR/map.txt says which source each fNNNN came from.
 The PDP-11 results are kept in WORKDIR/pdp and reused, so a rerun after
 changing the host c0 only recompiles on the host.
 """
@@ -143,6 +144,9 @@ def main():
     os.makedirs(work, exist_ok=True)
 
     done, failed = preprocess(tree, work, patterns)
+    with open(os.path.join(work, "map.txt"), "w") as f:
+        for name, rel in done:
+            f.write(f"{name} {rel}\n")
     print(f"preprocessed {len(done)}, clang could not preprocess {len(failed)}", flush=True)
     names = [n for n, _ in done]
     run_host(hostc0, work, names)
