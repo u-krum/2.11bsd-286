@@ -5,6 +5,22 @@
 #include <stdio.h>
 
 /*
+ * Target integer types.  Any variable holding a value that is an int,
+ * unsigned or long on the object machine is declared with one of these,
+ * so that a compiler built on a host with wider types computes what the
+ * target-built compiler computes.  See host.h.
+ */
+#ifdef	CCHOST
+#include "host.h"
+#else
+typedef	int	tint;
+typedef	unsigned tuint;
+typedef	long	tlong;
+#define	HOSTSCALE	1
+#define	ALLOCROUND(n)	(n)
+#endif
+
+/*
  * This parameter is the _only_ one which affects the recognized length
  * of symbols.  Symbol names are dynamically allocated and null terminated
  * now, the define below is the 'cutoff' or maximum length to permit.
@@ -19,7 +35,7 @@
 
 #define	MAXCPS	32	/* # chars per symbol */
 
-#define	LTYPE	long	/* change to int if no long consts */
+#define	LTYPE	tlong	/* change to int if no long consts */
 #define	MAXINT	077777	/* Largest positive short integer */
 #define	MAXUINT	0177777	/* largest unsigned integer */
 #define	HSHSIZ	300	/* # entries in hash table for names */
@@ -36,7 +52,7 @@
 #define	STAUTO	(-6)	 offset of first auto variable */
 int	STAUTO;
 #define	STARG	4	/* offset of first argument */
-#define	DCLSLOP	512	/* Amount trees lie above declaration stuff */
+#define	DCLSLOP	(512*HOSTSCALE)	/* Amount trees lie above declaration stuff */
 
 
 /*
@@ -58,7 +74,7 @@ struct nmlist {
 	int	htype;		/* type */
 	int	*hsubsp;	/* subscript list */
 	union	str *hstrp;	/* structure description */
-	int	hoffset;	/* post-allocation location */
+	tint	hoffset;	/* post-allocation location */
 	struct	nmlist *nextnm;	/* next name in chain */
 	union	str *sparent;	/* Structure of which this is member */
 	char	hblklev;	/* Block level of definition */
@@ -103,7 +119,7 @@ struct	cnode {
 	int	type;
 	int	*subsp;
 	union	str *strp;
-	int	value;
+	tint	value;
 };
 
 /*
@@ -114,7 +130,7 @@ struct lnode {
 	int	type;
 	int	*subsp;
 	union	str *strp;
-	long	lvalue;
+	tlong	lvalue;
 };
 
 /*
@@ -156,7 +172,7 @@ struct	tdim {
  */
 struct swtab {
 	int	swlab;
-	int	swval;
+	tint	swval;
 };
 
 #define	TNULL	(union tree *)NULL
@@ -164,7 +180,7 @@ struct swtab {
 char	cvtab[4][4];
 char	filename[64];
 int	opdope[];
-char	ctab[];
+char	ctab[256];
 char	symbuf[MAXCPS+2];
 struct	nmlist	*hshtab[HSHSIZ];
 int	kwhash[(HSHSIZ+LNBPW-1)/LNBPW];
@@ -177,8 +193,8 @@ int	contlab;
 int	brklab;
 int	retlab;
 int	deflab;
-unsigned autolen;		/* make these int if necessary */
-unsigned maxauto;		/* ... will only cause trouble rarely */
+tuint	autolen;		/* make these int if necessary */
+tuint	maxauto;		/* ... will only cause trouble rarely */
 int	peeksym;
 int	peekc;
 int	eof;
@@ -191,7 +207,7 @@ struct	nmlist	*defsym;
 struct	nmlist	*funcsym;
 int	proflg;
 struct	nmlist	*csym;
-int	cval;
+tint	cval;
 LTYPE	lcval;
 int	nchstr;
 int	nerror;

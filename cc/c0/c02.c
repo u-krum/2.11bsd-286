@@ -420,7 +420,15 @@ stmt:
 			o1 = contlab;
 			o2 = brklab;
 			label(contlab = isn++);
-			cbranch(pexpr(1), brklab=isn++, 0);
+			/*
+			 * The break label is numbered before the condition is
+			 * parsed: a string in the condition takes the next label
+			 * after it.  This was cbranch(pexpr(1), brklab=isn++, 0),
+			 * which got that order only because the PDP-11 compiler
+			 * evaluates arguments right to left.
+			 */
+			brklab = isn++;
+			cbranch(pexpr(1), brklab, 0);
 			statement();
 			branch(contlab);
 			label(brklab);

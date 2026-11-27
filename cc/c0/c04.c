@@ -221,8 +221,15 @@ union tree *cs;
 		break;
 
 	case STRUCT:
-		if ((elsz = cs->t.strp->S.ssize) == 0)
+		/*
+		 * strp is NULL after a syntax error in the struct's
+		 * declaration (strdec returns 0).  The PDP-11 read data
+		 * address 0 and went on; report it instead.
+		 */
+		if (cs->t.strp == NULL || (elsz = cs->t.strp->S.ssize) == 0) {
+			elsz = 0;
 			error("Undefined structure");
+		}
 		break;
 	default:
 		error("Compiler error (length)");
@@ -231,7 +238,7 @@ union tree *cs;
 	n *= elsz;
 	if (n >= (unsigned)50000)
 		werror("very large data structure");
-	return(n);
+	return((tint)n);
 }
 
 /*
@@ -318,7 +325,13 @@ dogoto()
 	register char *st;
 
 	st = starttree();
-	*cp++ = tree(0);
+	/*
+	 * tree() before the push: after a syntax error tree() returns
+	 * with the expression stack unbalanced, and the PDP-11 compiler
+	 * made the call before taking cp.  Likewise in doret().
+	 */
+	np = tree(0);
+	*cp++ = np;
 	build(STAR);
 	chkw(np = *--cp, -1);
 	rcexpr(block(JUMP, 0, (int *)NULL, (union str *)NULL, np, TNULL));
@@ -333,10 +346,12 @@ doret()
 {
 	if (nextchar() != ';') {
 		register char *st;
+		register union tree *np;
 
 		st = starttree();
 		*cp++ = (union tree *)&funcblk;
-		*cp++ = tree(0);
+		np = tree(0);
+		*cp++ = np;
 		build(ASSIGN);
 		cp[-1] = cp[-1]->t.tr2;
 		build(RFORCE);
@@ -357,6 +372,23 @@ doret()
  *   1: number 1
  *   0: number 0
  */
+#ifdef	CCHOST
+#define	NEXTINT		va_arg(ap, int)
+#define	NEXTPTR		va_arg(ap, char *)
+
+int
+outcode(char *s, ...)
+{
+	va_list ap;
+	register FILE *bufp;
+	register char *np;
+	int n, v;
+
+	va_start(ap, s);
+#else
+#define	NEXTINT		*ap++
+#define	NEXTPTR		(char *)*ap++
+
 /* VARARGS1 */
 outcode(s, a)
 char *s;
@@ -364,30 +396,33 @@ char *s;
 	register *ap;
 	register FILE *bufp;
 	register char *np;
-	int n;
+	int n, v;
 
+	ap = &a;
+#endif
 	bufp = stdout;
 	if (strflg)
 		bufp = sbufp;
-	ap = &a;
 	for (;;) switch(*s++) {
 	case 'B':
-		fputc(*ap++, bufp);
+		fputc(NEXTINT, bufp);
 		fputc(0376, bufp);
 		continue;
 
+	/* a target word, low byte first */
 	case 'N':
-		fputc(*ap, bufp);
-		fputc(*ap++>>8, bufp);
+		v = NEXTINT;
+		fputc(v & 0377, bufp);
+		fputc((v>>8) & 0377, bufp);
 		continue;
 
 	case 'F':
-		np = (char *)*ap++;
+		np = NEXTPTR;
 		n = 1000;
 		goto str;
 
 	case 'S':
-		np = (char *)*ap++;
+		np = NEXTPTR;
 		n = MAXCPS-1;
 		if (*np)
 			fputc('_', bufp);
@@ -409,11 +444,14 @@ char *s;
 		continue;
 
 	case '\0':
+#ifdef	CCHOST
+		va_end(ap);
+#endif
 		if (ferror(bufp)) {
 			error("Write error on temp");
 			exit(1);
 		}
-		return;
+		return(0);
 
 	default:
 		error("Botch in outcode");
@@ -424,7 +462,11 @@ unsigned int
 hash(sp)
 register char *sp;
 {
-	register unsigned int h;
+	/*
+	 * tuint, not unsigned: h overflows for names over about ten
+	 * characters, and the bucket depends on where it wraps.
+	 */
+	register tuint h;
 
 	h = 0;
 	for (; *sp; sp++) {

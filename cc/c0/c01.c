@@ -186,9 +186,17 @@ build(op)
 		*cp++ = block(PLUS, t, p2->t.subsp, p2->t.strp,
 		   p1, cblock(p2->t.tr1->n.hoffset));
 		build(STAR);
-		if (p2->t.tr1->n.hflag&FFIELD)
-			*cp++ = block(FSEL, UNSIGN, (int *)NULL, (union str *)NULL, 
-			    *--cp, p2->t.tr1->n.hstrp);
+		/*
+		 * Pop the member reference, wrap it in a field selection,
+		 * push the result.  This was one expression that modified
+		 * cp twice; the PDP-11 compiler happened to evaluate the
+		 * call's arguments first, which is the order written here.
+		 */
+		if (p2->t.tr1->n.hflag&FFIELD) {
+			p3 = *--cp;
+			*cp++ = block(FSEL, UNSIGN, (int *)NULL, (union str *)NULL,
+			    p3, p2->t.tr1->n.hstrp);
+		}
 		return;
 	}
 	if ((dope&LVALUE)!=0)
@@ -539,8 +547,42 @@ lintyp(t)
  * Report an error.
  */
 
-extern int Wflag = 0;	/* Non-zero means do not print warnings */
+extern int Wflag;	/* Non-zero means do not print warnings */
 
+#ifdef	CCHOST
+int
+werror(char *s, ...)
+{
+	va_list ap;
+
+	if (Wflag)
+		return(0);
+	if (filename[0])
+		fprintf(stderr, "%s:", filename);
+	fprintf(stderr, "%d: warning: ", line);
+	va_start(ap, s);
+	vfprintf(stderr, s, ap);
+	va_end(ap);
+	fprintf(stderr, "\n");
+	return(0);
+}
+
+int
+error(char *s, ...)
+{
+	va_list ap;
+
+	nerror++;
+	if (filename[0])
+		fprintf(stderr, "%s:", filename);
+	fprintf(stderr, "%d: ", line);
+	va_start(ap, s);
+	vfprintf(stderr, s, ap);
+	va_end(ap);
+	fprintf(stderr, "\n");
+	return(0);
+}
+#else
 /* VARARGS1 */
 werror(s, p1, p2, p3, p4, p5, p6)
 char *s;
@@ -565,6 +607,7 @@ char *s;
 	fprintf(stderr, s, p1, p2, p3, p4, p5, p6);
 	fprintf(stderr, "\n");
 }
+#endif
 
 /*
  * Generate a node in an expression tree,
@@ -643,6 +686,7 @@ Tblock(n)
 {
 	register char *p;
 
+	n = ALLOCROUND(n);
 	p = treebase;
 	if (p==NULL) {
 		error("c0 internal error: Tblock");
@@ -685,6 +729,7 @@ Dblock(n)
 {
 	register char *p;
 
+	n = ALLOCROUND(n);
 	p = locbase;
 	locbase += n;
 	if (treebot && locbase > treebot) {
@@ -771,7 +816,7 @@ union tree *p2;
 				v1 = (unsigned)v1 >= (unsigned)v2;
 				break;
 			}
-			v1 = (unsigned)v1 / v2;
+			v1 = (tuint)v1 / v2;
 			break;
 		}
 		v1 /= v2;
@@ -790,7 +835,7 @@ union tree *p2;
 					v1 -= v2;
 				break;
 			}
-			v1 = (unsigned)v1 % v2;
+			v1 = (tuint)v1 % v2;
 			break;
 		}
 		v1 %= v2;
@@ -816,16 +861,31 @@ union tree *p2;
 		v1 = ~ v1;
 		break;
 
+	/*
+	 * A shift by NBPW or more (or by a negative count) is undefined in
+	 * C and differs between machines; fold it to the value a shift of
+	 * that many single places would give, so the result never depends
+	 * on the machine the compiler runs on.
+	 */
 	case LSHIFT:
-		v1 <<= v2;
+		if ((tuint)v2 >= NBPW)
+			v1 = 0;
+		else
+			v1 = (tuint)v1 << v2;
 		break;
 
 	case RSHIFT:
 		if (unsignf) {
-			v1 = (unsigned)v1 >> v2;
+			if ((tuint)v2 >= NBPW)
+				v1 = 0;
+			else
+				v1 = (tuint)v1 >> v2;
 			break;
 		}
-		v1 >>= v2;
+		if ((tuint)v2 >= NBPW)
+			v1 = v1<0? -1: 0;
+		else
+			v1 >>= v2;
 		break;
 
 	case EQUAL:
