@@ -27,7 +27,7 @@
  *	Y	sign-extend R's low byte into R
  *	Z	the complement of a bit-field's mask
  *	W1 W2 Wb  R = R op R1, A2 or bx, for * / %, through ax and dx
- *	N1 N2	R = R shifted by R1 or A2, the count through cl
+ *	N1 N2 Nb  R = R shifted by R1, A2 or bx, the count through cl
  *	V	adc or sbb, for the high word of a long + or -
  *	X0 X1	the branches between a long comparison's halves (xlongrel)
  *	U1	R = the long in R:R+ / A2, for a pointer difference
@@ -41,7 +41,8 @@
  *		widened if it is a float; {1 {2 stores it back, narrowed
  *	` `i	the floating-point helper for this operator, on the
  *		accumulator of R and what the entry pushed at [bp+6], or
- *		on the address the entry pushed, for `i (a store)
+ *		on the address the entry pushed, for `i (a store); `1 on
+ *		the accumulator of R1
  *	=	` for a comparison: the flags are set from its result
  *	| |1	the int, or the long, a helper left in ax (dx:ax), into R
  *
@@ -63,6 +64,19 @@
  * keep ax, bx, cx and dx, so an entry can push an operand with `push`
  * and call, and no value c1 is holding is lost.  A float is computed as
  * a double and only narrowed when it is stored.
+ *
+ * Every op= family (=, ++ and -- both ways, += -=, &= |= ^=, *= /= %=,
+ * <<= >>=) has the same set of integer entries, for a word, a char and
+ * an unsigned char, and for a long: an addressable left side with each
+ * class of right side; a %n* left side with a right side of degree e,
+ * which is computed while the pointer is in a register; and a %n* left
+ * side with anything, done with R, bx and the stack only (FS*, SS, then
+ * the pointer and the operand popped and exchanged), so that no third
+ * register is ever needed.  A char's value is loaded with Y, or with its
+ * high byte cleared, and is extended again after it is stored, since the
+ * value of an assignment is the value stored.  A long's right operand is
+ * always typed (nl, nul): untyped, it would match the int that c1 has
+ * taken an ITOL off, and the high word would be whatever was in R+.
  *
  * An entry that loads the left operand into an accumulator (F) before
  * computing the right one takes the right one only of degree e, as
@@ -218,22 +232,28 @@ cr106:
 
 /* = with the value wanted */
 cr80:
-%al,n
-%aul,n
+%al,nl
+%al,nul
+%aul,nl
+%aul,nul
 	S
 	mov	A1,R
 	mov	A1+,R+
 
-%nl*,e
-%nul*,e
+%nl*,el
+%nl*,eul
+%nul*,el
+%nul*,eul
 	S
 	F1*
 	Q1
 	mov	#1,R
 	mov	#1+,R+
 
-%nl*,n
-%nul*,n
+%nl*,nl
+%nl*,nul
+%nul*,nl
+%nul*,nul
 	FS*
 	S
 	>pop	bx
@@ -245,9 +265,13 @@ cr80:
 	mov	A1,R
 
 %ab,n
+	S
+	mov	A1,R.
+
 %aub,n
 	S
 	mov	A1,R.
+	xor	R^,R^
 
 %nw*,e
 	S
@@ -256,11 +280,17 @@ cr80:
 	mov	#1,R
 
 %nb*,e
+	S
+	F1*
+	Q1
+	mov	#1,R.
+
 %nub*,e
 	S
 	F1*
 	Q1
 	mov	#1,R.
+	xor	R^,R^
 
 %nw*,n
 	FS*
@@ -269,11 +299,17 @@ cr80:
 	mov	#1,R
 
 %nb*,n
+	FS*
+	S
+	>pop	bx
+	mov	#1,R.
+
 %nub*,n
 	FS*
 	S
 	>pop	bx
 	mov	#1,R.
+	xor	R^,R^
 
 %ad,nf
 %af,nf
@@ -533,6 +569,15 @@ cr30:
 	mov	R,A1
 	mov	R+,A1+
 
+%nl*,c
+%nul*,c
+	F*
+	Q
+	I	#1,A2
+	V	#1+,0
+	mov	R,#1
+	mov	R+,#1+
+
 %aw,1
 	I'	A1
 	mov	R,A1
@@ -540,16 +585,6 @@ cr30:
 %aw,rw
 	I	A1,A2
 	mov	R,A1
-
-%ab,1
-	I'	A1
-	mov	R.,A1
-	Y
-
-%aub,1
-	I'	A1
-	mov	R.,A1
-	xor	R^,R^
 
 %nw*,1
 	F*
@@ -563,14 +598,147 @@ cr30:
 	I	#1,A2
 	mov	R,#1
 
+%ab,1
+	I'	A1
+	mov	R.,A1
+	Y
+
+%ab,rw
+	I	A1,A2
+	mov	R.,A1
+	Y
+
+%nb*,1
+	F*
+	Q
+	I'	#1
+	mov	R.,#1
+	Y
+
+%nb*,rw
+	F*
+	Q
+	I	#1,A2
+	mov	R.,#1
+	Y
+
+%aub,1
+	I'	A1
+	mov	R.,A1
+	xor	R^,R^
+
+%aub,rw
+	I	A1,A2
+	mov	R.,A1
+	xor	R^,R^
+
+%nub*,1
+	F*
+	Q
+	I'	#1
+	mov	R.,#1
+	xor	R^,R^
+
+%nub*,rw
+	F*
+	Q
+	I	#1,A2
+	mov	R.,#1
+	xor	R^,R^
+
 /* ++, -- postfix, with the value wanted */
 cr32:
+%ad,nf
+	SS
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldd
+	add	sp,4
+	push	word [fptr]
+	push	word &
+	call	fldd
+	add	sp,4
+	`1
+	push	word [fptr]
+	push	word &
+	call	fstd
+	add	sp,4
+
+%nd*,nf
+	SS
+	F*
+	Q
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldd
+	add	sp,4
+	push	word [fptr]
+	push	word &
+	call	fldd
+	add	sp,4
+	`1
+	push	word [fptr]
+	push	word &
+	call	fstd
+	add	sp,4
+
+%af,nf
+	SS
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldf
+	add	sp,4
+	push	word [fptr]
+	push	word &
+	call	fldf
+	add	sp,4
+	`1
+	push	word [fptr]
+	push	word &
+	call	fstf
+	add	sp,4
+
+%nf*,nf
+	SS
+	F*
+	Q
+	$1
+	>pop	word [fptr]
+	push	word [fptr]
+	push	word @
+	call	fldf
+	add	sp,4
+	push	word [fptr]
+	push	word &
+	call	fldf
+	add	sp,4
+	`1
+	push	word [fptr]
+	push	word &
+	call	fstf
+	add	sp,4
+
 %al,c
 %aul,c
 	mov	R,A1
 	mov	R+,A1+
 	I	A1,A2
 	V	A1+,0
+
+%nl*,c
+%nul*,c
+	F*
+	Q
+	mov	R,#1
+	mov	R+,#1+
+	I	#1,A2
+	V	#1+,0
 
 %aw,1
 	mov	R,A1
@@ -579,16 +747,6 @@ cr32:
 %aw,rw
 	mov	R,A1
 	I	A1,A2
-
-%ab,1
-	mov	R.,A1
-	Y
-	I'	A1
-
-%aub,1
-	mov	R.,A1
-	xor	R^,R^
-	I'	A1
 
 %nw*,1
 	F*
@@ -600,6 +758,54 @@ cr32:
 	F*
 	Q
 	mov	R,#1
+	I	#1,A2
+
+%ab,1
+	mov	R.,A1
+	Y
+	I'	A1
+
+%ab,rw
+	mov	R.,A1
+	Y
+	I	A1,A2
+
+%nb*,1
+	F*
+	Q
+	mov	R.,#1
+	Y
+	I'	#1
+
+%nb*,rw
+	F*
+	Q
+	mov	R.,#1
+	Y
+	I	#1,A2
+
+%aub,1
+	mov	R.,A1
+	xor	R^,R^
+	I'	A1
+
+%aub,rw
+	mov	R.,A1
+	xor	R^,R^
+	I	A1,A2
+
+%nub*,1
+	F*
+	Q
+	mov	R.,#1
+	xor	R^,R^
+	I'	#1
+
+%nub*,rw
+	F*
+	Q
+	mov	R.,#1
+	xor	R^,R^
 	I	#1,A2
 
 /* +=, -= with the value wanted */
@@ -664,6 +870,15 @@ cr70:
 	call	fstf
 	add	sp,4
 
+%al,c
+%al,au
+%aul,c
+%aul,au
+	I	A1,A2
+	V	A1+,0
+	mov	R,A1
+	mov	R+,A1+
+
 %al,nl
 %al,nul
 %aul,nl
@@ -673,6 +888,41 @@ cr70:
 	V	A1+,R+
 	mov	R,A1
 	mov	R+,A1+
+
+%nl*,c
+%nl*,au
+%nul*,c
+%nul*,au
+	F*
+	Q
+	I	#1,A2
+	V	#1+,0
+	mov	R,#1
+	mov	R+,#1+
+
+%nl*,el
+%nl*,eul
+%nul*,el
+%nul*,eul
+	S
+	F1*
+	Q1
+	I	#1,R
+	V	#1+,R+
+	mov	R,#1
+	mov	R+,#1+
+
+%nl*,nl
+%nl*,nul
+%nul*,nl
+%nul*,nul
+	FS*
+	S
+	>pop	bx
+	I	#1,R
+	V	#1+,R+
+	mov	R,#1
+	mov	R+,#1+
 
 %aw,1
 	I'	A1
@@ -690,8 +940,68 @@ cr70:
 	I	#1,R
 	mov	R,#1
 
+%nw*,n
+	FS*
+	S
+	>pop	bx
+	I	#1,R
+	mov	R,#1
+
+%ab,n
+	S
+	I	A1,R.
+	mov	R.,A1
+	Y
+
+%nb*,e
+	S
+	F1*
+	Q1
+	I	#1,R.
+	mov	R.,#1
+	Y
+
+%nb*,n
+	FS*
+	S
+	>pop	bx
+	I	#1,R.
+	mov	R.,#1
+	Y
+
+%aub,n
+	S
+	I	A1,R.
+	mov	R.,A1
+	xor	R^,R^
+
+%nub*,e
+	S
+	F1*
+	Q1
+	I	#1,R.
+	mov	R.,#1
+	xor	R^,R^
+
+%nub*,n
+	FS*
+	S
+	>pop	bx
+	I	#1,R.
+	mov	R.,#1
+	xor	R^,R^
+
 /* &=, |=, ^= with the value wanted */
 cr77:
+%al,c
+%al,au
+%aul,c
+%aul,au
+	I	A1,A2
+	I	A1+,0
+	mov	R,A1
+	mov	R+,A1+
+
 %al,nl
 %al,nul
 %aul,nl
@@ -701,6 +1011,41 @@ cr77:
 	I	A1+,R+
 	mov	R,A1
 	mov	R+,A1+
+
+%nl*,c
+%nl*,au
+%nul*,c
+%nul*,au
+	F*
+	Q
+	I	#1,A2
+	I	#1+,0
+	mov	R,#1
+	mov	R+,#1+
+
+%nl*,el
+%nl*,eul
+%nul*,el
+%nul*,eul
+	S
+	F1*
+	Q1
+	I	#1,R
+	I	#1+,R+
+	mov	R,#1
+	mov	R+,#1+
+
+%nl*,nl
+%nl*,nul
+%nul*,nl
+%nul*,nul
+	FS*
+	S
+	>pop	bx
+	I	#1,R
+	I	#1+,R+
+	mov	R,#1
+	mov	R+,#1+
 
 %aw,n
 	S
@@ -713,6 +1058,57 @@ cr77:
 	Q1
 	I	#1,R
 	mov	R,#1
+
+%nw*,n
+	FS*
+	S
+	>pop	bx
+	I	#1,R
+	mov	R,#1
+
+%ab,n
+	S
+	I	A1,R.
+	mov	R.,A1
+	Y
+
+%nb*,e
+	S
+	F1*
+	Q1
+	I	#1,R.
+	mov	R.,#1
+	Y
+
+%nb*,n
+	FS*
+	S
+	>pop	bx
+	I	#1,R.
+	mov	R.,#1
+	Y
+
+%aub,n
+	S
+	I	A1,R.
+	mov	R.,A1
+	xor	R^,R^
+
+%nub*,e
+	S
+	F1*
+	Q1
+	I	#1,R.
+	mov	R.,#1
+	xor	R^,R^
+
+%nub*,n
+	FS*
+	S
+	>pop	bx
+	I	#1,R.
+	mov	R.,#1
+	xor	R^,R^
 
 /*
  * <<, >> (sar), >> unsigned (shr); for longs, LLSHIFT and ULLSHIFT
@@ -732,6 +1128,13 @@ cr45:
 	S1
 	N1
 
+%nl,n
+%nul,n
+	SS
+	F
+	>pop	bx
+	Nb
+
 %n,c
 	F
 	I	R,A2
@@ -744,6 +1147,12 @@ cr45:
 	F
 	S1
 	N1
+
+%n,n
+	SS
+	F
+	>pop	bx
+	Nb
 
 /* <<=, >>= with the value wanted; for longs, ASLSHL and UASLSHL too */
 cr75:
@@ -766,6 +1175,60 @@ cr75:
 	mov	A1,R
 	mov	A1+,R+
 
+%al,n
+%aul,n
+	SS
+	mov	R,A1
+	mov	R+,A1+
+	>pop	bx
+	Nb
+	mov	A1,R
+	mov	A1+,R+
+
+%nl*,c
+%nl*,aw
+%nul*,c
+%nul*,aw
+	F*
+	Q
+	mov	R,#1
+	mov	R+,#1+
+	<push	bx
+	N2
+	>pop	bx
+	mov	#1,R
+	mov	#1+,R+
+
+%nl*,e
+%nul*,e
+	F*
+	S1
+	Q
+	mov	R,#1
+	mov	R+,#1+
+	<push	bx
+	N1
+	>pop	bx
+	mov	#1,R
+	mov	#1+,R+
+
+%nl*,n
+%nul*,n
+	FS*
+	SS
+	>pop	bx
+	>pop	R
+	xchg	R,bx
+	<push	bx
+	<push	R
+	mov	R,#1
+	mov	R+,#1+
+	>pop	bx
+	Nb
+	>pop	bx
+	mov	#1,R
+	mov	#1+,R+
+
 %aw,c
 	I	A1,A2
 	mov	R,A1
@@ -780,6 +1243,171 @@ cr75:
 	mov	R,A1
 	N1
 	mov	A1,R
+
+%aw,n
+	SS
+	mov	R,A1
+	>pop	bx
+	Nb
+	mov	A1,R
+
+%nw*,c
+	F*
+	Q
+	I	#1,A2
+	mov	R,#1
+
+%nw*,e
+	F*
+	S1
+	Q
+	mov	R,#1
+	<push	bx
+	N1
+	>pop	bx
+	mov	#1,R
+
+%nw*,n
+	FS*
+	SS
+	>pop	bx
+	>pop	R
+	xchg	R,bx
+	<push	bx
+	<push	R
+	mov	R,#1
+	>pop	bx
+	Nb
+	>pop	bx
+	mov	#1,R
+
+%ab,c
+	I	A1,A2
+	mov	R.,A1
+	Y
+
+%ab,aw
+	mov	R.,A1
+	Y
+	N2
+	mov	A1,R.
+	Y
+
+%ab,e
+	S1
+	mov	R.,A1
+	Y
+	N1
+	mov	A1,R.
+	Y
+
+%ab,n
+	SS
+	mov	R.,A1
+	Y
+	>pop	bx
+	Nb
+	mov	A1,R.
+	Y
+
+%nb*,c
+	F*
+	Q
+	I	#1,A2
+	mov	R.,#1
+	Y
+
+%nb*,e
+	F*
+	S1
+	Q
+	mov	R.,#1
+	Y
+	<push	bx
+	N1
+	>pop	bx
+	mov	#1,R.
+	Y
+
+%nb*,n
+	FS*
+	SS
+	>pop	bx
+	>pop	R
+	xchg	R,bx
+	<push	bx
+	<push	R
+	mov	R.,#1
+	Y
+	>pop	bx
+	Nb
+	>pop	bx
+	mov	#1,R.
+	Y
+
+%aub,c
+	I	A1,A2
+	mov	R.,A1
+	xor	R^,R^
+
+%aub,aw
+	mov	R.,A1
+	xor	R^,R^
+	N2
+	mov	A1,R.
+	xor	R^,R^
+
+%aub,e
+	S1
+	mov	R.,A1
+	xor	R^,R^
+	N1
+	mov	A1,R.
+	xor	R^,R^
+
+%aub,n
+	SS
+	mov	R.,A1
+	xor	R^,R^
+	>pop	bx
+	Nb
+	mov	A1,R.
+	xor	R^,R^
+
+%nub*,c
+	F*
+	Q
+	I	#1,A2
+	mov	R.,#1
+	xor	R^,R^
+
+%nub*,e
+	F*
+	S1
+	Q
+	mov	R.,#1
+	xor	R^,R^
+	<push	bx
+	N1
+	>pop	bx
+	mov	#1,R.
+	xor	R^,R^
+
+%nub*,n
+	FS*
+	SS
+	>pop	bx
+	>pop	R
+	xchg	R,bx
+	<push	bx
+	<push	R
+	mov	R.,#1
+	xor	R^,R^
+	>pop	bx
+	Nb
+	>pop	bx
+	mov	#1,R.
+	xor	R^,R^
 
 /* int to char: the low byte, sign-extended */
 cr109:
@@ -1167,15 +1795,140 @@ cr72:
 	W1
 	mov	A1,R
 
+%aw,n
+	SS
+	mov	R,A1
+	>pop	bx
+	Wb
+	mov	A1,R
+
 %nw*,e
 	F*
 	S1
 	Q
 	mov	R,#1
-	push	bx
+	<push	bx
 	W1
-	pop	bx
+	>pop	bx
 	mov	#1,R
+
+%nw*,n
+	FS*
+	SS
+	>pop	bx
+	>pop	R
+	xchg	R,bx
+	<push	bx
+	<push	R
+	mov	R,#1
+	>pop	bx
+	Wb
+	>pop	bx
+	mov	#1,R
+
+%ab,aw
+	mov	R.,A1
+	Y
+	W2
+	mov	A1,R.
+	Y
+
+%ab,e
+	S1
+	mov	R.,A1
+	Y
+	W1
+	mov	A1,R.
+	Y
+
+%ab,n
+	SS
+	mov	R.,A1
+	Y
+	>pop	bx
+	Wb
+	mov	A1,R.
+	Y
+
+%nb*,e
+	F*
+	S1
+	Q
+	mov	R.,#1
+	Y
+	<push	bx
+	W1
+	>pop	bx
+	mov	#1,R.
+	Y
+
+%nb*,n
+	FS*
+	SS
+	>pop	bx
+	>pop	R
+	xchg	R,bx
+	<push	bx
+	<push	R
+	mov	R.,#1
+	Y
+	>pop	bx
+	Wb
+	>pop	bx
+	mov	#1,R.
+	Y
+
+%aub,aw
+	mov	R.,A1
+	xor	R^,R^
+	W2
+	mov	A1,R.
+	xor	R^,R^
+
+%aub,e
+	S1
+	mov	R.,A1
+	xor	R^,R^
+	W1
+	mov	A1,R.
+	xor	R^,R^
+
+%aub,n
+	SS
+	mov	R.,A1
+	xor	R^,R^
+	>pop	bx
+	Wb
+	mov	A1,R.
+	xor	R^,R^
+
+%nub*,e
+	F*
+	S1
+	Q
+	mov	R.,#1
+	xor	R^,R^
+	<push	bx
+	W1
+	>pop	bx
+	mov	#1,R.
+	xor	R^,R^
+
+%nub*,n
+	FS*
+	SS
+	>pop	bx
+	>pop	R
+	xchg	R,bx
+	<push	bx
+	<push	R
+	mov	R.,#1
+	xor	R^,R^
+	>pop	bx
+	Wb
+	>pop	bx
+	mov	#1,R.
+	xor	R^,R^
 
 %{
 /*

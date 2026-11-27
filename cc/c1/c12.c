@@ -225,9 +225,17 @@ register union tree *tree;
 		/*
 		 * The PDP-11 had only ash, a left shift, and made x>>n
 		 * into x<<-n.  The 286 shifts right: sar, or for an
-		 * unsigned operand shr, which is ULSH here.
+		 * unsigned shift shr, which is ULSH here.  As on the
+		 * PDP-11, the usual conversions decide: the shift is
+		 * unsigned when the left operand is, or when the count is
+		 * unsigned and at least as wide (int >> unsigned, long >>
+		 * unsigned long; a long >> an unsigned int stays signed).
+		 * The operands decide, not the node's own type, which a
+		 * cast such as (long)(ul >> n) has already painted over.
 		 */
-		if ((op==RSHIFT || op==ASRSH) && uns(tree->t.tr1)) {
+		if ((op==RSHIFT || op==ASRSH) && (uns(tree->t.tr1)
+		  || (uns(tree->t.tr2) && islong(tree->t.tr2->t.type)
+		      >= islong(tree->t.tr1->t.type)))) {
 			op = op==RSHIFT? ULSH: ASULSH;
 			tree->t.op = op;
 		}

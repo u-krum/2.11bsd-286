@@ -94,6 +94,26 @@ char	*argv[];
  * required is not too large.
  * Return a ptr to the table entry or 0 if none found.
  */
+/*
+ * A shift whose width is its left operand's.  match() never takes the
+ * conversion off that operand: its count is an int, so (long)n << 6 with
+ * the ITOL gone would match a word entry and shift 16 bits.  For any
+ * other operator the right operand's type keeps a word entry from
+ * matching a long.
+ */
+lshift(op)
+{
+	switch (op) {
+	case LSHIFT:
+	case RSHIFT:
+	case ULSH:
+	case LLSHIFT:
+	case ULLSHIFT:
+		return(1);
+	}
+	return(0);
+}
+
 struct optab *
 match(tree, table, nrleft, nocvt)
 union tree *tree;
@@ -134,7 +154,7 @@ struct table *table;
 				return(opt);
 			tree->t.tr2 = p2;
 		} else if (opdope[p1->t.op]&CNVRT && (nocvt&NOCVL)==0
-		 && (opdope[p1->t.tr1->t.op]&CNVRT)==0) {
+		 && (opdope[p1->t.tr1->t.op]&CNVRT)==0 && !lshift(op)) {
 			tree->t.tr1 = p1->t.tr1;
 			if (opt = match(tree, table, nrleft, NOCVR))
 				return(opt);
@@ -380,6 +400,17 @@ again:
 			tree->t.tr2 = tree->t.tr2->t.tr1;
 		else if (tree->t.tr2->t.type==LONG || tree->t.tr2->t.type==UNLONG)
 			tree->t.tr2 = optim(tnode(LTOI,INT,tree->t.tr2,TNULL));
+		/*
+		 * A count of 0 was (long)0 when optim() looked, so it is
+		 * only seen now; a later optim() would make the shift its
+		 * operand after this switch has been passed, and a call
+		 * there would reach cexpr() undone.  The operand is the
+		 * value, and is compiled from the top.
+		 */
+		if (tree->t.tr2->t.op==CON && tree->t.tr2->c.value==0) {
+			atree = tree = tree->t.tr1;
+			goto again;
+		}
 		switch (tree->t.op) {
 		case ULSH:	tree->t.op = ULLSHIFT; break;
 		case ASULSH:	tree->t.op = UASLSHL; break;
@@ -463,7 +494,10 @@ again:
 					printf("push\tword fltacc+%d\n", 8*r);
 					printf("call\tfcmp\nadd\tsp,10\n");
 					printf("cmp\tword [fcmpres],0\n");
-				} else
+				} else if (tree->t.type==LONG
+				    || tree->t.type==UNLONG)
+					ltest(r);
+				else
 					printf("test\t%s,%s\n", regname[r],
 						regname[r]);
 			}
@@ -901,7 +935,7 @@ loop:
 	case 'N':
 		c = *string++;
 		cexprtype = tree->t.type;
-		shiftn(tree->t.op, reg, c=='1'? reg1: -1, p2);
+		shiftn(tree->t.op, reg, c=='1'? reg1: c=='b'? BXREG: -1, p2);
 		goto loop;
 
 	/*
@@ -980,15 +1014,19 @@ loop:
 
 	/*
 	 * `: the floating-point helper for this operator, on accumulator R
-	 * and the second operand, which the table has pushed at [bp+6]; `i
-	 * works on the address the table pushed instead, to store through.
+	 * and the second operand, which the table has pushed at [bp+6]; `1
+	 * on accumulator R1 instead; `i on the address the table pushed, to
+	 * store through.
 	 * = is ` for a comparison, with the flags set from its result.
 	 */
 	case '`':
-		if (*string!='i')
-			printf("push\tword fltacc+%d\n", reg*8);
-		else
+		if (*string=='i')
 			string++;
+		else if (*string=='1') {
+			string++;
+			printf("push\tword fltacc+%d\n", reg1*8);
+		} else
+			printf("push\tword fltacc+%d\n", reg*8);
 		printf("call\t%s\nadd\tsp,10\n", fhelp(tree->t.op));
 		nstack -= 4;
 		goto loop;
@@ -1254,6 +1292,14 @@ struct table *table;
 	register r;
 
 	p = *treep;
+	/*
+	 * Not a float's: the ++ done afterwards in efftab loads the
+	 * increment into an accumulator, the one the value is in (the
+	 * caller compiles it with the result's register), so the value
+	 * would be lost.  cr32 does a float's x++ with the value wanted.
+	 */
+	if ((p->t.op==INCAFT||p->t.op==DECAFT) && isfloat(p))
+		return(0);
 	if ((p->t.op==INCAFT||p->t.op==DECAFT)
 	 && p->t.tr1->t.op==NAME) {
 		r = p->t.tr1->n.class;
@@ -1299,7 +1345,8 @@ union tree **ap;
 
 	if ((p = *ap)==TNULL)
 		return(TNULL);
-	if ((p->t.op==INCAFT||p->t.op==DECAFT) && p->t.tr1->t.op==NAME) {
+	if ((p->t.op==INCAFT||p->t.op==DECAFT) && p->t.tr1->t.op==NAME
+	 && !isfloat(p)) {		/* see delay() */
 		*ap = paint(ncopy(p->t.tr1), p->t.type);
 		return(p);
 	}
@@ -1732,10 +1779,12 @@ fhelp(op)
 }
 
 /*
- * R = R shifted by a count: register r1, or with r1 < 0 the addressable
- * p2.  The 286 shifts by a variable count only in cl.  cx is r2, the
- * highest scratch register, so it holds no value c1 is keeping unless it
- * is r itself, in which case the value is shifted in bx instead.
+ * R = R shifted by a count: register r1 (BXREG for bx, which a table
+ * entry has popped the count into), or with r1 < 0 the addressable p2.
+ * The 286 shifts by a variable count only in cl.  cx is r2, the highest
+ * scratch register, so it holds no value c1 is keeping unless it is r
+ * itself, in which case the value is shifted in bx instead, the two
+ * exchanged when the count was in bx.
  */
 shiftn(op, r, r1, p2)
 union tree *p2;
@@ -1773,7 +1822,11 @@ union tree *p2;
 		return;
 	}
 	v = r;
-	if (r == 2) {
+	if (r == 2 && r1 == BXREG) {
+		printf("xchg\tbx,cx\n");
+		v = BXREG;
+		r1 = 2;
+	} else if (r == 2) {
 		printf("mov\tbx,cx\n");
 		v = BXREG;
 	}
@@ -1876,6 +1929,22 @@ union tree *p2;
 	}
 	printf("dec\tbx\njnz\tL%d\nL%d:\n", l, l+1);
 	return(1);
+}
+
+/*
+ * The flags of the long in r:r+1 as a test of it against zero would set
+ * them: ZF if both words are zero, SF its sign, OF and CF clear.  The high
+ * word decides unless it is zero; then the value is not negative, so a
+ * low word with its top bit set is tested as 1 instead.
+ */
+ltest(r)
+{
+	int l;
+
+	l = isn++;
+	printf("test\t%s,%s\njne\tL%d\n", regname[r+1], regname[r+1], l);
+	printf("test\t%s,%s\njns\tL%d\n", regname[r], regname[r], l);
+	printf("mov\tbx,1\ntest\tbx,bx\nL%d:\n", l);
 }
 
 /*
