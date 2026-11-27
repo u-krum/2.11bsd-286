@@ -45,6 +45,14 @@ real inputs the port uses:
 | `cc/tests286/run.sh` | what each test program prints and its exit status | what the same program did on a PDP-11 |
 
 `cc/tests286/run.sh` runs the programs in QEMU through `tools/run286`.
+Besides the nine written by hand there are the operator tests, `o_*`,
+which `cc/tests286/genops.py` generates: every operator, every type
+from `char` to `double`, every operand shape from a constant to a
+pointer computed at run time and a call's result, and the value used,
+tested and discarded, some 36,000 cases in all. Their sources are made
+when the tests run; what the PDP-11 printed for them is kept in
+`cc/tests286/expect/ops`. A code table c1 lacks, or one that computes
+the wrong thing, shows up there rather than in the kernel.
 With `AS` and `LD` set to `cc/as/as` and `cc/ld/ld` it builds them with
 the port's own tools instead of nasm and GNU ld; `make -C cc test` does
 both, so the same nine programs are built two independent ways and must

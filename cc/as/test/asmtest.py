@@ -290,12 +290,20 @@ def corpus(work):
     c1 = os.path.join(TOP, "cc", "c1", "c1")
     if not (os.path.exists(c0) and os.path.exists(c1)):
         return files
-    for name in sorted(os.listdir(tests)):
-        if not name.endswith(".c"):
-            continue
+    # the hand-written tests, and the operator tests genops.py makes,
+    # which are every operator, type and operand shape c1 has a table for
+    gen = os.path.join(work, "gen")
+    os.makedirs(gen, exist_ok=True)
+    run([sys.executable, "-I", os.path.join(tests, "genops.py"), "-o", gen])
+    srcs = [os.path.join(tests, n) for n in sorted(os.listdir(tests))
+            if n.endswith(".c")]
+    srcs += [os.path.join(gen, n) for n in sorted(os.listdir(gen))
+             if n.endswith(".c")]
+    for path in srcs:
+        name = os.path.basename(path)
         base = os.path.join(work, name[:-2])
         run([CC, "-E", "-P", "-traditional-cpp", "-nostdinc", "-x", "c",
-             os.path.join(tests, name), "-o", base + ".i"])
+             path, "-o", base + ".i"])
         run([c0, base + ".i", base + ".1", base + ".2"])
         run([c1, base + ".1", base + ".2", base + ".s"])
         files.append(base + ".s")

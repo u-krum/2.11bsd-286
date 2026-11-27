@@ -30,7 +30,7 @@ against what it is expected to do:
 |---|---|---|
 | `cpp` | `cc/cpp` | 2.11BSD's preprocessor, built on the host; output matches the PDP-11's |
 | `c0` | `cc/c0` | 2.11BSD's first pass, retargeted to the 286 |
-| `c1` | `cc/c1` | 2.11BSD's code generator, retargeted: `int`, `long`, `float` and `double`, structures, bit-fields |
+| `c1` | `cc/c1` | 2.11BSD's code generator, retargeted: every operator on `char` to `double`, structures, bit-fields; the 2.11BSD kernel's own sources compile |
 | `as` | `cc/as` | the port's assembler: the nasm subset c1 writes, out to a BSD286 object |
 | `ld` | `cc/ld` | the port's linker: one code segment for programs; several for the kernel, without the call stubs yet |
 | runtime | `cc/lib286` | `long` multiply and divide, and IEEE floating point in software |
@@ -62,9 +62,11 @@ make -C cc test     # every test
 - `as` against nasm, and `ld` against GNU ld;
 - c0's constant folding;
 - every floating-point helper against the host's IEEE arithmetic;
-- the nine 286 test programs in QEMU, built once through nasm and GNU ld
-  and once through the port's own `as` and `ld`, each time compared with
-  what the PDP-11 printed.
+- the 286 test programs in QEMU, built once through nasm and GNU ld and
+  once through the port's own `as` and `ld`, each time compared with what
+  the PDP-11 printed: nine written by hand, and some 36,000 generated
+  cases (`cc/tests286/genops.py`) covering every operator, type and
+  operand shape c1 has a code table for.
 
 The tests that need the PDP-11 (cpp's, and regenerating
 `cc/tests286/expect`) need the reference system set up as
