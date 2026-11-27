@@ -98,9 +98,13 @@ at offset 0, these are offsets, not physical addresses. The addend is in
 the relocation and not in the field, so the field is written once, by the
 linker, and no relocation needs to be undone to be redone.
 
-`R_SEG16` is how far assembly names a segment: `dw seg f`. The value is
-the symbol's segment number in the image (section 4), which is what a
-far pointer's second word must be.
+`R_SEG16` writes the symbol's segment *number* in the image (section 4),
+not a selector; section 5 says how one becomes the other. The assembler
+writes one only for the segment half of a far `call` or `jmp`, `call far
+f:0`, whose offset half must be a constant. Naming a symbol's segment and
+its offset together, which a far pointer to a function in another segment
+needs, is not in the assembler yet: the stub pair (section 5) is its
+first user.
 
 ## 3. What the assembler resolves itself
 
@@ -156,8 +160,10 @@ a physical address.
 
 A segment's **number** is its index in the image. The kernel's GDT has
 one descriptor per image segment, in the same order at a fixed base, so
-number *n* is selector `SEL_SEG_BASE + 8*n`, and `R_SEG16` can write a
-selector as data. The loader fixes the base; user programs never see a
+number *n* is selector `SEL_SEG_BASE + 8*n`. The linker writes the number
+(`R_SEG16`, section 2) and knows nothing of `SEL_SEG_BASE`; whatever uses
+it as a selector (the stub pair, or the loader relocating it) adds the
+base and multiplies. The loader fixes the base; user programs never see a
 number, because they have one code and one data segment.
 
 The linker's default is the user model: one code segment, one data
@@ -174,8 +180,13 @@ module kernel/ufs_bio.o 1
 
 Every object not named goes in segment 0. A data reference is always
 allowed: there is one data segment and it is in DS for every code
-segment. A **code reference between segments is an error**: c1 emits
-near calls, so such a call needs the stub pair of the earlier port
+segment. A **code reference between segments is an error**, a jump or
+call or the address of a function taken in code: c1 emits near calls,
+and a near address is an offset in the segment that uses it. A function's
+address in data is not refused, because the linker cannot know which
+segment's code will use it; `docs/ABI.md` section 1 requires a table of
+function pointers to share a segment with the functions it names. A call
+across needs the stub pair of the earlier port
 (`old-bsd-port/docs/PORT.md` section 3.1.3), which the linker will
 generate — until that exists it refuses rather than mislink.
 

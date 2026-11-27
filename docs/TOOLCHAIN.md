@@ -41,6 +41,7 @@ real inputs the port uses:
 | `cc/cpp/test/cpptest.py` | `cpp` on a set of macro and conditional inputs | `/lib/cpp` in the reference 2.11BSD under SIMH |
 | `cc/as/test/asmtest.py` | every section `as` writes for the runtime, the loader and c1's output of every test | `nasm` |
 | `cc/ld/test/ldtest.py` | the image `ld` links for every test | `nasm`, GNU `ld` and `objcopy`, with `tools/run286/link.ld` |
+| `cc/lib286/test/fptest.py` | every floating-point helper in `float.s`, on generated cases | the host's IEEE arithmetic |
 | `cc/tests286/run.sh` | what each test program prints and its exit status | what the same program did on a PDP-11 |
 
 `cc/tests286/run.sh` runs the programs in QEMU through `tools/run286`.
@@ -74,7 +75,9 @@ built yet:
 1. **The segment recipe** is in `ld -T` already: `module kernel/ufs.o 1`
    puts a module's code in code segment 1, and the image format numbers
    the segments. A call that would cross a segment is refused with
-   "crosses a segment without a stub" rather than mislinked.
+   "crosses a segment without a stub", and a function's address taken
+   across one with "takes the address of ... in another code segment",
+   rather than mislinked.
 2. **The stub pair** the earlier port designed
    (`old-bsd-port/docs/PORT.md` section 3.1.3): a near thunk in the
    caller's segment and a far entry in the callee's, generated from the

@@ -207,9 +207,17 @@ the PDP-11.
   an operand, since it holds no value between code table entries (§3).
 
   A caller pops the arguments as §4 says: 10 bytes for a binary operation
-  (a pointer and the second operand), 4 for `fldd`/`fstd`, 2 for the rest.
+  or `fcmp` (a pointer and the second operand); 6 for `flf` and `fulf`;
+  4 for `fldd`, `fldf`, `fstd`, `fstf` and `fif`; 2 for `fneg`, `fzero`,
+  `fint` and `flng`.
+
   Arithmetic saturates to an infinity, underflows to zero or a subnormal,
-  rounds to nearest with ties to even, and treats a NaN as an infinity.
+  and rounds to nearest with ties to even, as IEEE does; `cc/lib286/test/
+  fptest.py` checks every helper against the host's IEEE results. There
+  is no NaN: one read from memory is an infinity, and what IEEE would
+  make a NaN is an infinity or zero instead: `inf - inf` is the left
+  operand, `0 * inf` is zero, and `0 / 0` and `inf / inf` are infinities.
+  Comparison is of the values, with `-0` equal to `+0`.
 - **Integer division by zero** raises the processor's divide error, which the
   kernel delivers as `SIGFPE`.
 
@@ -238,6 +246,19 @@ object of sections, symbols and 286 relocations, and a linker that places
 whole modules in code segments.
 
 ## 8. Not covered here
+
+One consequence of §5 to keep in mind for these: the accumulators, the
+helpers' results (`fres`, `fcmpres`, `fptr`) and the helpers' own work
+areas are each one copy for the whole program. A signal handler that
+does floating point corrupts any floating-point expression or helper it
+interrupts, unless whatever delivers the signal saves and restores them,
+and a `longjmp` out of one leaves them as they were. The PDP-11's
+floating-point registers were shared the same way.
+
+`cc/lib286/float.s` is linked into every program, so c1 no longer emits
+the PDP-11's reference to `fltused`, which is how upstream's libc chose
+the `printf` that formats floating point. Porting that `printf` needs
+another way to choose, or to always include it.
 
 - The system call interface: how a program reaches the kernel (the machine
   layer already has gate `0x80` at DPL 3), and how arguments and `errno`
