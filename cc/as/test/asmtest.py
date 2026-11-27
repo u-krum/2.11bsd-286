@@ -132,6 +132,9 @@ cmp word [bp+6],-1
 test ax,bx
 test byte [si],1
 test word [di],0x800
+test dx,word [bp-12]
+test word [bx+4],cx
+test al,byte [si]
 inc ax
 inc byte [bx]
 dec word [di]
@@ -195,7 +198,10 @@ retf
 cbw
 cwd
 xchg ax,bx
+xchg bx,ax
+xchg bx,cx
 xchg al,bl
+xchg dx,word [bx]
 int 0x13
 in al,0x60
 in ax,dx

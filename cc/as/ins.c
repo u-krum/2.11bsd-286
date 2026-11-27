@@ -640,6 +640,11 @@ int n;
 		modrm(a, b->reg);
 		return;
 	}
+	if (isr(a) && ism(b)) {		/* commutative: nasm takes it too */
+		outb(s == 8 ? 0x84 : 0x85);
+		modrm(b, a->reg);
+		return;
+	}
 	bad("bad test operands");
 }
 
@@ -1159,13 +1164,23 @@ char *args;
 	else if (!strcmp(mnem, "xchg")) {
 		int s;
 
+		if (n == 2 && isr(&a) && ism(&b)) {	/* commutative */
+			struct op t;
+
+			t = a;
+			a = b;
+			b = t;
+		}
 		if (n != 2 || !rm(&a) || !isr(&b)) {
 			bad("bad xchg");
 			return (here() - start);
 		}
 		s = size2(&a, &b);
+		/* ax with another word register, either way round, is 90+r */
 		if (s == 16 && isr16(&a) && a.reg == 0 && isr16(&b))
 			outb(0x90 + b.reg);
+		else if (s == 16 && isr16(&b) && b.reg == 0 && isr16(&a))
+			outb(0x90 + a.reg);
 		else {
 			outb(s == 8 ? 0x86 : 0x87);
 			modrm(&a, b.reg);
