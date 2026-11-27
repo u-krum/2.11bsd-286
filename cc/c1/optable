@@ -25,6 +25,7 @@
  *	Q Q1	move the pointer in R (R1) to bx, for #1 and #2
  *	#1 #2	the memory operand, through bx, of a %n* operand
  *	Y	sign-extend R's low byte into R
+ *	Z	the complement of a bit-field's mask
  *	W1 W2 Wb  R = R op R1, A2 or bx, for * / %, through ax and dx
  *	N1 N2	R = R shifted by R1 or A2, the count through cl
  *	V	adc or sbb, for the high word of a long + or -
@@ -105,6 +106,7 @@ struct table regtab[] = {
 	{126,cr86},
 	{107,cr107},
 	{14,cr14},
+	{16,cr16},
 	{0}
 };
 %}
@@ -642,6 +644,53 @@ cr14:
 	F
 	U1
 
+/*
+ * a bit-field assigned, the value wanted: the value, already shifted
+ * into place and masked (c12.c's lvfield), is or-ed in after the field
+ * is cleared; R keeps it, and FSELT outside takes the field back out
+ */
+cr16:
+%aw,n
+	S
+	and	A1,Z
+	or	A1,R
+
+%ab,n
+%aub,n
+	S
+	and	A1,Z
+	or	A1,R.
+
+%nw*,e
+	S
+	F1*
+	Q1
+	and	#1,Z
+	or	#1,R
+
+%nb*,e
+%nub*,e
+	S
+	F1*
+	Q1
+	and	#1,Z
+	or	#1,R.
+
+%nw*,n
+	FS*
+	S
+	>pop	bx
+	and	#1,Z
+	or	#1,R
+
+%nb*,n
+%nub*,n
+	FS*
+	S
+	>pop	bx
+	and	#1,Z
+	or	#1,R.
+
 /* *: by a constant in any register, otherwise through ax and dx */
 cr42:
 %n,c
@@ -722,6 +771,8 @@ struct table efftab[] = {
 	{75,ci75},
 	{76,ci75},
 	{18,ci75},
+	{16,ci16},
+	{116,ci116},
 	{0}
 };
 %}
@@ -1005,6 +1056,72 @@ ci78:
 	S
 	>pop	bx
 	I	#1,R.
+
+/* a bit-field assigned, for effect: as cr16, the value in R */
+ci16:
+%aw,rw
+	and	A1,Z
+	or	A1,A2
+
+%ab,rb
+%aub,rub
+	and	A1,Z
+	or	A1,A2
+
+%aw,n
+	S
+	and	A1,Z
+	or	A1,R
+
+%ab,n
+%aub,n
+	S
+	and	A1,Z
+	or	A1,R.
+
+%nw*,e
+	S
+	F1*
+	Q1
+	and	#1,Z
+	or	#1,R
+
+%nb*,e
+%nub*,e
+	S
+	F1*
+	Q1
+	and	#1,Z
+	or	#1,R.
+
+%nw*,n
+	FS*
+	S
+	>pop	bx
+	and	#1,Z
+	or	#1,R
+
+%nb*,n
+%nub*,n
+	FS*
+	S
+	>pop	bx
+	and	#1,Z
+	or	#1,R.
+
+/*
+ * the setup for a structure assignment (c11.c's strasg): the
+ * destination's address in R, ax, and the source's in R1, dx
+ */
+ci116:
+%n,e
+	F!
+	S1!
+
+%n,n
+	SS
+	F!
+	>pop	dx
 
 /* <<=, >>= by a constant, for effect */
 ci75:

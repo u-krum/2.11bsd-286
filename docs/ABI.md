@@ -73,6 +73,7 @@ On the 286 each number names one register:
 | — | `bp` | frame pointer (the PDP-11's `r5`) | kept |
 | — | `sp` | stack pointer | kept |
 | — | `ds`, `es`, `ss` | the data segment, always | kept |
+| — | direction flag | clear, always: string instructions count up | kept |
 
 Consequences for c0 and c1:
 

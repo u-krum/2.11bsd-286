@@ -930,8 +930,16 @@ loop:
 	/*
 	 * Mask used in field assignments
 	 */
+	/*
+	 * Z: the complement of a field's mask, to clear the field with
+	 * and; only its low byte for a byte (the PDP-11 cleared with bic,
+	 * by the mask itself).
+	 */
 	case 'Z':
-		printf("%u", UNS(tree->F.mask));
+		if (tree->t.tr1->t.type==CHAR || tree->t.tr1->t.type==UNCHAR)
+			printf("%u", UNS(~tree->F.mask) & 0377);
+		else
+			printf("%u", UNS(~tree->F.mask));
 		goto loop;
 
 	/*

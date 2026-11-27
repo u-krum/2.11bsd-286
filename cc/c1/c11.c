@@ -1349,14 +1349,17 @@ union tree *atp;
 	}
 	if (tp->t.op != ASSIGN) {
 		if (tp->t.op==RFORCE) {	/* function return */
+			/* the static buffer of docs/ABI.md section 4 */
 			if (sfuncr.nloc==0) {
 				sfuncr.nloc = isn++;
-				printf(".bss\nL%d:.=.+%o\n.text\n", sfuncr.nloc,
+				section('b');
+				printf("L%d:\tresb\t%u\n", sfuncr.nloc,
 					UNS(nwords*sizeof(short)));
+				section('t');
 			}
 			atp->t.tr1 = tnode(ASSIGN, STRUCT, (union tree *)&sfuncr, tp->t.tr1);
 			strasg(atp);
-			printf("mov	$L%d,r0\n", sfuncr.nloc);
+			printf("mov\tax,L%d\n", sfuncr.nloc);
 			return;
 		}
 		if (tp->t.op==CALL) {
@@ -1382,19 +1385,15 @@ union tree *atp;
 		tp->t.op = STRSET;
 		tp->t.type = STRUCT+PTR;
 		tp = optim(tp);
+		/*
+		 * STRSET (ci116) leaves the destination's address in ax and
+		 * the source's in dx.  rep movsw copies from si to di, which
+		 * are register variables, so they are kept around it; the
+		 * direction flag is always clear (docs/ABI.md section 4).
+		 */
 		rcexpr(tp, efftab, 0);
-		if (nwords < 7) {
-			for (i=0; i<nwords; i++)
-				printf("mov	(r1)+,(r0)+\n");
-			return;
-		}
-		if (nreg<=1)
-			printf("mov	r2,-(sp)\n");
-		printf("mov	$%o,r2\n", UNS(nwords));
-		printf("L%d:mov	(r1)+,(r0)+\ndec\tr2\njne\tL%d\n", isn, isn);
-		isn++;
-		if (nreg<=1)
-			printf("mov	(sp)+,r2\n");
+		printf("push\tsi\npush\tdi\nmov\tdi,ax\nmov\tsi,dx\n");
+		printf("mov\tcx,%u\nrep\tmovsw\npop\tdi\npop\tsi\n", UNS(nwords));
 		return;
 	}
 	rcexpr(tp, efftab, 0);

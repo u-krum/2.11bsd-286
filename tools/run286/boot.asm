@@ -21,6 +21,7 @@ HEADS	equ	2
 
 start:
 	cli
+	cld			; docs/ABI.md: the direction flag is clear
 	xor	ax,ax
 	mov	ds,ax
 	mov	ss,ax
