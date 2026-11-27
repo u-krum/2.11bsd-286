@@ -55,6 +55,20 @@ int n;
 	return (y);
 }
 
+/* a call that does floating point of its own, for the right operand */
+double *
+dpset()
+{
+	darr[3] = 1.0;
+	return (&darr[3]);
+}
+
+int
+one()
+{
+	return (1);
+}
+
 main()
 {
 	double x, y;
@@ -253,6 +267,20 @@ main()
 	p("icmp2", x > i);
 	x = i;
 	p("icnv", (int)(x * 10));
+
+	/*
+	 * a right operand with a call in it, and the left one already
+	 * loaded: the callee uses the accumulators too
+	 */
+	x = 8.0;
+	p("rcall", (int)(x - *dpset()));
+	darr[0] = 2.0;
+	darr[1] = 3.0;
+	darr[2] = 5.0;
+	p("ridx", (int)(x - darr[one()]));
+	p("ridx2", (int)(x / darr[one() + 1] * 10));
+	p("ridx3", (int)(x * darr[one()]));
+	p("rcmp", x > *dpset());
 
 	return (gi + (int)gd);
 }

@@ -63,6 +63,12 @@
  * keep ax, bx, cx and dx, so an entry can push an operand with `push`
  * and call, and no value c1 is holding is lost.  A float is computed as
  * a double and only narrowed when it is stored.
+ *
+ * An entry that loads the left operand into an accumulator (F) before
+ * computing the right one takes the right one only of degree e, as
+ * upstream's do: a harder one may call a function, and the callee uses
+ * the accumulators too.  Anything else goes through %nf,nf, which
+ * pushes the right operand first.
  */
 
 struct table regtab[] = {
@@ -361,7 +367,7 @@ cr40:
 	<push	word [&]
 	`
 
-%nf,nd*
+%nf,ed*
 	F
 	S1*
 	Q1
@@ -1005,7 +1011,7 @@ cr42:
 	<push	word [&]
 	`
 
-%nf,nd*
+%nf,ed*
 	F
 	S1*
 	Q1
@@ -1058,7 +1064,7 @@ cr43:
 	<push	word [&]
 	`
 
-%nf,nd*
+%nf,ed*
 	F
 	S1*
 	Q1
@@ -1659,7 +1665,7 @@ cc60:
 	<push	word [&]
 	=
 
-%nf,nd*
+%nf,ed*
 	F
 	S1*
 	Q1

@@ -79,3 +79,8 @@ deep 80
 icmp 0
 icmp2 0
 icnv 20
+rcall 7
+ridx 5
+ridx2 16
+ridx3 24
+rcmp 1

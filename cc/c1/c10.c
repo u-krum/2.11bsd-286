@@ -342,14 +342,16 @@ again:
 		popstk(r);
 		nstack -= nargs;
 		/*
-		 * A floating-point result comes back in dx:cx:bx:ax;
-		 * c1 wants it in accumulator reg.
+		 * A floating-point result comes back in dx:cx:bx:ax.  It
+		 * goes in accumulator 0, which is where the return below
+		 * says it is, as an int result is said to be in ax; the
+		 * caller moves it on from there.
 		 */
 		if (isfloat(tree)) {
-			printf("mov\tword [fltacc+%d],ax\n", 8*reg);
-			printf("mov\tword [fltacc+%d],cx\n", 8*reg+2);
-			printf("mov\tword [fltacc+%d],bx\n", 8*reg+4);
-			printf("mov\tword [fltacc+%d],dx\n", 8*reg+6);
+			printf("mov\tword [fltacc],ax\n");
+			printf("mov\tword [fltacc+2],cx\n");
+			printf("mov\tword [fltacc+4],bx\n");
+			printf("mov\tword [fltacc+6],dx\n");
 		}
 		if (table==efftab || table==regtab)
 			return(0);
