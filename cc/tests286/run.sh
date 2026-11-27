@@ -6,6 +6,10 @@
 # usage: run.sh [-k DIR] [TEST...]	(default: every test with an expect file)
 #
 # -k DIR keeps each test's .i, intermediate files, .s and link products.
+#
+# AS and LD, if set, are the port's own assembler and linker (cc/as, cc/ld):
+# the tests then run through them instead of nasm and GNU ld, which is the
+# check that the whole path builds working code.
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
 keep=
@@ -31,7 +35,7 @@ for t in $tests; do
 		echo "FAIL $t: does not compile: $(head -3 "$work/$t.cerr" | tr '\n' ' ')"
 		fail=$((fail+1)); continue
 	fi
-	python3 -I "$top/tools/run286/run286.py" ${keep:+-k "$work/$t.run"} \
+	python3 -I "$top/tools/run286/run286.py" $tools ${keep:+-k "$work/$t.run"} \
 	    $rtlib "$work/lib.s" "$work/$t.s" > "$work/$t.out" 2> "$work/$t.rerr"
 	rc=$?
 	want=$(cat "$here/expect/$t.rc")

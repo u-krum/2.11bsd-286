@@ -233,7 +233,9 @@ exists; the assembler then implements exactly the subset c1 writes.
   symbols, as upstream's `.comm`.
 - `cpu 286` heads every file, so nasm itself refuses any 386 instruction.
 
-The object format and the linker are not decided here.
+The object format and the linker are in [OBJECT.md](OBJECT.md): a BSD286
+object of sections, symbols and 286 relocations, and a linker that places
+whole modules in code segments.
 
 ## 8. Not covered here
 

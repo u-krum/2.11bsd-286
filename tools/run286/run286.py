@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run 16-bit small-model code, such as the 286 c1's output, in QEMU.
 
-usage: run286.py [-t SECONDS] [-k DIR] FILE.s...
+usage: run286.py [-t SECONDS] [-k DIR] [--as AS --ld LD] FILE.s...
 
 Each FILE.s is assembled with nasm into an ELF object, linked after
 rt.asm with link.ld (GNU ld's elf_i386 emulation, which handles 16-bit
@@ -9,6 +9,10 @@ relocations), split into a code image and a data image, and put on a
 floppy behind boot.asm.  QEMU boots it headless.  What the program
 writes with out(c) is copied to stdout, and run286.py exits with the
 status the program passed to exit(), or that main returned.
+
+--as and --ld use cc/as and cc/ld instead, so the same test exercises
+the port's own tools; boot.asm is then assembled by them too, which is
+the check that they can build the loader's own code.
 
 -k DIR keeps the intermediate files there.  A run that does not finish
 in -t seconds (default 20) is killed and exits 124.
@@ -43,7 +47,9 @@ def sectors(data):
     return data + b"\0" * (-len(data) % SECTOR)
 
 
-def build(files, work):
+def build(files, work, asm=None, linker=None):
+    if asm:
+        return build_ours(files, work, asm, linker)
     objs = []
     run(["nasm", "-f", "elf32", "-o", os.path.join(work, "rt.o"),
          os.path.join(HERE, "rt.asm")])
@@ -83,17 +89,57 @@ def build(files, work):
     return path
 
 
+def build_ours(files, work, asm, linker):
+    """The same image, through the port's own assembler and linker."""
+    def o(name):
+        return os.path.join(work, name)
+    run([asm, "-o", o("rt.o"), os.path.join(HERE, "rt.asm")])
+    objs = ["rt.o"]
+    for i, f in enumerate(files):
+        run([asm, "-o", o(f"m{i}.o"), f])
+        objs.append(f"m{i}.o")
+    run([linker, "-f", "flat", "-o", o("prog"), "-m", o("prog.map")]
+        + objs, cwd=work)
+    text, data = o("prog.text"), o("prog.data")
+    seg = {}
+    for line in open(o("prog.map")):
+        f = line.split()
+        if f and f[0] == "segment":
+            seg[f[2]] = int(f[4], 0)
+    if seg.get("code", 0) > 0x10000:
+        sys.exit("run286: code over 64K")
+    if seg.get("data", 0) > MAXDATA:
+        sys.exit("run286: data and bss leave no room for the stack")
+
+    run([asm, "-f", "bin", "-o", o("boot.bin"),
+         os.path.join(HERE, "boot.asm")])
+    boot = bytearray(open(o("boot.bin"), "rb").read())
+    t = sectors(open(text, "rb").read())
+    d = sectors(open(data, "rb").read())
+    boot[0x1fa:0x1fc] = (len(t) // SECTOR).to_bytes(2, "little")
+    boot[0x1fc:0x1fe] = (len(d) // SECTOR).to_bytes(2, "little")
+    img = bytes(boot) + t + d
+    img += b"\0" * (FLOPPY - len(img))
+    path = o("floppy.img")
+    open(path, "wb").write(img)
+    return path
+
+
 def main():
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("-t", type=float, default=20)
     ap.add_argument("-k")
+    ap.add_argument("--as", dest="asm")
+    ap.add_argument("--ld")
     ap.add_argument("files", nargs="+")
     a = ap.parse_args()
+    if (a.asm is None) != (a.ld is None):
+        ap.error("--as and --ld go together")
     files = [os.path.abspath(f) for f in a.files]
     work = a.k or tempfile.mkdtemp(prefix="run286.")
     os.makedirs(work, exist_ok=True)
     try:
-        img = build(files, work)
+        img = build(files, work, a.asm, a.ld)
         out = os.path.join(work, "out.txt")
         if os.path.exists(out):
             os.unlink(out)
