@@ -151,9 +151,9 @@ ispan(addr, len)
 {
 	register u_int lim;
 
-	if (u.u_segd[USEG_CODE].sd_access == 0)
+	if (u.u_segd[USEG_CSEG(u.u_uiseg)].sd_access == 0)
 		return (1);
-	lim = u.u_segd[USEG_CODE].sd_limit;
+	lim = u.u_segd[USEG_CSEG(u.u_uiseg)].sd_limit;
 	if ((u_int)addr > lim)
 		return (1);
 	if (len && (u_int)addr + len - 1 > lim)
@@ -338,7 +338,22 @@ estabur(nt, nd, ns, sep, xrw)
 	u_int nt, nd, ns;
 	int sep, xrw;
 {
-	if (nt > DSEG_CLICKS || nd + ns > DSEG_CLICKS) {
+	register struct segd *sd;
+	register int n;
+	u_int c0;
+
+	/* nt is all the text; what is not in segments 1 up is segment 0's */
+	c0 = nt;
+	if (nt)
+		for (n = 1; n < NCSEG; n++) {
+			if (u.u_csize[n - 1] >= c0 ||
+			    u.u_csize[n - 1] > DSEG_CLICKS) {
+				u.u_error = ENOMEM;
+				return (-1);
+			}
+			c0 -= u.u_csize[n - 1];
+		}
+	if (c0 > DSEG_CLICKS || nd + ns > DSEG_CLICKS) {
 		u.u_error = ENOMEM;
 		return (-1);
 	}
@@ -347,13 +362,23 @@ estabur(nt, nd, ns, sep, xrw)
 		return (-1);
 	}
 	if (nt) {
-		u.u_segd[USEG_CODE].sd_limit = ctob(nt) - 1;
+		u.u_segd[USEG_CODE].sd_limit = ctob(c0) - 1;
 		u.u_segd[USEG_CODE].sd_access = SD_UCODE;
 		u.u_segd[USEG_CODE].sd_resv = 1;	/* the text */
 	} else {
 		u.u_segd[USEG_CODE].sd_limit = 0xffff;
 		u.u_segd[USEG_CODE].sd_access = SD_UCODE;
 		u.u_segd[USEG_CODE].sd_resv = 0;	/* the data segment */
+	}
+	for (n = 1; n < NCSEG; n++) {
+		sd = &u.u_segd[USEG_CSEG(n)];
+		if (nt && u.u_csize[n - 1]) {
+			sd->sd_limit = ctob(u.u_csize[n - 1]) - 1;
+			sd->sd_access = SD_UCODE;
+		} else {
+			sd->sd_limit = 0;
+			sd->sd_access = 0;
+		}
 	}
 	u.u_segd[USEG_DATA].sd_limit = 0xffff;
 	u.u_segd[USEG_DATA].sd_access = SD_UDATA;
@@ -372,10 +397,14 @@ sureg()
 	register struct segd *sd;
 	memaddr t;
 	long cpa, dpa;
+	register int n;
+	memaddr at;
 
 	p = u.u_procp;
 	if (p == NULL || p->p_daddr == 0) {
 		gdt_user(0L, 0, 0, 0L, 0);
+		for (n = 1; n < NCSEG; n++)
+			gdt_cseg(n, 0L, 0, 0);
 		return;
 	}
 	sd = &u.u_segd[USEG_CODE];
@@ -386,6 +415,20 @@ sureg()
 	dpa = ctob((long)p->p_daddr);
 	gdt_user(cpa, sd->sd_limit, sd->sd_access, dpa,
 	    u.u_segd[USEG_DATA].sd_limit);
+	/* the further code segments follow segment 0 in the text's core */
+	at = t;
+	for (n = 1; n < NCSEG; n++) {
+		at += (sd->sd_limit >> 6) + 1;
+		sd = &u.u_segd[USEG_CSEG(n)];
+		if (sd->sd_access == 0) {
+			gdt_cseg(n, 0L, 0, 0);
+			continue;
+		}
+		cpa = ctob((long)at);
+		gdt_cseg(n, cpa, sd->sd_limit, sd->sd_access);
+		if (u.u_uiseg == n)
+			gdt_uidata(cpa, sd->sd_limit);
+	}
 }
 
 /* --------------------------------------------------- a process's core */

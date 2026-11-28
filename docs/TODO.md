@@ -481,8 +481,8 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
 - [ ] **5.7 The middle model for programs** (docs/MEDIUM.md): several
   code segments, one data segment, by the kernel's linker stubs.  In
   order: smaller stubs and a deeper shadow stack in `ld`; `ld -f aout`
-  with segments; the kernel; libc's `setjmp` and a boot test program;
-  then `csh` and `vi`.
+  with segments; the kernel; libc's `setjmp` and a boot test program
+  (`user/mseg`); then `csh` and `vi`.  All but the last two are done.
 - [ ] **5.3 The tools themselves on the 286**: cpp, c0, c1, as and ld
   are host-built K&R C so that they can be built by this compiler; build
   them for the 286 and run them there. The goal of the project is a

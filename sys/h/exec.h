@@ -22,14 +22,27 @@ unsigned int	a_unused;	/* 286: fltstate's address, or 0 */
 unsigned int	a_flag; 	/* relocation info stripped */
 };
 
-/*
- * 286: no overlays. The PDP-11's overlay header (struct ovlhdr), the
- * extended header that carried it (struct xexec) and the overlay magic
- * numbers 0405, 0430 and 0431 are not part of the port. A 286 process always
- * has separate code and data segments, the shape of A_MAGIC3.
- */
 #define	A_MAGIC1	0407	/* normal */
 #define	A_MAGIC2	0410	/* read-only text */
 #define	A_MAGIC3	0411	/* separated I&D */
+/*
+ * 286: no overlays are switched.  0431, the PDP-11's overlaid separate
+ * I&D, is a program of several code segments, all in core at once
+ * (docs/MEDIUM.md): the "overlays" are segments 1 up.  A process always
+ * has separate code and data.  0405 and 0430 are not part of the port.
+ */
+#define	A_MAGIC6	0431	/* separated I&D, several code segments */
+
+#define	NOVL	15		/* sizes in the header */
+struct	ovlhdr {
+	int	max_ovl;	/* the largest of them */
+unsigned int	ov_siz[NOVL];	/* code segment i+1's size, or 0 */
+};
+
+/* the header of a 0431 file */
+struct	xexec {
+	struct	exec	e;
+	struct	ovlhdr	o;
+};
 
 #endif

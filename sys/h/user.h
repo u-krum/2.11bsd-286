@@ -93,6 +93,10 @@ struct user {
 	 * and its overlay data (the port has no overlays).
 	 */
 	struct	segd u_segd[NUSEG];
+	/* 286: the clicks of code segments 1 up, 0 for one not there */
+	size_t	u_csize[NCSEG - 1];
+	/* 286: the code segment copyiin() and copyiout() reach: 0 but in xalloc() */
+	char	u_uiseg;
 
 /* 1.3 - signal management */
 	int	(*u_signal[NSIG])();	/* disposition of signals */

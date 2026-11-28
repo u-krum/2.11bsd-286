@@ -9,8 +9,9 @@
  * space. The port has neither: its kernel data is one shared data segment
  * (docs/PORT.md 3.3), and what the PDP-11 mapped through segment 5 lives in
  * it. What a 286 process has in place of its page registers is a pair of
- * descriptors, one for its code and one for its data and stack; the user
- * structure holds them as prototypes, and the context switch copies them
+ * descriptors, one for its code and one for its data and stack, and one
+ * more for each further code segment of a program that has them
+ * (docs/MEDIUM.md); the user structure holds them as prototypes, and the context switch copies them
  * into the descriptor table, as the PDP-11 loaded its prototypes into the
  * page registers.
  */
@@ -30,9 +31,14 @@ struct segd {
 #define	RO	02		/* read only */
 #define	RW	06		/* read and write */
 
-#define	NUSEG	2		/* descriptors per process */
-#define	USEG_CODE	0	/* index of the code descriptor */
+#define	NCSEG	4		/* code segments a process may have */
+#define	NUSEG	(1 + NCSEG)	/* descriptors per process */
+#define	USEG_CODE	0	/* index of code segment 0's descriptor */
 #define	USEG_DATA	1	/* index of the data and stack descriptor */
+#define	USEG_CSEG(n)	((n) ? 1 + (n) : USEG_CODE)	/* code segment n's */
+
+/* the clicks that n bytes of a segment take, n up to 65535 */
+#define	segclicks(n)	(((u_int)(n) >> 6) + (((u_int)(n) & 63) != 0))
 
 /*
  * The buffers are in the data segment (init_main.c, binit()), so a buffer is

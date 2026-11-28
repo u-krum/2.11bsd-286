@@ -40,16 +40,19 @@
 
 #ifdef i286
 /*
- * 286 port: there are no overlays (sys/exec.h), so no struct xexec, and
- * every offset is a sum of the header's sizes. a_flag set means the
- * relocation information is not there, which is how ld -f aout writes.
+ * 286 port: every offset is a sum of the header's sizes. a_flag set means
+ * the relocation information is not there, which is how ld -f aout writes.
+ * A 0431 file (sys/exec.h) has struct ovlhdr after the header, and its
+ * data follows all its text: N_DATOFF() and what builds on it are for the
+ * others, and a reader of 0431 adds the ov_siz[] too.
  */
 #include <sys/types.h>
 
 #define	N_BADMAG(x) \
 	((x).a_magic!=A_MAGIC1 && (x).a_magic!=A_MAGIC2 && \
-	(x).a_magic!=A_MAGIC3)
-#define	N_TXTOFF(x)	((off_t)sizeof (struct exec))
+	(x).a_magic!=A_MAGIC3 && (x).a_magic!=A_MAGIC6)
+#define	N_TXTOFF(x)	((off_t)((x).a_magic==A_MAGIC6 ? \
+	sizeof (struct xexec) : sizeof (struct exec)))
 #define	N_DATOFF(x)	(N_TXTOFF(x) + (x).a_text)
 #define	N_TRELOC(x)	(N_DATOFF(x) + (x).a_data)
 #define	N_DRELOC(x)	(N_TRELOC(x) + ((x).a_flag ? 0 : (x).a_text))

@@ -346,6 +346,7 @@ PROGS = \
 	as:bin:cc/as/as.c,cc/as/ins.c,cc/as/obj.c \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
+	mseg:bin:user/mseg/main.c,user/mseg/mseg1.c,user/mseg/mseg2.c \
 	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c,user/ktest/formats.c
 
 pname = $(word 1,$(subst :, ,$(1)))
@@ -365,13 +366,18 @@ CFLAGS_awk = -I$(AG) -I$(AWK)
 CFLAGS_cpp = -Dunix=1 -DFLEXNAMES -I$(ROOT)/cc/cpp
 CFLAGS_c1 = -I$(ROOT)/cc/c1
 
+# What a program of several code segments gives ld: the recipe that
+# places its modules (docs/MEDIUM.md).
+LDFLAGS_mseg = -T $(ROOT)/user/mseg/recipe
+$(R)/bin/mseg: mseg/recipe
+
 # A program's objects are build/obj/NAME/*.o; each source is compiled
 # with -I its own directory, as upstream's Makefiles did by running cc
 # there.
 define prog
 $(R)/$(call pdir,$(1))/$(call pname,$(1)): $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $(LIBC) $(CRT0) $(LIBS)
 	@mkdir -p $$(dir $$@)
-	$(CC) -o $$@ $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $(call plibs,$(1))
+	$(CC) -o $$@ $$(LDFLAGS_$(call pname,$(1))) $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $(call plibs,$(1))
 $(foreach s,$(call psrcs,$(1)),
 $(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o)): $(ROOT)/$(s) $(INC)/.made $(DRIVER)
 	@mkdir -p $$(dir $$@)

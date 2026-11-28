@@ -123,9 +123,13 @@ execve()
 
 	switch((int)exdata.ex_exec.a_magic) {
 
-	/* 286 port: plain (0407) and separate (0411) images; exec.h */
+	/*
+	 * 286 port: plain (0407) and separate (0411) images, and separate
+	 * with several code segments (0431); exec.h
+	 */
 	case A_MAGIC1:
 	case A_MAGIC3:
+	case A_MAGIC6:
 		break;
 
 	default:
@@ -334,6 +338,7 @@ execve()
 	 */
 	/* 286 port: an entry point may be odd; there is no FP-11 status */
 	u.u_ar0[PC] = exdata.ex_exec.a_entry;
+	execcs();		/* in code segment 0 (trap.c) */
 
 	/*
 	 * Remember file name for accounting.
@@ -398,8 +403,9 @@ execsigs(p)
  * 286 port: a process's data and stack are one 64K segment of core it
  * keeps from fork to exit (machine/machparam.h), so there is nothing to
  * allocate here unless it has none, and the text is shared, in a segment
- * of its own (0411), or is the bottom of the data (0407). There are no
- * overlays, and no vfork: vfork is fork (kern_fork.c).
+ * of its own (0411, and 0431 with its further segments), or is the bottom
+ * of the data (0407). No overlays are switched, and there is no vfork:
+ * vfork is fork (kern_fork.c).
  */
 getxfile(ip, ep, nargc, uid, gid)
 	struct inode *ip;
@@ -410,6 +416,10 @@ getxfile(ip, ep, nargc, uid, gid)
 	off_t	offset;
 	u_int ds, ts, ss;
 	int sep;
+	struct ovlhdr o;
+	u_short csize[NCSEG - 1], ocsize[NCSEG - 1];
+	register int n;
+	int resid;
 
 	sep = 0;
 	switch(ep->a_magic) {
@@ -423,8 +433,29 @@ getxfile(ip, ep, nargc, uid, gid)
 			ep->a_text = 0;
 			break;
 		case A_MAGIC3:
+		case A_MAGIC6:
 			sep++;
 			break;
+	}
+
+	/* the sizes of code segments 1 up, which follow segment 0 */
+	bzero((caddr_t)csize, sizeof(csize));
+	if (ep->a_magic == A_MAGIC6) {
+		u.u_error = rdwri(UIO_READ, ip, (caddr_t)&o, sizeof(o),
+		    (off_t)sizeof(struct exec), UIO_SYSSPACE, IO_UNIT, &resid);
+		if (u.u_error)
+			return;
+		/* present ones first, none empty before the last */
+		for (n = 0; resid == 0 && n < NOVL; n++)
+			if (o.ov_siz[n] && (n >= NCSEG - 1 ||
+			    (o.ov_siz[n] & 1) || (n && o.ov_siz[n - 1] == 0)))
+				resid = 1;
+		if (resid || ep->a_text == 0) {
+			u.u_error = ENOEXEC;
+			return;
+		}
+		for (n = 0; n < NCSEG - 1; n++)
+			csize[n] = segclicks(o.ov_siz[n]);
 	}
 
 	if (ip->i_text && (ip->i_text->x_flag & XTRC)) {
@@ -450,7 +481,9 @@ getxfile(ip, ep, nargc, uid, gid)
 	 * find text and data sizes try; them out for possible
 	 * overflow of max sizes
 	 */
-	ts = btoc(ep->a_text);
+	ts = segclicks(ep->a_text);
+	for (n = 0; n < NCSEG - 1; n++)
+		ts += csize[n];
 	lsize = (long)ep->a_data + ep->a_bss;
 	if (lsize != (u_int)lsize) {
 		u.u_error = ENOMEM;
@@ -458,8 +491,13 @@ getxfile(ip, ep, nargc, uid, gid)
 	}
 	ds = btoc(lsize);
 	ss = SSIZE + btoc(nargc);
-	if (estabur(ts, ds, ss, sep, RO))
+	/* estabur() reads the new sizes; the old stay if it refuses them */
+	bcopy((caddr_t)u.u_csize, (caddr_t)ocsize, sizeof(ocsize));
+	bcopy((caddr_t)csize, (caddr_t)u.u_csize, sizeof(csize));
+	if (estabur(ts, ds, ss, sep, RO)) {
+		bcopy((caddr_t)ocsize, (caddr_t)u.u_csize, sizeof(ocsize));
 		return;
+	}
 	if (u.u_procp->p_daddr == 0 && dsalloc_proc(u.u_procp))
 		return;
 
@@ -487,13 +525,18 @@ getxfile(ip, ep, nargc, uid, gid)
 	}
 	expand(ss, S_STACK);
 	clear(u.u_procp->p_saddr, ss);
-	xalloc(ip, ep);
+	xalloc(ip, ep, ep->a_magic == A_MAGIC6 ? &o : (struct ovlhdr *)0);
 
 	/*
 	 * read in data segment
 	 */
 	estabur(ts, ds, ss, sep, RO);
-	offset = sizeof(struct exec) + ep->a_text;
+	offset = sizeof(struct exec) + (off_t)ep->a_text;
+	if (ep->a_magic == A_MAGIC6) {
+		offset += sizeof(struct ovlhdr);
+		for (n = 0; n < NCSEG - 1; n++)
+			offset += o.ov_siz[n];
+	}
 	rdwri(UIO_READ, ip, (caddr_t) 0, ep->a_data, offset,
 		UIO_USERSPACE, IO_UNIT, (int *)0);
 

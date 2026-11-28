@@ -1,0 +1,6 @@
+# mseg: three code segments (docs/OBJECT.md section 5)
+segment 0 code
+segment 1 code
+segment 2 code
+module mseg1.o 1
+module mseg2.o 2

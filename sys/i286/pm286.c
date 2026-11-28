@@ -230,6 +230,26 @@ gdt_user(cpa, climit, cacc, dpa, dlimit)
 	setdesc(SEL_UDATA, dpa, dlimit, dpa ? 0xf2 : 0);
 }
 
+/*
+ * Code segment n (1 up) of the running process at pa, limit long, with
+ * access (0 if it has none).
+ */
+gdt_cseg(n, pa, limit, access)
+	int n;
+	long pa;
+	u16 limit, access;
+{
+	setdesc(SEL_UCODE1 + 8 * (n - 1), pa, limit, access);
+}
+
+/* Aim UIDATA, which gdt_user() put on code segment 0, at another. */
+gdt_uidata(pa, limit)
+	long pa;
+	u16 limit;
+{
+	setdesc(SEL_UIDATA, pa, limit, ACC_KDATA);
+}
+
 /* Aim window sel (SEL_PHYS or SEL_PHYS2) at physical address pa. */
 window(sel, pa)
 	u16 sel;

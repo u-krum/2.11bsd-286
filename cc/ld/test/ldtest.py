@@ -322,6 +322,44 @@ def deep_boot(work):
     return bad
 
 
+def aout_segments(work):
+    """-f aout with two code segments: 0431, struct ovlhdr, the texts in
+    order and the program's own selectors in the stubs."""
+    for n, body in (("a", "\textern\t_f\n\tglobal\t_start\n"
+                          "_start:\tcall\t_f\n\tmov\tax,seg _f\n\tret\n"),
+                    ("b", "\tglobal\t_f\n_f:\tret\n"
+                          "\tsection\t.data\n\tdw\t0x1234\n")):
+        src = os.path.join(work, "ao%s.s" % n)
+        with open(src, "w") as f:
+            f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n" + body)
+        run([AS, "-o", src[:-1] + "o", src])
+    recipe = os.path.join(work, "ao.recipe")
+    with open(recipe, "w") as f:
+        f.write("segment 0 code\nsegment 1 code\nmodule aob.o 1\n")
+    out = os.path.join(work, "ao")
+    bad = 0
+    for args, magic in ((["-T", recipe], 0o431), ([], 0o411)):
+        run([LD, "-f", "aout", "-o", out] + args +
+            [os.path.join(work, "ao%s.o" % n) for n in "ab"])
+        d = open(out, "rb").read()
+        w = [int.from_bytes(d[i:i + 2], "little") for i in range(0, 48, 2)]
+        head = 48 if magic == 0o431 else 16
+        text = [w[1]] + (w[9:12] if magic == 0o431 else [])
+        ok = w[0] == magic and head + sum(text) + w[2] == len(d)
+        if magic == 0o431:
+            ok = ok and w[8] == w[9] > 0 and w[10] == 0
+            seg0 = d[48:48 + w[1]]
+            # the thunk pushes segment 0's selector; seg _f is segment 1's
+            ok = ok and b"\x68\x0b\x00\x68" in seg0 and \
+                b"\xb8\x7b\x00" in seg0 and \
+                (0x7b).to_bytes(2, "little") in d[48 + w[1] + w[9]:]
+        if not ok:
+            print("FAIL aout segments (%o): header %s, %d bytes"
+                  % (magic, w[:12], len(d)))
+            bad += 1
+    return bad
+
+
 def common_definition(work):
     """A common symbol in one object may be satisfied by a real definition."""
     common = os.path.join(work, "common.s")
@@ -473,6 +511,7 @@ def main():
         bad += segments(work)
         bad += bridge_boot(work)
         bad += deep_boot(work)
+        bad += aout_segments(work)
         bad += common_definition(work)
         bad += archives(work)
         bad += too_big(work)

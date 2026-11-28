@@ -136,10 +136,12 @@ xfree()
  * bit is set to force it to be written out as appropriate.  If it is
  * not available from core, a swap has to be done to get it back.
  */
-xalloc(ip, ep)
+xalloc(ip, ep, op)
 	struct exec *ep;
 	register struct inode *ip;
+	struct ovlhdr *op;
 {
+	register int n;
 	register struct text *xp;
 	register u_int	count;
 	off_t	offset;
@@ -196,8 +198,14 @@ xalloc(ip, ep)
 		xuntext(xp);
 	}
 	xp->x_flag = XLOAD|XLOCK;
-	ts = btoc(ep->a_text);
-	/* 286 port: no overlays (exec.h), so the text is a_text alone. */
+	/*
+	 * 286 port: the text is a_text and, in a 0431 file, the code
+	 * segments after it (op), each from a click boundary; getxfile()
+	 * has put their sizes in u.u_csize.
+	 */
+	ts = segclicks(ep->a_text);
+	for (n = 0; n < NCSEG - 1; n++)
+		ts += u.u_csize[n];
 	xp->x_size = ts;
 	/*
 	 * 286 port: there is no swap device, so no swap copy of the text;
@@ -214,10 +222,21 @@ xalloc(ip, ep)
 	u.u_procp->p_textp = xp;
 	xexpand(xp);
 	estabur(ts, (u_int)0, (u_int)0, 0, RW);
-	offset = sizeof(struct exec);
+	offset = op ? sizeof(struct xexec) : sizeof(struct exec);
 	u.u_procp->p_flag |= SLOCK;
 	u.u_error = rdwri(UIO_READ, ip, (caddr_t)0, ep->a_text & ~1,
 			offset, UIO_USERISPACE, IO_UNIT, (int *)0);
+	offset += ep->a_text;
+	for (n = 1; op && n < NCSEG && u.u_csize[n - 1] && !u.u_error; n++) {
+		/* aim the writes at segment n (vm286.c) */
+		u.u_uiseg = n;
+		sureg();
+		u.u_error = rdwri(UIO_READ, ip, (caddr_t)0, op->ov_siz[n - 1],
+		    offset, UIO_USERISPACE, IO_UNIT, (int *)0);
+		u.u_uiseg = 0;
+		sureg();
+		offset += op->ov_siz[n - 1];
+	}
 
 	u.u_procp->p_flag &= ~SLOCK;
 	xp->x_flag |= XWRIT;

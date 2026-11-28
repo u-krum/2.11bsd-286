@@ -354,6 +354,7 @@ sendsig(p, sig, mask)
 	scp->sc_cx = regs[RCX];
 	scp->sc_ax = regs[RAX];
 	scp->sc_ip = regs[RIP];
+	scp->sc_cs = regs[RCS];
 	scp->sc_flags = regs[RFL];
 	scp->sc_fpstate = 0;
 	if (u.u_fpoff) {
@@ -371,6 +372,7 @@ sendsig(p, sig, mask)
 	regs[RAX] = (int)p;
 	regs[RSP] = (int)n;
 	regs[RIP] = (int)u.u_pcb.pcb_sigc;
+	execcs();	/* the trampoline and handlers are in code segment 0 */
 	regs[RFL] &= ~PSL_T;
 }
 
@@ -420,6 +422,7 @@ sigreturn()
 	regs[RCX] = scp->sc_cx;
 	regs[RAX] = scp->sc_ax;
 	regs[RIP] = scp->sc_ip;
+	regs[RCS] = scp->sc_cs;	/* userret() keeps it only if it is ours */
 	regs[RFL] = scp->sc_flags;
 }
 

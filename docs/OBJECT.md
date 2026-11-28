@@ -187,8 +187,8 @@ number *n* is selector `SEL_SEG_BASE + 8*n`. Kernel links use
 `ld -S SEL_SEG_BASE`: `R_SEG16` fields then contain selectors ready for
 the GDT. Omitting `-S` leaves the historical segment numbers in the
 fields, which is useful for inspecting an image or for a loader that has
-not opted into a fixed GDT base. User programs never need a selector:
-they have one code and one data segment.
+not opted into a fixed GDT base. A program's selectors are fixed too
+(section 6).
 
 The linker's default is the user model: one code segment, one data
 segment (`-f image` numbers 0 and 1; `-f flat` writes them as two
@@ -272,6 +272,14 @@ The seventh word, unused on the PDP-11, is `fltstate`'s address in a
 program that links `lib286/float.s`; the kernel saves the 100 bytes there
 around a signal handler (ABI.md §8).  `ld` refuses a link in which
 `fltstate_end` is not 100 bytes further on.
+
+With a recipe (`-T`) that puts modules in further code segments, up to
+three, it writes 0431, upstream's overlaid separate I&D: `struct ovlhdr`
+(the largest further segment, then fifteen sizes) follows the header,
+`a_text` is segment 0's size, and the others' text follows it, then the
+data.  They are all in core at once.  Selector fields then hold the
+program's selectors: 0x0b for code segment 0, 0x7b, 0x83 and 0x8b for
+segments 1 to 3, 0x13 for the data (`sys/i286/machine.h`).
 
 `ld` defines the classic ends for a program that refers to them and does
 not define them itself: `_etext`, the end of code segment 0; `_edata`,

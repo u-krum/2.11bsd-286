@@ -167,6 +167,7 @@
 /bin/stty            f 755 3 20 @R@/bin/stty
 /bin/sync            f 755 3 20 @R@/bin/sync
 /bin/systest         f 755 3 20 @R@/bin/systest
+/bin/mseg            f 755 3 20 @R@/bin/mseg
 /bin/ktest		f 755 3 20 @R@/bin/ktest
 /bin/tar             f 755 3 20 @R@/bin/tar
 /bin/tee             f 755 3 20 @R@/bin/tee

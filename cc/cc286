@@ -4,7 +4,8 @@
 # 2.11BSD's bin/cc.c does, with the port's cpp, c0, c1, as and ld.
 #
 #	cc286 [-c] [-S] [-E] [-o out] [-Dname[=def]] [-Uname] [-Idir]
-#	      [-w] [-O] [-m map] file.c|file.s|file.o|lib.a... [-lname]
+#	      [-w] [-O] [-m map] [-T recipe] file.c|file.s|file.o|lib.a...
+#	      [-lname]
 #
 # i286 is predefined, as 2.11BSD's cc predefines pdp11: upstream's
 # "#ifdef pdp11" mostly means a machine with 16-bit ints and a 64K data
@@ -12,7 +13,8 @@
 #
 # A .c file goes through cpp, c0, c1 and as; a .s file through as. Without
 # -c, -S or -E the objects are linked after crt0.o into a 0411 executable
-# (ld -f aout), with libc.a last. -lname is libname.a in the library
+# (ld -f aout; -T places modules in further code segments, OBJECT.md
+# section 5), with libc.a last. -lname is libname.a in the library
 # directory. -O is accepted and ignored: c1 always optimises.
 #
 # The include and library directories are those of the userland build,
@@ -34,6 +36,7 @@ out=
 cppflags=-Di286
 c0flags=
 map=
+recipe=
 inputs=
 libs=
 nostd=
@@ -52,6 +55,7 @@ while [ $# -gt 0 ]; do
 	-O*|-g|-s|-n|-i|-X|-x)
 		;;
 	-m)	shift; map=$1 ;;
+	-T)	shift; recipe=$1 ;;
 	-nostdlib)
 		nostd=1 ;;
 	-l*)	libs="$libs $LIBDIR/lib${1#-l}.a" ;;
@@ -119,4 +123,5 @@ else
 fi
 mapopt=
 [ -n "$map" ] && mapopt="-m $map"
+[ -n "$recipe" ] && mapopt="$mapopt -T $recipe"
 exec $LD -f aout -e _start -o "${out:-a.out}" $mapopt $start $objs $libs $std

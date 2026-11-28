@@ -32,6 +32,10 @@
 > as -o /tmp/cc.o /usr/share/cctest/cc.s && cmp /tmp/cc.o /usr/share/cctest/cc.o && echo assembler agrees; rm /tmp/cc.o
 ? \nassembler agrees\n# $
 
+# A program of three code segments (user/mseg, docs/MEDIUM.md).
+> mseg
+? mseg: all passed\n# $
+
 # The shell: variables, arithmetic through expr, a loop, command
 # substitution, here documents, case and test.
 > x=3; while [ $x -gt 0 ]; do echo -n "$x "; x=`expr $x - 1`; done; echo end

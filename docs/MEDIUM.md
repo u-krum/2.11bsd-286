@@ -1,6 +1,6 @@
 # The middle model for user programs
 
-A design, not yet built.  Chosen 2026-11-28: user programs get several
+Built, except for `csh` and `vi` themselves.  Chosen 2026-11-28: user programs get several
 code segments and keep one data segment.  `csh` and `vi` need it; both
 have more than 64K of code and much less than 64K of data.
 
@@ -97,7 +97,7 @@ needed.
 | `vm_text.c` | one allocation for the text, each segment at a click boundary; load each |
 | `seg.h`, `vm286.c`, `pm286.c` | `NUSEG` and `u_segd` grow; `estabur()`'s limit is per segment; load the descriptors |
 | `trap.c` | `userframe()` forces CS to `USEL_CODE`: keep it if it is one of the process's, and check IP against that segment's limit |
-| `machdep.c` | `sendsig()` runs the handler in segment 0; the context gains `sc_cs`, which `sigreturn()` checks |
+| `machdep.c` | `sendsig()` runs the handler in segment 0; the context gains `sc_cs`, which `userframe()` checks on the way out |
 | `fork`, `core`, `ps` | nothing expected: the text is shared and the u area carries the descriptors |
 
 `ptrace`'s instruction-space requests and profiling take a 16-bit address,
@@ -106,14 +106,14 @@ program.
 
 ## libc
 
-`setjmp` and `longjmp` must work from any segment.  `ld` gives each code
-segment its own copy of them, as it already does for `cret`, so `setjmp`
-is never reached through a stub.  It saves CS and `_xcall_depth` besides
-what it saves now (`jmp_buf` has three words spare); `longjmp` restores
-the depth and returns far.  A signal handler left by `longjmp` is covered
-by the same restore.
+`setjmp` and `longjmp` work from any segment, as the kernel's do: the
+`jmp_buf`, now 16 words, keeps CS, `_xcall_depth` and the shadow frame at
+the top besides the registers and mask, and `longjmp` restores the shadow
+stack and returns far (ABI.md section 8).  A signal handler left by
+`longjmp` is covered by the same restore.
 
-The signal trampoline stays in segment 0.
+The signal trampoline and the system call stubs stay in segment 0, with
+`cerror`.
 
 ## The build
 
@@ -129,11 +129,11 @@ under load.
 
 1. `ld`: shared far entry, `MAXXCALL`, per-link depth; the kernel's tests.
    Done.
-2. `ld -f aout` with several segments; its tests.
-3. Kernel: descriptors, `exec`, text, traps and signals.
-4. libc `setjmp`; a test program of two segments in the boot test:
-   calls and pointers across, recursion, `longjmp`, a signal taken in
-   segment 1, `fork`, two copies sharing the text.
+2. `ld -f aout` with several segments; its tests.  Done.
+3. Kernel: descriptors, `exec`, text, traps and signals.  Done.
+4. libc `setjmp`; `user/mseg`, a program of three segments in the boot
+   test: calls and pointers across, recursion, `longjmp`, signals,
+   `fork`, a second copy sharing the text.  Done.
 5. `csh`, then `vi`, each with its recipe and tests.
 
 Not covered: running `ld` on the 286 (TODO 5.3).

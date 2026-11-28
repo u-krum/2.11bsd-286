@@ -296,11 +296,20 @@ word 3  si
 word 4  di
 word 5  signal-mask low word
 word 6  signal-mask high word
-words 7..9 reserved
+word 7  return CS
+word 8  cross-call depth
+words 9..12  the four words of the shadow frame at depth - 1
+words 13..15 reserved
 ```
 
-`longjmp` substitutes 1 for a zero value, restores the registers and mask,
-and jumps to the saved IP in the current code segment.
+`longjmp` substitutes 1 for a zero value, restores the mask, the shadow
+stack and the registers, and returns far to the saved CS and IP, so a
+program of several code segments (docs/MEDIUM.md) may jump between them,
+for the reason given below for the kernel's labels.  In a program of one
+segment the depth is 0, and `ld` gives libc a depth word that stays so.
+The signal context has the interrupted CS too (`sc_cs`, its last member):
+`sendsig` runs the handler in code segment 0, and `sigreturn` goes back to
+`sc_cs` if it is one of the process's, else to segment 0.
 
 The kernel's `label_t` is eleven words:
 

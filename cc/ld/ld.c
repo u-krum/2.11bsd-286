@@ -722,10 +722,28 @@ long v;
 	p[1] = (v >> 8) & 0xff;
 }
 
+/*
+ * A program's selectors, with RPL 3, as the kernel's table has them
+ * (sys/i286/machine.h): code segment 0 and the data where they always
+ * were, and the further code segments after the kernel's own descriptors.
+ */
+#define	USEL_CODE	0x0b
+#define	USEL_DATA	0x13
+#define	USEL_CODE1	0x7b	/* segment n >= 1 is 8 * (n - 1) on */
+#define	USER_CSEGS	4	/* code segments a program may have */
+
+/* what stands for segment seg in a selector field */
 static long segvalue(seg)
 int seg;
 {
-	return (selectorbase >= 0 ? selectorbase + 8 * seg : seg);
+	if (selectorbase >= 0)
+		return (selectorbase + 8 * seg);
+	if (strcmp(format, "aout") == 0) {
+		if (segs[seg].type == 1)
+			return (USEL_DATA);
+		return (seg == 0 ? USEL_CODE : USEL_CODE1 + 8 * (seg - 1));
+	}
+	return (seg);
 }
 
 static unsigned globaladdr(g)
@@ -793,6 +811,20 @@ int from;
 	t = &xthunks[nxthunk++];
 	t->target = x;
 	t->seg = from;
+}
+
+/* whether any object refers to name */
+static int referenced(name)
+char *name;
+{
+	int i, k;
+
+	for (i = 0; i < nobj; i++)
+		for (k = 0; k < objs[i].nsym; k++)
+			if (objs[i].sym[k].sec == 0 &&
+			    !strcmp(objs[i].sym[k].name, name))
+				return (1);
+	return (0);
 }
 
 static void buildstubs()
@@ -1012,6 +1044,17 @@ static void buildstubs()
 				}
 			}
 		}
+	}
+
+	/*
+	 * Nothing crosses, but something (libc's setjmp) refers to the
+	 * shadow stack: a depth that stays 0, and room for its one frame.
+	 */
+	if (nxfunc == 0 && !findg("_xcall_depth") &&
+	    referenced("_xcall_depth")) {
+		shadowoff = segappend(&segs[dataseg], shadow, 10, 2, S_WRITE);
+		defgenerated("_xcall_depth", dataseg, shadowoff);
+		defgenerated("_xcall_frames", dataseg, shadowoff + 2);
 	}
 
 	/*
@@ -1342,23 +1385,49 @@ static unsigned fltoffset()
 	return lo;
 }
 
+static void putword(w, f)
+unsigned w;
+FILE *f;
+{
+	fputc(w & 0xff, f);
+	fputc((w >> 8) & 0xff, f);
+}
+
+/* segment i's bytes in the file, made even */
+static void putseg(i, f)
+int i;
+FILE *f;
+{
+	if (segs[i].filelen)
+		fwrite(segs[i].data, 1, segs[i].filelen, f);
+	if (segs[i].filelen & 1)
+		fputc(0, f);
+}
+
+#define	NOVL	15		/* sys/h/exec.h's struct ovlhdr */
+
 /*
- * A 2.11BSD separate I&D executable, 0411: the 16-byte header
- * (sys/h/exec.h: magic, text, data, bss, syms, entry, fltstate, flag,
- * each a word), then the text, then the initialized data.  The user
- * model has one code segment and one data segment, and the data
- * starts at 0 in its segment as on the PDP-11.
+ * A 2.11BSD separate I&D executable: the 16-byte header (sys/h/exec.h:
+ * magic, text, data, bss, syms, entry, fltstate, flag, each a word),
+ * then the text, then the initialized data, which starts at 0 in its
+ * segment as on the PDP-11.  With one code segment it is 0411.  With more
+ * it is 0431, upstream's overlaid separate I&D: struct ovlhdr (the
+ * largest of the further segments, then the sizes of all fifteen) follows
+ * the header, a_text is segment 0's, and the others' text follows it.
+ * On the 286 they are all in core at once (docs/MEDIUM.md).
  */
 static void writeaout()
 {
 	FILE *f;
-	unsigned w[8];
-	unsigned tlen;
-	int i;
+	unsigned w[8], ov[NOVL + 1];
+	unsigned len;
+	int i, ncode;
 	struct gsym *g;
 
-	if (nseg != 2 || segs[0].type != 0 || segs[1].type != 1) {
-		error("-f aout is for one code and one data segment");
+	ncode = nseg - 1;
+	if (dataseg != ncode || ncode > USER_CSEGS) {
+		error("-f aout is for at most four code segments and one "
+		      "data segment");
 		return;
 	}
 	f = fopen(outname, "wb");
@@ -1366,33 +1435,41 @@ static void writeaout()
 		err2("cannot create ", outname);
 		return;
 	}
-	tlen = (segs[0].len + 1) & ~1;
-	w[0] = 0411;
-	w[1] = tlen;
-	w[2] = (segs[1].filelen + 1) & ~1;
-	w[3] = segs[1].len - w[2];
-	if (segs[1].len < w[2])
+	for (i = 0; i <= NOVL; i++)
+		ov[i] = 0;
+	for (i = 1; i < ncode; i++) {
+		len = (segs[i].len + 1) & ~1;
+		ov[i] = len;
+		if (len > ov[0])
+			ov[0] = len;
+	}
+	w[0] = ncode > 1 ? 0431 : 0411;
+	w[1] = (segs[0].len + 1) & ~1;
+	w[2] = (segs[dataseg].filelen + 1) & ~1;
+	w[3] = segs[dataseg].len - w[2];
+	if (segs[dataseg].len < w[2])
 		w[3] = 0;
 	w[4] = 0;
 	w[5] = 0;
 	g = findg(entryname);
-	if (g && !g->common && g->obj)
+	if (g && !g->common && g->obj) {
+		if (segof[g->obj - objs][g->sec - 1] != 0)
+			error("the entry must be in code segment 0");
 		w[5] = place[g->obj - objs][g->sec - 1] + g->val;
+	}
 	w[6] = fltoffset();
 	w[7] = 1;			/* no relocation information */
-	for (i = 0; i < 8; i++) {
-		fputc(w[i] & 0xff, f);
-		fputc(w[i] >> 8, f);
-	}
-	if (segs[0].len)
-		fwrite(segs[0].data, 1, segs[0].len, f);
-	if (tlen != segs[0].len)
-		fputc(0, f);
-	if (segs[1].filelen)
-		fwrite(segs[1].data, 1, segs[1].filelen, f);
-	if (w[2] != segs[1].filelen)
-		fputc(0, f);
+	for (i = 0; i < 8; i++)
+		putword(w[i], f);
+	if (ncode > 1)
+		for (i = 0; i <= NOVL; i++)
+			putword(ov[i], f);
+	for (i = 0; i < ncode; i++)
+		putseg(i, f);
+	putseg(dataseg, f);
 	fclose(f);
+	if (errors)
+		exit(1);
 }
 
 /* --------------------------------------------------------------- the link */
@@ -1679,8 +1756,7 @@ char **argv;
 				put16(segs[fseg].data + p, v);
 				break;
 			case R_SEG16:
-				v = (selectorbase >= 0 ?
-				     selectorbase + 8 * sseg : sseg) + r->addend;
+				v = segvalue(sseg) + r->addend;
 				if (v < 0 || v > 0xffff)
 					error("segment selector relocation "
 					      "does not fit in 16 bits");

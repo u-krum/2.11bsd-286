@@ -37,6 +37,28 @@ psword(frame)
 }
 
 /*
+ * The code segment, 0 up, whose selector cs is, if the process has it;
+ * else 0.
+ */
+static
+csegof(cs)
+	u_int cs;
+{
+	register int n;
+
+	for (n = 1; n < NCSEG; n++)
+		if (cs == USEL_CSEG(n) && u.u_segd[USEG_CSEG(n)].sd_access)
+			return (n);
+	return (0);
+}
+
+/* exec starts the new image in code segment 0 */
+execcs()
+{
+	u.u_ar0[RCS] = USEL_CODE;
+}
+
+/*
  * What a frame going back to ring 3 must hold: the process's own
  * selectors, and interrupts on with IOPL and NT off. A process may have
  * loaded anything into DS or ES; putting the right ones back is what keeps
@@ -46,7 +68,10 @@ static
 userframe(frame)
 	register int *frame;
 {
-	frame[RCS] = USEL_CODE;
+	register int n;
+
+	n = csegof((u_int)frame[RCS]);
+	frame[RCS] = USEL_CSEG(n);
 	frame[RSS] = USEL_DATA;
 	frame[RDS] = USEL_DATA;
 	frame[RES] = USEL_DATA;
@@ -83,7 +108,8 @@ userret(frame, syst)
 		 * kernel (QEMU does not check it), so the process dies of
 		 * it here, as the PDP-11's would at its first fetch.
 		 */
-		if ((u_int)frame[RIP] <= u.u_segd[USEG_CODE].sd_limit)
+		if ((u_int)frame[RIP] <=
+		    u.u_segd[USEG_CSEG(csegof((u_int)frame[RCS]))].sd_limit)
 			break;
 		fatalsig(SIGSEGV);
 	}

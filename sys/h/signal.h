@@ -136,6 +136,7 @@ struct	sigcontext {
 	int	sc_ip;			/* ip to restore */
 	int	sc_flags;		/* flags to restore */
 	char	*sc_fpstate;		/* floating-point state, or 0 */
+	int	sc_cs;			/* code segment's selector to restore */
 };
 
 /*
