@@ -39,6 +39,6 @@ struct inpcb {
 
 #define	sotoinpcb(so)	((struct inpcb *)(so)->so_pcb)
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 struct	inpcb *in_pcblookup();
 #endif

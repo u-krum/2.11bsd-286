@@ -36,6 +36,6 @@ struct afhash {
 	u_int	afh_nethash;
 };
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 struct	afswitch afswitch[];
 #endif

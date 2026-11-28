@@ -59,7 +59,7 @@ struct	udpstat {
 }
 #endif
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 struct	inpcb udb;
 struct	udpstat udpstat;
 #endif

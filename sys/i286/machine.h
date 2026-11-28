@@ -81,7 +81,7 @@ typedef int s16;
  * and out at a switch.
  */
 #define U_XCALL		1024		/* offset of the shadow state */
-#define U_XCALLSIZE	(2 + 8 * 40)	/* its size: depth, 40 frames */
+#define U_XCALLSIZE	(2 + 8 * 64)	/* its size: depth, 64 frames */
 #define U_KSTACK	2048		/* offset of the kernel stack */
 #define KSTACK_MAGIC	0x5aa5		/* at its bottom: trap() checks it */
 

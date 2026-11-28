@@ -147,7 +147,7 @@ struct ifnet {
 	} \
 }
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define	IFQ_MAXLEN	15
 #else
 #define	IFQ_MAXLEN	50
@@ -213,7 +213,7 @@ struct	ifconf {
 #define	ifc_req	ifc_ifcu.ifcu_req	/* array of structures returned */
 };
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 #include "../net/if_arp.h"
 struct	ifqueue rawintrq;		/* raw packet input queue */
 struct	ifnet *ifnet;

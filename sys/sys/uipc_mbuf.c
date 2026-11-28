@@ -16,6 +16,7 @@
 
 struct mbuf *mbuf, *mbutl, xmbuf[NMBUFS + 1];
 struct mbuf xmbutl[(NMBCLUSTERS*CLBYTES/sizeof (struct mbuf))+7];
+#ifdef pdp11
 memaddr miobase;			/* click address of dma region */
 					/* this is altered during allocation */
 memaddr miostart;			/* click address of dma region */
@@ -24,6 +25,7 @@ ubadr_t	mioumr;				/* base UNIBUS virtual address */
 					/* miostart and mioumr stay 0 for */
 					/* non-UNIBUS machines */
 u_short miosize = 16384;		/* two umr's worth */
+#endif
 
 mbinit()
 {
@@ -79,6 +81,7 @@ mbinit2(mem, how, num)
 	}
 }
 
+#ifdef pdp11
 /*
  * Allocate a contiguous buffer for DMA IO.  Called from if_ubainit().
  * TODO: fix net device drivers to handle scatter/gather to mbufs
@@ -101,6 +104,7 @@ m_ioget(size)
 	miobase += csize;
 	return (base);
 }
+#endif
 
 /*
  * Must be called at splimp.
@@ -113,7 +117,7 @@ m_expand(canwait)
 	register int tries;
 
 	for (tries = 0;; ) {
-#ifdef	pdp11
+#if defined(pdp11) || defined(i286)
 		if (mfree)
 			return (1);
 #else

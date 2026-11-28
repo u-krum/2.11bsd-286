@@ -236,7 +236,7 @@ softclock(pc, ps)
 		p1->c_next = callfree;
 		callfree = p1;
 		splx(s);
-#ifdef INET
+#if defined(INET) && defined(pdp11)
 		if (ISSUPERADD(func))
 			KScall(KERNELADD(func), sizeof(arg) + sizeof(a),
 			    arg, a);

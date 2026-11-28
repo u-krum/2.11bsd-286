@@ -82,7 +82,7 @@ NHD		1		# IDE disk, the primary master, polled
 # and the pipe device uses the root filesystem.
 NBK		0		# line disciplines and pseudo-devices the
 NINGRES		0		# port does not configure: their count
-NPTY		0		# headers say so, as config wrote them
+NPTY		8		# headers say so, as config wrote them
 NSL		0
 NTB		0
 ROOTDEV		makedev(1,0)		# hd0a: tools/mkfs211.py makes it
@@ -99,7 +99,12 @@ DUMPDEV		NODEV
 DUMPLO		0
 DUMPROUTINE	nulldev
 
-# No networking yet. 2.11BSD's net code is 9k lines and wants a device driver
-# for something with a DMA-capable interface controller; the SLiRP or NE2000
-# QEMU emulates is the obvious candidate, but it is not phase 1.
-INET		NO
+# Networking: 2.11BSD's TCP/IP (sys/net, sys/netinet), over the loopback
+# interface and an NE2000 Ethernet card (sys/i286/if_ne.c), which QEMU
+# emulates.
+INET		YES
+NLOOP		1		# lo0
+NNE		1		# ne0
+NETHER		1		# Ethernet's ARP (netinet/if_ether.c)
+NIMP		0		# no IMP
+NHY		0		# nor a Hyperchannel

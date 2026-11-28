@@ -64,7 +64,7 @@ struct	rtstat {
 	short	rts_wildcard;		/* lookups satisfied by a wildcard */
 };
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 #define	RTFREE(rt) \
 	if ((rt)->rt_refcnt == 1) \
 		rtfree(rt); \

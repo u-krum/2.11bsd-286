@@ -11,6 +11,7 @@
 
 USIZE_BYTES	equ	6144		; USIZE clicks (machparam.h)
 U_XCALL		equ	1024		; machine.h
+U_XCALLSIZE	equ	514		; machine.h: depth and 64 frames
 U_KSTACK	equ	2048
 USEL_CODE	equ	0x0b		; machine.h
 USEL_DATA	equ	0x13
@@ -454,7 +455,8 @@ _outw:
 ;
 ; One processor and one interrupt flag: every spl that blocks anything
 ; blocks everything, as the earlier port. Each returns the flags it found,
-; and splx(s) puts back the interrupt flag that s has.
+; and splx(s) puts back the interrupt flag that s has. Turning them on is
+; also when the network's software interrupt is taken (netglue.c).
 
 	global	_splhigh, _spl7, _spl6, _spl5, _spl4, _splbio, _spltty
 	global	_splclock, _splnet, _splimp, _splsoftclock, _spl0
@@ -483,6 +485,13 @@ __spl0:
 	pushf
 	pop	ax
 	sti
+	cmp	word [_netisr],0	; the network's software interrupt
+	jne	.net
+	ret
+.net:
+	push	ax
+	call	_netsoft
+	pop	ax
 	ret
 
 _splx:
@@ -490,10 +499,20 @@ _splx:
 	test	word [bx+2],0x0200
 	jz	.off
 	sti
+	cmp	word [_netisr],0
+	jne	.soft
 	ret
+.soft:
+	jmp	_netsoft		; it returns to our caller
 .off:
 	cli
 	ret
+
+; ___icall: a call through the pointer in bx, made here in segment 0,
+; where it means what it says (as -m, docs/OBJECT.md section 5).
+	global	___icall
+___icall:
+	jmp	bx
 
 ; cpu_idle(): wait for an interrupt with interrupts on, and put the flag
 ; back. cpu_halt(): stop.
@@ -589,6 +608,7 @@ _kdata_hi:
 
 	section	.data
 	global	_u, _xcall_depth, _xcall_frames, _kstack, _kstack_top
+	extern	_netisr, _netsoft
 	align	16
 _u:
 	times	U_XCALL db 0
@@ -596,7 +616,7 @@ _xcall_depth:
 	times	2 db 0
 _xcall_frames:
 	times	320 db 0
-	times	U_KSTACK - U_XCALL - 322 db 0
+	times	U_KSTACK - U_XCALL - U_XCALLSIZE db 0
 _kstack:
 	times	USIZE_BYTES - U_KSTACK db 0
 _kstack_top:

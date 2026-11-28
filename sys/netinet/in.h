@@ -172,7 +172,7 @@ struct sockaddr_in {
 u_short	ntohs(), htons();
 u_long	ntohl(), htonl();
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 extern	struct domain inetdomain;
 extern	struct protosw inetsw[];
 struct	in_addr in_makeaddr();

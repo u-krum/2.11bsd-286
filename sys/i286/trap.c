@@ -19,6 +19,11 @@
 #include "proc.h"
 #include "vm.h"
 #include "machine.h"
+#ifdef INET
+#include "ne.h"
+#include "if_nereg.h"
+#include "../net/netisr.h"
+#endif
 
 /*
  * The "ps" hardclock() and the rest test with USERMODE() and BASEPRI():
@@ -261,9 +266,19 @@ intr(line, frame)
 	case 6:
 		fdintr();
 		break;
+#if defined(INET) && NNE > 0
+	case NE_IRQ:
+		neintr();
+		break;
+#endif
 	default:
 		break;
 	}
+#ifdef INET
+	/* the network's software interrupt, if this one may be interrupted */
+	if (netisr && (frame[RFL] & PSL_I))
+		netsoft();
+#endif
 	if (USERMODE(ps)) {
 		u.u_ar0 = frame;
 		userret(frame, u.u_ru.ru_stime);

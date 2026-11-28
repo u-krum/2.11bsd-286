@@ -235,7 +235,7 @@ struct	tcpstat {
 	u_long	tcps_rcvwinupd;		/* rcvd window update packets */
 };
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 struct	inpcb tcb;		/* head of queue of active tcpcb's */
 struct	tcpstat tcpstat;	/* tcp statistics */
 struct	tcpiphdr *tcp_template();

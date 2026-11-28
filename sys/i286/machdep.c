@@ -48,7 +48,7 @@ int	winheld;			/* and it is mapped in */
 
 /* The core outside the kernel: conventional memory above it, and up to
  * 4MB of extended memory, the most a click address reaches. */
-#define	LOWCLICK	(0x40000L >> 6)	/* above the kernel's 3 segments */
+#define	LOWCLICK	(0x50000L >> 6)	/* above the kernel's 4 segments */
 #define	LOWTOP		(0xa0000L >> 6)	/* the display adapters' hole */
 #define	EXTCLICK	(0x100000L >> 6)
 #define	MAXCLICK	0xffc0L

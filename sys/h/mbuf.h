@@ -20,7 +20,12 @@
  *
  * (NMBUFS / 8) + NMBCLUSTERS < 40
  */
+#ifdef i286
+/* the 286's mbufs share its one 64K data segment with the rest */
+#define	NMBUFS		96			/* number of mbufs */
+#else
 #define	NMBUFS		170			/* number of mbufs */
+#endif
 #define	MSIZE		128			/* size of an mbuf */
 
 #if CLBYTES > 1024
@@ -37,7 +42,11 @@
 #define	MTAIL		2
 #define	MMAXOFF		(MSIZE-MTAIL)		/* offset where data ends */
 #define	MLEN		(MSIZE-MMINOFF-MTAIL)	/* mbuf data length */
+#ifdef i286
+#define	NMBCLUSTERS	6
+#else
 #define	NMBCLUSTERS	12
+#endif
 #define	NMBPCL		(CLBYTES/MSIZE)		/* # mbufs per cluster */
 
 /*
@@ -99,6 +108,14 @@ struct mbuf {
  */
 #define	MPULL_EXTRA	32
 
+#ifdef i286
+/* there are no priority levels to see in the saved flags */
+#define	MWAITFLAG(ms, i)	(i)
+#else
+#define	MWAITFLAG(ms, i) \
+	((((ms&0340) <= 0100) && (i==M_DONTWAIT)) ? M_DONTWAITLONG : i)
+#endif
+
 #define	MGET(m, i, t) \
 	{ int ms = splimp(); \
 	  if ((m)=mfree) \
@@ -107,7 +124,7 @@ struct mbuf {
 		  mfree = (m)->m_next; (m)->m_next = 0; \
 		  (m)->m_off = MMINOFF; } \
 	  else \
-		(m) = m_more((((ms&0340) <= 0100) && (i==M_DONTWAIT)) ? M_DONTWAITLONG : i, t); \
+		(m) = m_more(MWAITFLAG(ms, i), t); \
 	  splx(ms); }
 /*
  * Mbuf page cluster macros.
@@ -117,7 +134,7 @@ struct mbuf {
  * m->m_len is set to MCLBYTES upon success, and to MLEN on failure.
  * MCLFREE frees clusters allocated by MCLALLOC.
  */
-#ifndef	pdp11
+#if !defined(pdp11) && !defined(i286)
 #define	MCLALLOC(m, i) \
 	{ int ms = splimp(); \
 	  if (mclfree == 0) \
@@ -180,7 +197,7 @@ struct mbstat {
 	u_short	m_mtypes[NMBTYPES];	/* type specific mbuf allocations */
 };
 
-#ifdef	SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 extern	struct	mbuf *mbutl;		/* virtual address of net free mem */
 struct	mbstat mbstat;
 int	nmbclusters;
@@ -188,7 +205,7 @@ struct	mbuf *mfree, *mclfree;
 char	mclrefcnt[NMBCLUSTERS + 1];
 int	m_want;
 struct	mbuf *m_get(),*m_getclr(),*m_free(),*m_more(),*m_copy(),*m_pullup();
-#ifndef	pdp11
+#if !defined(pdp11) && !defined(i286)
 caddr_t	m_clalloc();
 #endif
 #endif

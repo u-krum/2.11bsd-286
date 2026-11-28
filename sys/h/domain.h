@@ -25,6 +25,6 @@ struct	domain {
 	struct	domain *dom_next;
 };
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 struct	domain *domains;
 #endif

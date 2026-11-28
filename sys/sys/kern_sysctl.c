@@ -406,8 +406,12 @@ NET_SYSCTL(name, namelen, oldp, oldlenp, newp, newlen)
 	void *newp;
 	size_t newlen;
 {
+#ifdef pdp11
 	return(KScall(net_sysctl, 6 * sizeof (int),
 			name, namelen, oldp, oldlenp, newp, newlen));
+#else
+	return(net_sysctl(name, namelen, oldp, oldlenp, newp, newlen));
+#endif
 }
 #endif
 

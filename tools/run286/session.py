@@ -4,6 +4,7 @@ either hand that line to the terminal or drive it from a script.
 usage: session.py --image KERNEL --hda DISK [--fdb FLOPPY] [-t SECONDS]
                   [-k DIR] [-s SCRIPT] [--debug FILE]
        session.py --image KERNEL --hda DISK -i
+   with --net [--hostfwd tcp::HOSTPORT-:PORT] [--pcap FILE], a network
 
 The kernel (B286EXE) is booted from a floppy that run286.py's loader
 makes; DISK is the IDE disk holding the root file system, and FLOPPY, a
@@ -44,7 +45,7 @@ sys.path.insert(0, HERE)
 import run286  # noqa: E402
 
 
-def qemu_cmd(img, hda, fdb, debug):
+def qemu_cmd(img, hda, fdb, debug, net=False, forwards=(), pcap=None):
     cmd = ["qemu-system-i386", "-nodefaults", "-display", "none",
             "-machine", "pc", "-fda", img, "-boot", "a", "-no-reboot",
             "-device", "isa-debug-exit,iobase=0xf4,iosize=0x01",
@@ -53,6 +54,16 @@ def qemu_cmd(img, hda, fdb, debug):
     if fdb:
         cmd += ["-drive", "file=%s,format=raw,if=floppy,index=1" %
                 os.path.abspath(fdb)]
+    if net:
+        # the NE2000 the kernel drives (sys/i286/if_ne.c), on QEMU's own
+        # network: the guest is 10.0.2.15, the host 10.0.2.2, a name
+        # server 10.0.2.3
+        user = "user,id=n0" + "".join(",hostfwd=" + f for f in forwards)
+        cmd += ["-netdev", user,
+                "-device", "ne2k_isa,iobase=0x300,irq=9,netdev=n0"]
+        if pcap:
+            cmd += ["-object", "filter-dump,id=dump0,netdev=n0,file=" +
+                    os.path.abspath(pcap)]
     return cmd
 
 
@@ -178,6 +189,11 @@ def main():
     ap.add_argument("-s")
     ap.add_argument("-i", action="store_true")
     ap.add_argument("--debug")
+    ap.add_argument("--net", action="store_true",
+                    help="give it a network card")
+    ap.add_argument("--hostfwd", action="append", default=[],
+                    help="tcp::2323-:23, a host port to one of its own")
+    ap.add_argument("--pcap", help="write the packets to this file")
     a = ap.parse_args()
     if a.i == bool(a.s):
         ap.error("one of -i and -s")
@@ -187,7 +203,8 @@ def main():
         img = run286.build_image(os.path.abspath(a.image), work)
         debug = os.path.abspath(a.debug) if a.debug else \
             os.path.join(work, "debug.txt")
-        cmd = qemu_cmd(img, a.hda, a.fdb, debug)
+        cmd = qemu_cmd(img, a.hda, a.fdb, debug, a.net or bool(a.hostfwd),
+                       a.hostfwd, a.pcap)
         if a.i:
             print("session: Ctrl-A x leaves QEMU", file=sys.stderr)
             return subprocess.call(cmd + ["-serial", "mon:stdio"])

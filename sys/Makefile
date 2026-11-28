@@ -10,35 +10,52 @@ LD = $(ROOT)/cc/ld/ld
 TOOLS = $(CPP) $(C0) $(C1) $(AS)
 GEN = build/gen/param.c build/gen/ioconf.c build/gen/fd.h \
 	build/gen/hd.h build/gen/bk.h build/gen/ingres.h \
-	build/gen/pty.h build/gen/sl.h build/gen/tb.h
+	build/gen/pty.h build/gen/sl.h build/gen/tb.h build/gen/ne.h \
+	build/gen/loop.h build/gen/ether.h build/gen/imp.h \
+	build/gen/hy.h
+# What every kernel source is compiled with.
+KDEFS = -DKERNEL -DINET -Di286
 # The machine layer, in code segment 0 with everything that calls through
 # a function pointer (ld refuses one elsewhere: docs/OBJECT.md section 5).
 MACHINE_OBJS = build/i286/locore.o build/i286/pm286.o build/i286/trap.o \
 	build/i286/vm286.o build/i286/machdep.o build/i286/cons.o \
 	build/i286/kbd.o build/i286/mem.o build/i286/conf.o \
 	build/i286/hd.o build/i286/ata.o build/i286/fd.o \
-	build/i286/libkern.o
+	build/i286/libkern.o build/i286/netglue.o build/i286/netasm.o \
+	build/i286/if_ne.o build/i286/in_cksum.o
 KERNEL = build/I286.exe
-KERNEL_SRCS = $(filter-out sys/ingreslock.c sys/sys_net.c sys/sys_socket.c \
-	$(wildcard sys/uipc_*.c),$(wildcard sys/*.c))
+KERNEL_SRCS = $(filter-out sys/ingreslock.c sys/sys_net.c,$(wildcard sys/*.c))
+# The networking, assembled with -m: it calls through pointers (the
+# protocol and interface switches) from whatever code segment it is in
+# (docs/OBJECT.md section 5).
+NET_SRCS = $(wildcard net/*.c netinet/*.c)
+NET_OBJS = $(patsubst %.c,build/%.o,$(NET_SRCS))
+SOCK_OBJS = $(patsubst %,build/sys/%.o,sys_socket uipc_domain uipc_mbuf \
+	uipc_proto uipc_socket uipc_socket2 uipc_syscalls uipc_usrreq)
 KERNEL_OBJS = $(patsubst sys/%.c,build/sys/%.o,$(KERNEL_SRCS)) \
-	build/gen/param.o build/gen/ioconf.o
+	$(NET_OBJS) build/gen/param.o build/gen/ioconf.o
+# tty_pty.c and kern_sysctl.c call through pointers and are in segment 1.
+$(NET_OBJS) $(SOCK_OBJS) build/sys/tty_pty.o build/sys/kern_sysctl.o: \
+	MFLAG = -m
 # Code segment 1: modules that make no call through a pointer.
 SEG1 = ufs_alloc ufs_bmap ufs_dsort ufs_fio ufs_inode ufs_namei \
 	ufs_syscalls ufs_syscalls2 ufs_subr tty_subr tty_pty tty_tb \
 	kern_synch kern_exec kern_exit kern_fork kern_sig kern_sig2 \
 	kern_prot kern_prot2 kern_resource kern_time kern_proc kern_acct \
 	vm_text vm_proc vm_sched vm_swap quota_kern quota_subr quota_sys \
-	quota_ufs subr_rmap
+	quota_ufs subr_rmap uipc_usrreq kern_sysctl
+# Code segment 2: the rest of the networking.
+SEG2 = $(NET_SRCS:.c=) $(patsubst %,sys/%,uipc_domain uipc_mbuf uipc_proto \
+	uipc_socket uipc_socket2 uipc_syscalls sys_socket)
 ROOTFS = build/root.fs
 DISK = build/hd.raw
-HEADERS = $(wildcard h/*.h i286/*.h)
+HEADERS = $(wildcard h/*.h i286/*.h net/*.h netinet/*.h)
 
 all: header-smoke config
 
 header-smoke: $(GEN) header-deps build/include
 	@mkdir -p build
-	$(CPP) -P -DKERNEL -Ibuild/include -I. -Ibuild/gen \
+	$(CPP) -P $(KDEFS) -Ibuild/include -I. -Ibuild/gen \
 		header-smoke.c build/header-smoke.i
 	$(C0) build/header-smoke.i build/header-smoke.1 build/header-smoke.2
 	$(C1) build/header-smoke.1 build/header-smoke.2 build/header-smoke.s
@@ -67,11 +84,11 @@ build/gen/vers.c: conf/I286 tools/newvers.sh tools/confread.sh
 build/i286:
 	@mkdir -p $@
 
-build/i286/locore.o: i286/locore.asm $(AS) | build/i286
-	$(AS) -o $@ i286/locore.asm
+build/i286/%.o: i286/%.asm $(AS) | build/i286
+	$(AS) -o $@ $<
 
 build/i286/%.o: i286/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | build/i286
-	$(CPP) -P -DKERNEL -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
+	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
 		$< build/i286/$*.i
 	$(C0) build/i286/$*.i build/i286/$*.1 build/i286/$*.2
 	$(C1) build/i286/$*.1 build/i286/$*.2 build/i286/$*.s
@@ -79,19 +96,22 @@ build/i286/%.o: i286/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | build/i286
 
 build/I286.recipe: Makefile
 	@mkdir -p build
-	@printf 'segment 0 code\nsegment 1 code\n' > $@
+	@printf 'segment 0 code\nsegment 1 code\nsegment 2 code\n' > $@
 	@for o in $(SEG1); do echo "module build/sys/$$o.o 1" >> $@; done
+	@for o in $(SEG2); do echo "module build/$$o.o 2" >> $@; done
 
 build/long.o: $(ROOT)/cc/lib286/long.s $(AS)
 	$(AS) -o $@ $<
 
-# The kernel: B286EXE, code segments 0 and 1 and the data segment, with
-# the loader's selectors (-S); each segment must fit in 64K.
+# The kernel: B286EXE, code segments 0 to 2 and the data segment, with
+# the loader's selectors (-S); each code segment must stop short of 64K
+# (../tools/segcheck.py), as the programs' do (../tools/ldplace.py).
 $(KERNEL): $(MACHINE_OBJS) $(KERNEL_OBJS) build/long.o build/I286.recipe $(LD)
 	$(LD) -T build/I286.recipe -f image -S 0x18 -l 0x10000 \
 		-e _start -o $@ -m build/I286.map \
 		$(MACHINE_OBJS) $(KERNEL_OBJS) build/long.o
 	@grep '^segment [0-9]* [a-z]* size' build/I286.map
+	@python3 -I $(ROOT)/tools/segcheck.py build/I286.map
 
 kernel: $(KERNEL)
 
@@ -101,14 +121,25 @@ build/sys:
 	@mkdir -p $@
 
 build/sys/%.o: sys/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | build/sys
-	$(CPP) -P -DKERNEL -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
+	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
 		$< build/sys/$*.i
 	$(C0) build/sys/$*.i build/sys/$*.1 build/sys/$*.2
 	$(C1) build/sys/$*.1 build/sys/$*.2 build/sys/$*.s
-	$(AS) -o $@ build/sys/$*.s
+	$(AS) $(MFLAG) -o $@ build/sys/$*.s
+
+build/net build/netinet:
+	@mkdir -p $@
+
+$(NET_OBJS): build/%.o: %.c $(GEN) $(HEADERS) $(TOOLS) build/include | \
+		build/net build/netinet
+	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
+		$< build/$*.i
+	$(C0) build/$*.i build/$*.1 build/$*.2
+	$(C1) build/$*.1 build/$*.2 build/$*.s
+	$(AS) $(MFLAG) -o $@ build/$*.s
 
 build/gen/%.o: build/gen/%.c $(GEN) $(HEADERS) $(TOOLS) build/include
-	$(CPP) -P -DKERNEL -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
+	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
 		$< $(@:.o=.i)
 	$(C0) $(@:.o=.i) $(@:.o=.1) $(@:.o=.2)
 	$(C1) $(@:.o=.1) $(@:.o=.2) $(@:.o=.s)
@@ -116,7 +147,10 @@ build/gen/%.o: build/gen/%.c $(GEN) $(HEADERS) $(TOOLS) build/include
 
 build/include:
 	@mkdir -p build/include
-	@rm -f build/include/sys build/include/machine
+	@rm -f build/include/sys build/include/machine build/include/net \
+		build/include/netinet
+	@ln -s ../../net build/include/net
+	@ln -s ../../netinet build/include/netinet
 	@ln -s ../../h build/include/sys
 	@ln -s ../../i286 build/include/machine
 

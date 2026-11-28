@@ -56,6 +56,6 @@ struct raw_header {
 	struct	sockaddr raw_src;	/* src address for sbappendaddr */
 };
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 struct rawcb rawcb;			/* head of list */
 #endif

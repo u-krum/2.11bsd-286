@@ -17,7 +17,7 @@
  */
 struct ipovly {
 	caddr_t	ih_next, ih_prev;	/* for protocol sequence q's */
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 	u_long	ih_pad;
 #endif
 	u_char	ih_x1;			/* (unused) */
@@ -35,7 +35,7 @@ struct ipovly {
  */
 struct ipq {
 	struct	ipq *next,*prev;	/* to other reass headers */
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 	u_long	ipq_pad;
 #endif
 	u_char	ipq_ttl;		/* time for reass q to live */
@@ -73,7 +73,7 @@ struct	ipasfrag {
 	u_short	ip_sum;
 	struct	ipasfrag *ipf_next;	/* next fragment */
 	struct	ipasfrag *ipf_prev;	/* previous fragment */
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 	u_long	ipf_pad;
 #endif
 };
@@ -106,7 +106,7 @@ struct	ipstat {
 	long	ips_redirectsent;	/* packets forwarded on same net */
 };
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 /* flags passed to ip_output as last parameter */
 #define	IP_FORWARDING		0x1		/* most of ip header exists */
 #define	IP_ROUTETOIF		SO_DONTROUTE	/* bypass routing tables */

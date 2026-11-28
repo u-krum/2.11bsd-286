@@ -79,7 +79,7 @@ struct	arptab {
 	struct	mbuf *at_hold;		/* last packet until resolved/timeout */
 };
 
-#ifdef	SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 u_char etherbroadcastaddr[6];
 struct	arptab *arptnew();
 char *ether_sprintf();

@@ -230,6 +230,9 @@ main()
 	u.u_rdir = NULL;
 
 #ifdef INET
+#ifdef i286
+	netattach();		/* it is in this kernel (netglue.c) */
+#else
 	if (netoff = netinit())
 		printf("netinit failed\n");
 	else
@@ -237,6 +240,7 @@ main()
 		NETSETHZ();
 		NETSTART();
 		}
+#endif
 #endif
 
 /*
@@ -351,7 +355,7 @@ cinit()
 #endif
 }
 
-#ifdef INET
+#if defined(INET) && !defined(i286)
 memaddr netdata;		/* click address of start of net data */
 
 /*

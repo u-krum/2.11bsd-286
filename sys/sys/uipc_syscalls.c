@@ -23,7 +23,9 @@
 #include "socketvar.h"
 #include "uio.h"
 #include "domain.h"
+#ifdef pdp11
 #include "pdpif/if_uba.h"
+#endif
 #include "netinet/in.h"
 #include "netinet/in_systm.h"
 
@@ -136,7 +138,8 @@ accept()
 		sizeof (namelen));
 	if (u.u_error)
 		return;
-#ifndef pdp11
+/* 286: as on the PDP-11, the copyouts find a bad address */
+#if !defined(pdp11) && !defined(i286)
 	if (useracc((caddr_t)uap->name, (u_int)namelen, B_WRITE) == 0) {
 		u.u_error = EFAULT;
 		return;

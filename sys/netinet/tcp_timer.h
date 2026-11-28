@@ -98,7 +98,7 @@ char *tcptimers[] =
 		(tv) = (tvmax); \
 }
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 #define	tcp_keepidle tcp_kdle
 #define tcp_keepintvl tcp_kntv
 extern int tcp_keepidle;		/* time before keepalive probes begin */

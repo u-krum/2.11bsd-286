@@ -20,6 +20,6 @@ struct	sockaddr_un {
 	char	sun_path[108];		/* path name (gag) */
 };
 
-#ifdef SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 int	unp_discard();
 #endif

@@ -31,7 +31,7 @@
 #define NHASH	128
 #define MAXXCALL 512
 /* levels of the shadow stack: the kernel's own, and a program's */
-#define XCALL_KERNEL 40
+#define XCALL_KERNEL 64
 #define XCALL_USER 256
 #define FARENTRY 6	/* bytes in a far entry (buildstubs) */
 #define FARCOMMON 110	/* and in the routine a segment's entries share */

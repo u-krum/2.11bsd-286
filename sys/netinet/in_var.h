@@ -42,7 +42,7 @@ struct in_ifaddr {
  */
 #define	IFA_ROUTE	0x01		/* routing entry installed */
 
-#ifdef	SUPERVISOR
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
 struct	in_ifaddr *in_ifaddr;
 struct	in_ifaddr *in_iaonnetof();
 struct	ifqueue	ipintrq;		/* ip packet input queue */

@@ -23,6 +23,10 @@
 #if defined(vax) || defined(tahoe)
 #define	setsoftnet()	mtpr(SIRR, 12)
 #endif
+#ifdef i286
+/* netsoft() runs when interrupts are next enabled (sys/i286/netglue.c) */
+#define	setsoftnet()
+#endif
 #ifdef pdp11
 #define	setsoftnet()	{ extern int knetisr; mtkd(&knetisr, 1); }
 #endif
@@ -41,6 +45,6 @@
 
 #define	schednetisr(anisr)	{ netisr |= 1<<(anisr); setsoftnet(); }
 
-#ifdef SUPERVISOR
-int	netisr;				/* scheduling bits for network */
+#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
+extern	int	netisr;			/* scheduling bits for network */
 #endif
