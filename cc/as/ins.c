@@ -121,9 +121,10 @@ long v;
 static long signed16(v)
 long v;
 {
-	v &= 0xffff;
-	if (v >= 0x8000)
-		v -= 0x10000;
+	/* L: where an int is 16 bits, 0xffff and 0x8000 are negative */
+	v &= 0xffffL;
+	if (v >= 0x8000L)
+		v -= 0x10000L;
 	return (v);
 }
 
@@ -268,8 +269,8 @@ struct op *o;
 	memset((char *)o, 0, sizeof(*o));
 	o->kind = OP_NONE;
 	o->base = o->index = -1;
-	o->e = econst(0);
-	o->sege = econst(0);
+	o->e = econst(0L);
+	o->sege = econst(0L);
 	s = skipws(*p);
 	if (*s == 0) {
 		*p = s;
@@ -347,7 +348,7 @@ struct op *o;
 				t = evalexpr(&s);
 				if (!t.ok) {
 					bad("bad expression in memory operand");
-					t = econst(0);
+					t = econst(0L);
 				}
 				if (sign < 0) {
 					if (t.sym) {
@@ -402,7 +403,7 @@ struct op *o;
 	o->e = evalexpr(&s);
 	if (!o->e.ok) {
 		bad("bad expression");
-		o->e = econst(0);
+		o->e = econst(0L);
 	}
 	q = skipws(s);
 	if (*q == ':') {
@@ -412,7 +413,7 @@ struct op *o;
 		s = q;
 		if (!o->sege.ok || o->sege.sym) {
 			bad("bad far address");
-			o->sege = econst(0);
+			o->sege = econst(0L);
 		}
 	} else if (o->far == 2) {
 		bad("far needs seg:off");
@@ -1136,7 +1137,7 @@ char *args;
 			sub[j++] = *p++;
 		sub[j] = 0;
 		for (j = 0; sub[j]; j++)
-			sub[j] = tolower((unsigned char)sub[j]);
+			sub[j] = lowerc((unsigned char)sub[j]);
 		insn(sub, p);
 		return (here() - start);
 	}

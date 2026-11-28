@@ -484,14 +484,11 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   are host-built K&R C so that they can be built by this compiler; build
   them for the 286 and run them there. The goal of the project is a
   2.11BSD that builds itself.
-  Done so far: `cpp`, `c0` and `c1` are on the root as `/lib/cpp`, `c0`
-  and `c1`, and write there what they write on the host
-  (`user/cctest`, in the boot test; ten larger sources compared by hand
-  had `c0` and `c1` agreeing on every one).  Left:
-  - `as` compiles but runs out of memory on any compiler output: it
-    holds the whole source, every line, the sections and the relocations
-    in memory.  It needs to keep them in files, as upstream's `as` did.
-    (`xmalloc()` also takes a `long` size into an `int`.)
+  Done so far: `cpp`, `c0`, `c1` and `as` are on the root, and write
+  there what they write on the host (`user/cctest`, in the boot test;
+  twelve larger files compared by hand were the same).  `as` keeps the
+  source lines, the sections and the relocations in temporary files.
+  Left:
   - `ld` does not compile there (adjacent string literals), and holds
     1024 object records and every segment in memory: the same.
   - `cc`, the driver (`bin/cc`), and the headers and libraries on a

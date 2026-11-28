@@ -343,6 +343,7 @@ PROGS = \
 	cpp:lib:cc/cpp/cpp.c,user/build/gen/cpy.c \
 	c0:lib:cc/c0/c00.c,cc/c0/c01.c,cc/c0/c02.c,cc/c0/c03.c,cc/c0/c04.c,cc/c0/c05.c \
 	c1:lib:cc/c1/c10.c,cc/c1/c11.c,cc/c1/c12.c,cc/c1/c13.c,cc/c1/table.c \
+	as:bin:cc/as/as.c,cc/as/ins.c,cc/as/obj.c \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
 	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c,user/ktest/formats.c
@@ -391,13 +392,14 @@ $(R)/etc/syserrlst: $(ROOT)/usr.lib/liberrlst/errlst.c $(ROOT)/tools/mkerrlst.py
 	python3 -I $(ROOT)/tools/mkerrlst.py $< $@
 
 # What the boot test compiles on the 286 (cctest/cc.c), as the host's
-# passes compile it.
-CCTEST = $(B)/cctest/cc.s
+# passes compile and assemble it.
+CCTEST = $(B)/cctest/cc.o
 $(CCTEST): cctest/cc.c cctest/cc.h $(DRIVER)
 	@mkdir -p $(dir $@)
 	cd cctest && $(abspath $(ROOT)/cc/cpp/cpp) -P cc.c $(abspath $(B))/cctest/cc.i
 	$(ROOT)/cc/c0/c0 $(B)/cctest/cc.i $(B)/cctest/t1 $(B)/cctest/t2
-	$(ROOT)/cc/c1/c1 $(B)/cctest/t1 $(B)/cctest/t2 $@
+	$(ROOT)/cc/c1/c1 $(B)/cctest/t1 $(B)/cctest/t2 $(B)/cctest/cc.s
+	$(AS) -o $@ $(B)/cctest/cc.s
 
 proto.build: proto $(PROGPATHS) $(R)/etc/syserrlst $(CCTEST)
 	sed 's|@R@|$(abspath $(R))|g; s|@E@|$(TOP)/etc|g' proto > $@

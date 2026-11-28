@@ -25,10 +25,12 @@
 > cmp /tmp/c.out /usr/share/cmds.out && echo commands agree; rm /tmp/c.out
 ? \ncommands agree\n# $
 
-# cpp, c0 and c1, run here, write the assembly the host's write
+# cpp, c0, c1 and as, run here, write what the host's write
 # (user/cctest).
 > cd /usr/share/cctest; /lib/cpp -P cc.c /tmp/cc.i && /lib/c0 /tmp/cc.i /tmp/cc.1 /tmp/cc.2 && /lib/c1 /tmp/cc.1 /tmp/cc.2 /tmp/cc.s; cmp /tmp/cc.s cc.s && echo compiler agrees; rm /tmp/cc.*; cd /
 ? \ncompiler agrees\n# $
+> as -o /tmp/cc.o /usr/share/cctest/cc.s && cmp /tmp/cc.o /usr/share/cctest/cc.o && echo assembler agrees; rm /tmp/cc.o
+? \nassembler agrees\n# $
 
 # The shell: variables, arithmetic through expr, a loop, command
 # substitution, here documents, case and test.

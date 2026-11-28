@@ -106,7 +106,11 @@ pointers are wider than its ints.  Its parser's values are made `long`
 `cclp[]`, and `error()` and `warning()` declare their arguments.
 
 **The compiler on the 286.**  `cpp`'s tables are the PDP-11's sizes
-(`SBSIZE`): the host's 60000 leave no room for a stack.
+(`SBSIZE`): the host's 60000 leave no room for a stack.  `as` keeps what
+grows with its source in temporary files.  Two habits of a host are wrong
+there: `0xffff` and `0x8000` are negative `int`s, so beside a `long` they
+need an `L`; and 2.11BSD's `tolower()` changes whatever it is given, not
+only capitals.
 
 ## The root file system
 

@@ -8,6 +8,10 @@
  * It is K&R C with the declarations at the head of each block, because
  * the point of the exercise is that the 286 can build it with its own
  * compiler one day (docs/ABI.md section 8).
+ *
+ * The 286 gives it 64K of data, so what grows with the source is in
+ * temporary files: the lines after macro expansion, each section's bytes
+ * and the relocations.  In memory are the symbols and a byte a line.
  */
 #define MAXSEC	8
 
@@ -29,21 +33,21 @@ struct sect {
 	char	*name;
 	int	flags;
 	int	align;
-	unsigned char *data;
 	long	len;
-	long	cap;
+	FILE	*tmp;		/* the bytes, in the emitting pass */
 };
 
 struct sym {
-	struct sym *next;
+	struct sym *next;	/* newest first: the object's order */
+	struct sym *hnext;	/* in lookup()'s hash chain */
 	char	*name;
 	int	sec;		/* -1 undefined, -2 common, -3 absolute */
 	long	value;		/* offset, common size, or absolute value */
-	int	global;
-	int	common;
+	char	global;
+	char	common;
+	char	everdef;	/* defined in some pass: its value is known */
+	char	defpass;	/* the pass that last defined it */
 	int	align;
-	int	everdef;	/* defined in some pass: its value is known */
-	int	defpass;	/* the pass that last defined it */
 	int idx;		/* symbol number in the object, -1 if none */
 };
 
@@ -55,8 +59,8 @@ struct expr {
 	int seg;		/* value is the segment of sym, not its offset */
 };
 
+/* one record of relfile */
 struct reloc {
-	struct reloc *next;
 	long	off;		/* offset in the section */
 	int	sec;
 	int	type;
@@ -68,7 +72,8 @@ extern struct sect sects[MAXSEC];
 extern int nsec;
 extern int cursec;
 extern struct sym *syms;
-extern struct reloc *relocs;
+extern FILE *relfile;		/* struct reloc after struct reloc */
+extern long nreloc;
 extern int pass;		/* 0.. layout passes, -1 the emitting pass */
 extern int emitting;
 extern long orgbase;
@@ -82,6 +87,7 @@ extern long curline;
 extern char *outname;
 
 extern char *xmalloc();
+extern int lowerc();
 extern char *savestr();
 extern void error();
 extern struct sect *getsect();
@@ -100,8 +106,9 @@ extern int do_insn();
 
 extern long sectbase[];
 extern long nlines;
-extern char **srclines;
-extern int *srclineno;
+
+extern FILE *tmpopen();
+extern void copysect();
 
 /* ins.c */
 extern int insn();

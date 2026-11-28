@@ -16,7 +16,8 @@ struct sect sects[MAXSEC];
 int nsec;
 int cursec;
 struct sym *syms;
-struct reloc *relocs;
+FILE *relfile;
+long nreloc;
 int pass;
 int emitting;
 long orgbase;
@@ -29,8 +30,6 @@ unsigned char *relaxed;
 long curline;
 char *outname;
 long nlines;
-char **srclines;
-int *srclineno;
 long sectbase[MAXSEC];		/* bin mode: where each section starts */
 
 static char *outformat = "obj";
@@ -73,6 +72,13 @@ char *a, *b;
 	return (p);
 }
 
+/* tolower() of a capital only: 2.11BSD's shifts whatever it is given */
+int lowerc(c)
+int c;
+{
+	return (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+}
+
 int quiet;			/* layout passes say nothing; the last one does */
 
 void error(s)
@@ -97,6 +103,48 @@ long n;
 
 	sprintf(buf, "%s%ld", s, n);
 	error(buf);
+}
+
+/* ---------------------------------------------------------- temporary files */
+
+/* a file for the assembly's own use, gone when it ends */
+FILE *tmpopen()
+{
+	char name[32];
+	FILE *f;
+	int fd;
+
+	strcpy(name, "/tmp/asXXXXXX");
+	if ((fd = mkstemp(name)) < 0 || (f = fdopen(fd, "w+")) == NULL) {
+		fprintf(stderr, "as: cannot create a temporary file\n");
+		exit(1);
+	}
+	unlink(name);
+	return (f);
+}
+
+static void tmpcheck(f)
+FILE *f;
+{
+	if (fflush(f) == EOF || ferror(f)) {
+		fprintf(stderr, "as: cannot write a temporary file\n");
+		exit(1);
+	}
+}
+
+/* section s's bytes, to f */
+void copysect(s, f)
+struct sect *s;
+FILE *f;
+{
+	long n;
+
+	if (s->tmp == NULL)
+		return;
+	tmpcheck(s->tmp);
+	rewind(s->tmp);
+	for (n = 0; n < s->len; n++)
+		putc(getc(s->tmp), f);
 }
 
 /* ---------------------------------------------------------------- sections */
@@ -127,8 +175,8 @@ char *name;
 		s->flags |= S_WRITE;
 		s->align = 4;
 	}
-	s->data = NULL;
-	s->len = s->cap = 0;
+	s->len = 0;
+	s->tmp = NULL;
 	return (s);
 }
 
@@ -143,29 +191,16 @@ long here()
 	return (sects[cursec].len);
 }
 
-static void grow(s)
-struct sect *s;
-{
-	long n;
-
-	if (s->len < s->cap)
-		return;
-	n = s->cap ? s->cap * 2 : 256;
-	if (n < s->len + 64)
-		n = s->len + 64;
-	s->data = (unsigned char *)xrealloc((char *)s->data, n);
-	s->cap = n;
-}
-
 void outb(b)
 int b;
 {
 	struct sect *s;
 
 	s = &sects[cursec];
-	if (emitting) {
-		grow(s);
-		s->data[s->len] = (unsigned char)b;
+	if (emitting && !(s->flags & S_BSS)) {
+		if (s->tmp == NULL)
+			s->tmp = tmpopen();
+		putc(b & 0xff, s->tmp);
 	}
 	s->len++;
 }
@@ -200,26 +235,19 @@ int sec, type;
 long off, addend;
 struct sym *sym;
 {
-	struct reloc *r;
+	struct reloc r;
 
 	if (!emitting)
 		return;
-	r = (struct reloc *)xmalloc(sizeof(*r));
-	r->next = NULL;
-	r->off = off;
-	r->sec = sec;
-	r->type = type;
-	r->sym = sym;
-	r->addend = addend;
-	if (!relocs)
-		relocs = r;
-	else {
-		struct reloc *t;
-
-		for (t = relocs; t->next; t = t->next)
-			;
-		t->next = r;
-	}
+	if (relfile == NULL)
+		relfile = tmpopen();
+	r.off = off;
+	r.sec = sec;
+	r.type = type;
+	r.sym = sym;
+	r.addend = addend;
+	fwrite((char *)&r, sizeof(r), 1, relfile);
+	nreloc++;
 }
 
 /* ----------------------------------------------------------------- symbols */
@@ -241,14 +269,34 @@ char *n;
 	return (namebuf);
 }
 
+#define	NHASH	128
+
+static struct sym *symhash[NHASH];
+
+static int hashof(n)
+char *n;
+{
+	unsigned h;
+
+	for (h = 0; *n; n++)
+		h = h * 31 + (unsigned char)*n;
+	return (h % NHASH);
+}
+
 static struct sym *newsym(n)
 char *n;
 {
 	struct sym *s;
+	int h;
 
-	s = (struct sym *)xmalloc(sizeof(*s));
+	/* the name follows the symbol: one allocation, not two */
+	s = (struct sym *)xmalloc(sizeof(*s) + strlen(n) + 1);
+	s->name = (char *)(s + 1);
+	strcpy(s->name, n);
 	s->next = syms;
-	s->name = savestr(n);
+	h = hashof(n);
+	s->hnext = symhash[h];
+	symhash[h] = s;
 	s->sec = -1;
 	s->value = 0;
 	s->global = 0;
@@ -268,7 +316,7 @@ char *n;
 	char *f;
 
 	f = fixname(n);
-	for (s = syms; s; s = s->next)
+	for (s = symhash[hashof(f)]; s; s = s->hnext)
 		if (strcmp(s->name, f) == 0)
 			return (s);
 	return (NULL);
@@ -376,7 +424,7 @@ struct expr a, b;
 {
 	struct expr r;
 
-	r = econst(0);
+	r = econst(0L);
 	r.ok = a.ok && b.ok;
 	r.seg = a.seg || b.seg;
 	if (!r.ok)
@@ -521,7 +569,7 @@ char **pp;
 			p += 2;
 			while (isxdigit((unsigned char)*p)) {
 				d = isdigit((unsigned char)*p) ? *p - '0' :
-				    (tolower((unsigned char)*p) - 'a' + 10);
+				    (lowerc((unsigned char)*p) - 'a' + 10);
 				v = v * 16 + d;
 				p++;
 			}
@@ -566,7 +614,7 @@ char **pp;
 
 			save = *p;
 			*p = 0;
-			e = econst(0);
+			e = econst(0L);
 			e.sym = refsym(s);
 			if (e.sym->everdef && e.sym->sec == -3) {
 				e.val = e.sym->value;
@@ -764,24 +812,58 @@ struct define {
 
 static struct macro *macros;
 static struct define *defines;
-static char **outlines;
-static long nout, aout;
-
-static int *outlineno;
+static FILE *linefile;	/* a line: its number, two bytes; text; newline */
 static int srcline;
 
 static void emitline(s)
 char *s;
 {
-	if (nout == aout) {
-		aout = aout ? aout * 2 : 256;
-		outlines = (char **)xrealloc((char *)outlines,
-					     aout * sizeof(char *));
-		outlineno = (int *)xrealloc((char *)outlineno,
-					    aout * sizeof(int));
+	if (linefile == NULL)
+		linefile = tmpopen();
+	putc(srcline & 0xff, linefile);
+	putc((srcline >> 8) & 0xff, linefile);
+	fputs(s, linefile);
+	putc('\n', linefile);
+	nlines++;
+}
+
+/*
+ * The next line of f without its newline, in a buffer that the next call
+ * reuses; NULL at the end.
+ */
+static char *getrawline(f)
+FILE *f;
+{
+	static char *buf;
+	static unsigned cap;
+	unsigned n;
+	int c;
+
+	n = 0;
+	while ((c = getc(f)) != EOF && c != '\n') {
+		if (n + 2 > cap) {
+			cap = cap ? cap * 2 : 128;
+			buf = buf ? xrealloc(buf, cap) : xmalloc(cap);
+		}
+		buf[n++] = c;
 	}
-	outlines[nout] = savestr(s);
-	outlineno[nout++] = srcline;
+	if (c == EOF && n == 0)
+		return (NULL);
+	if (cap == 0)
+		buf = xmalloc(cap = 128);
+	buf[n] = 0;
+	return (buf);
+}
+
+/* the next expanded line, and its source line number into lineno */
+static char *nextline()
+{
+	int lo, hi;
+
+	lo = getc(linefile);
+	hi = getc(linefile);
+	lineno = lo | hi << 8;
+	return (getrawline(linefile));
 }
 
 static struct macro *findmacro(n)
@@ -829,13 +911,16 @@ char *n, *t;
 static char *applydefines(s)
 char *s;
 {
-	char *buf, *p, *q, *start, *end;
+	char *buf, *p, *q, *start, *end, *prev;
 	struct define *d;
 	int depth, changed;
 	long cap, n;
 
+	if (defines == NULL)
+		return (savestr(s));
 	cap = strlen(s) + 64;
-	buf = xmalloc(cap);
+	buf = xmalloc((unsigned)cap);
+	prev = NULL;
 	for (depth = 0; depth < 32; depth++) {
 		changed = 0;
 		p = s;
@@ -892,13 +977,17 @@ char *s;
 		}
 		*q = 0;
 		s = savestr(buf);
+		if (prev)
+			free(prev);
+		prev = s;
 		if (!changed)
 			break;
 		n = strlen(buf);
 		if (n + 64 > cap)
 			cap = n + 64;
 	}
-	return (savestr(s));
+	free(buf);
+	return (prev);
 }
 
 /* split "name:  rest" or "name:" into label and rest */
@@ -997,7 +1086,7 @@ int nargs;
 	cap = strlen(s) + 1;
 	for (i = 0; i < nargs; i++)
 		cap += strlen(args[i]) * (strlen(s) + 1);
-	buf = xmalloc(cap);
+	buf = xmalloc((unsigned)cap);
 	p = s;
 	q = buf;
 	while (*p) {
@@ -1020,11 +1109,23 @@ int nargs;
 	return (buf);
 }
 
+/* emit "label:" */
+static void emitlabel(label)
+char *label;
+{
+	char *l;
+
+	l = xmalloc(strlen(label) + 2);
+	sprintf(l, "%s:", label);
+	emitline(l);
+	free(l);
+}
+
 static void expand(line, depth)
 char *line;
 int depth;
 {
-	char label[256], *rest, *p, *name, save, *joined;
+	char label[256], *rest, *p, *name, save, *joined, *a;
 	struct macro *m;
 	char *args[16];
 	int nargs, i;
@@ -1037,13 +1138,9 @@ int depth;
 	splitlabel(line, label, rest, strlen(line) + 1);
 	p = skipws(rest);
 	if (*p == 0) {
-		if (label[0]) {
-			char *l2;
-
-			l2 = xmalloc(strlen(label) + 2);
-			sprintf(l2, "%s:", label);
-			emitline(l2);
-		}
+		if (label[0])
+			emitlabel(label);
+		free(rest);
 		return;
 	}
 	name = p;
@@ -1054,17 +1151,21 @@ int depth;
 	m = findmacro(name);
 	*p = save;
 	if (m == NULL) {
-		joined = xmalloc(strlen(label) + strlen(rest) + 8);
+		a = applydefines(rest);
+		joined = xmalloc(strlen(label) + strlen(a) + 8);
 		if (label[0])
-			sprintf(joined, "%s: %s", label, applydefines(rest));
+			sprintf(joined, "%s: %s", label, a);
 		else
-			sprintf(joined, "%s", applydefines(rest));
+			strcpy(joined, a);
 		emitline(joined);
+		free(joined);
+		free(a);
+		free(rest);
 		return;
 	}
 	nargs = splitargs(p, args, 16);
 	if (nargs != m->nargs)
-		errnum("macro arguments: expected ", m->nargs);
+		errnum("macro arguments: expected ", (long)m->nargs);
 	for (i = 0; i < m->nbody; i++) {
 		char *b;
 
@@ -1073,16 +1174,16 @@ int depth;
 			joined = xmalloc(strlen(label) + strlen(b) + 8);
 			sprintf(joined, "%s: %s", label, b);
 			expand(joined, depth + 1);
+			free(joined);
 		} else
 			expand(b, depth + 1);
+		free(b);
 	}
-	if (m->nbody == 0 && label[0]) {
-		char *l2;
-
-		l2 = xmalloc(strlen(label) + 2);
-		sprintf(l2, "%s:", label);
-		emitline(l2);
-	}
+	if (m->nbody == 0 && label[0])
+		emitlabel(label);
+	for (i = 0; i < nargs; i++)
+		free(args[i]);
+	free(rest);
 }
 
 /* ------------------------------------------------------------- statements */
@@ -1156,7 +1257,7 @@ char *mnem, *text;
 			e = evalexpr(&p);
 			if (!e.ok) {
 				error("bad expression");
-				e = econst(0);
+				e = econst(0L);
 			}
 			if (e.sym) {
 				if (e.seg && binmode) {
@@ -1195,14 +1296,25 @@ char *mnem, *text;
 	}
 }
 
+static void statement();
+
 static void do_statement(line)
 char *line;
 {
-	char *p, *m, mnem[256], low[64], *rest;
+	char *rest;
+
+	rest = xmalloc(strlen(line) + 1);
+	statement(line, rest);
+	free(rest);
+}
+
+static void statement(line, rest)
+char *line, *rest;
+{
+	char *p, *m, mnem[256], low[64];
 	int i;
 	struct sym *s;
 
-	rest = xmalloc(strlen(line) + 1);
 	splitlabel(line, mnem, rest, strlen(line) + 1);
 	if (mnem[0] != 0) {
 		deflabel(mnem);
@@ -1215,7 +1327,7 @@ char *line;
 	p = getword(p, mnem);
 	/* the mnemonic is case-insensitive, a symbol is not: keep both */
 	for (i = 0; mnem[i] && i < 60; i++)
-		low[i] = tolower((unsigned char)mnem[i]);
+		low[i] = lowerc((unsigned char)mnem[i]);
 	low[i] = 0;
 
 	{
@@ -1223,7 +1335,7 @@ char *line;
 
 		q = getword(p, w2);
 		for (i = 0; w2[i]; i++)
-			w2[i] = tolower((unsigned char)w2[i]);
+			w2[i] = lowerc((unsigned char)w2[i]);
 		if (strcmp(w2, "equ") == 0) {
 			struct expr e;
 
@@ -1424,10 +1536,10 @@ int p;
 
 	pass = p;
 	quiet = 1;
+	rewind(linefile);
 	for (i = 0; i < nlines; i++) {
 		curline = i;
-		lineno = srclineno[i];
-		do_statement(srclines[i]);
+		do_statement(nextline());
 	}
 	if (binmode)
 		setbases();
@@ -1450,56 +1562,6 @@ static int converged()
 }
 
 /* -------------------------------------------------------------- the input */
-
-static char *readfile(name)
-char *name;
-{
-	FILE *f;
-	long n, cap;
-	char *buf;
-
-	f = fopen(name, "r");
-	if (f == NULL) {
-		fprintf(stderr, "as: cannot open %s\n", name);
-		exit(1);
-	}
-	cap = 65536;
-	n = 0;
-	buf = xmalloc(cap);
-	for (;;) {
-		int c;
-
-		c = getc(f);
-		if (c == EOF)
-			break;
-		if (n + 2 >= cap) {
-			cap *= 2;
-			buf = xrealloc(buf, cap);
-		}
-		buf[n++] = (char)c;
-	}
-	buf[n] = 0;
-	fclose(f);
-	return (buf);
-}
-
-static char *getrawline(pp)
-char **pp;
-{
-	char *p, *e, *line;
-
-	p = *pp;
-	if (*p == 0)
-		return (NULL);
-	e = p;
-	while (*e && *e != '\n')
-		e++;
-	line = xmalloc(e - p + 1);
-	strncpy(line, p, e - p);
-	line[e - p] = 0;
-	*pp = *e ? e + 1 : e;
-	return (line);
-}
 
 /* cut a comment and trailing blanks from a line, in place */
 static void stripcomment(line)
@@ -1525,17 +1587,16 @@ char *line;
 		line[--n] = 0;
 }
 
-static void preprocess(text)
-char *text;
+static void preprocess(in)
+FILE *in;
 {
-	char *p, *line, *q, *s;
+	char *line, *q, *s;
 	struct macro *m;
 	char w1[256], w2[256];
 	int n;
 
-	p = text;
 	lineno = 0;
-	while ((line = getrawline(&p)) != NULL) {
+	while ((line = getrawline(in)) != NULL) {
 		lineno++;
 		srcline = lineno;
 		stripcomment(line);
@@ -1548,14 +1609,14 @@ char *text;
 			m->nargs = atoi(w2);
 			m->body = NULL;
 			m->nbody = 0;
-			while ((line = getrawline(&p)) != NULL) {
+			while ((line = getrawline(in)) != NULL) {
 				lineno++;
 				stripcomment(line);
 				if (strncmp(skipws(line), "%endmacro", 9) == 0)
 					break;
 				m->body = (char **)xrealloc((char *)m->body,
 					    (m->nbody + 1) * sizeof(char *));
-				m->body[m->nbody++] = line;
+				m->body[m->nbody++] = savestr(line);
 			}
 			m->next = macros;
 			macros = m;
@@ -1579,7 +1640,9 @@ char *text;
 		}
 		if (skipws(line)[0] == 0)
 			continue;
-		expand(line, 0);
+		s = savestr(line);
+		expand(s, 0);
+		free(s);
 	}
 }
 
@@ -1607,8 +1670,7 @@ static void dumpsections()
 			fprintf(stderr, "as: cannot write %s\n", path);
 			exit(1);
 		}
-		if (sects[i].len)
-			fwrite(sects[i].data, 1, sects[i].len, f);
+		copysect(&sects[i], f);
 		fclose(f);
 	}
 }
@@ -1623,7 +1685,8 @@ int main(argc, argv)
 int argc;
 char **argv;
 {
-	char *infile, *text, *p;
+	char *infile, *p;
+	FILE *in;
 	int i;
 	long n;
 
@@ -1663,18 +1726,28 @@ char **argv;
 		outname = "a.o";
 
 	filename = infile;
-	text = readfile(infile);
-	preprocess(text);
-	nlines = nout;
-	srclines = outlines;
-	srclineno = outlineno;
-	relaxed = (unsigned char *)xmalloc(nlines + 1);
-	memset(relaxed, 0, nlines + 1);
+	if ((in = fopen(infile, "r")) == NULL) {
+		fprintf(stderr, "as: cannot open %s\n", infile);
+		exit(1);
+	}
+	preprocess(in);
+	fclose(in);
+	if (linefile == NULL)
+		linefile = tmpopen();
+	tmpcheck(linefile);
+	if (nlines >= 0xfff0L) {
+		fprintf(stderr, "as: too many lines\n");
+		exit(1);
+	}
+	relaxed = (unsigned char *)xmalloc((unsigned)nlines + 1);
+	memset(relaxed, 0, (unsigned)nlines + 1);
 
 	if (getenv("AS_LIST")) {
-		for (n = 0; n < nlines; n++)
-			fprintf(stderr, "%4ld %4d %s\n", n, srclineno[n],
-				srclines[n]);
+		rewind(linefile);
+		for (n = 0; n < nlines; n++) {
+			p = nextline();
+			fprintf(stderr, "%4ld %4d %s\n", n, lineno, p);
+		}
 		exit(0);
 	}
 	binmode = strcmp(outformat, "bin") == 0;
@@ -1703,10 +1776,10 @@ char **argv;
 	pass = -1;
 	resetpass();
 	setbases();
+	rewind(linefile);
 	for (n = 0; n < nlines; n++) {
 		curline = n;
-		lineno = srclineno[n];
-		do_statement(srclines[n]);
+		do_statement(nextline());
 	}
 
 	{

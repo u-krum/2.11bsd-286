@@ -127,14 +127,16 @@
 /bin/cursestest      f 755 3 20 @R@/bin/cursestest
 /bin/ar              f 755 3 20 @R@/bin/ar
 /bin/awk             f 755 3 20 @R@/bin/awk
-# the compiler's passes
+# the compiler's passes and the assembler
 /lib/cpp             f 755 3 20 @R@/lib/cpp
 /lib/c0              f 755 3 20 @R@/lib/c0
 /lib/c1              f 755 3 20 @R@/lib/c1
+/bin/as              f 755 3 20 @R@/bin/as
 /usr/share/cctest    d 755 3 20
 /usr/share/cctest/cc.c f 644 3 20 @E@/../user/cctest/cc.c
 /usr/share/cctest/cc.h f 644 3 20 @E@/../user/cctest/cc.h
 /usr/share/cctest/cc.s f 644 3 20 @E@/../user/build/cctest/cc.s
+/usr/share/cctest/cc.o f 644 3 20 @E@/../user/build/cctest/cc.o
 /bin/diff            f 755 3 20 @R@/bin/diff
 /bin/make            f 755 3 20 @R@/bin/make
 /usr/libexec/diffh   f 755 3 20 @R@/usr/libexec/diffh
