@@ -14,7 +14,8 @@ GEN = build/gen/param.c build/gen/ioconf.c build/gen/fd.h \
 MACHINE_OBJS = build/i286/locore.o build/i286/pm286.o build/i286/trap.o \
 	build/i286/vm286.o build/i286/machdep.o build/i286/cons.o \
 	build/i286/kbd.o build/i286/mem.o build/i286/conf.o \
-	build/i286/hd.o build/i286/ata.o build/i286/libkern.o
+	build/i286/hd.o build/i286/ata.o build/i286/fd.o \
+	build/i286/libkern.o
 KERNEL = build/I286.exe
 KERNEL_SRCS = $(filter-out sys/ingreslock.c sys/sys_net.c sys/sys_socket.c \
 	$(wildcard sys/uipc_*.c),$(wildcard sys/*.c))
@@ -117,19 +118,25 @@ build/include:
 	@ln -s ../../h build/include/sys
 	@ln -s ../../i286 build/include/machine
 
-# The root file system (../user builds what goes in it), on a disk with
-# partition a the root and b swap (i286/hd.c's fixed layout). The root
-# is made new when anything in it changes; the disk keeps what the
-# system writes to it (make disk starts it again).
+# The root file system (../user builds what goes in it), on an 8MB disk
+# whose label (../tools/disklabel.py) makes partition a the root, b swap
+# and c the whole of it. The root is made new when anything in it
+# changes; the disk keeps what the system writes to it (make disk starts
+# it again).
+DISKSECTORS = 16384
+LABEL = python3 -I $(ROOT)/tools/disklabel.py
+PARTITIONS = a:8192:0:2.11BSD b:8192:8192:swap c:16384:0:unused
+MKDISK = dd if=/dev/zero of=$@ bs=512 count=$(DISKSECTORS) 2>/dev/null && \
+	dd if=$(ROOTFS) of=$@ conv=notrunc 2>/dev/null && \
+	$(LABEL) $@ $(PARTITIONS)
 $(ROOTFS): userland
 	python3 -I $(ROOT)/tools/mkfs211.py $@ 4096 512 ../user/proto.build
 
 userland:
 	$(MAKE) -C ../user
 
-$(DISK): $(ROOTFS)
-	dd if=/dev/zero of=$@ bs=512 count=16384 2>/dev/null
-	dd if=$(ROOTFS) of=$@ conv=notrunc 2>/dev/null
+$(DISK): $(ROOTFS) $(ROOT)/tools/disklabel.py
+	$(MKDISK)
 
 disk:
 	rm -f $(DISK)
@@ -139,22 +146,32 @@ disk:
 # 2.11BSD comes up; end of file (control-D) goes multi-user, where root
 # has no password. Ctrl-A x leaves QEMU.
 run: $(KERNEL) $(DISK)
+	$(LABEL) --if-none $(DISK) $(PARTITIONS)
 	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
 		--hda $(DISK) -i
 
 # The boot test: a fresh copy of the root, and the session test.script
 # describes, on the console; every answer it expects must come.
 TESTDISK = build/test.raw
+# A blank floppy for the second drive; after the session the host checks
+# what the system wrote to it (../tools/fdcheck.py).
+TESTFD = build/test.fd
+
+$(TESTDISK): $(ROOTFS)
+	$(MKDISK)
 
 test: $(KERNEL) $(ROOTFS) test.script
-	dd if=/dev/zero of=$(TESTDISK) bs=512 count=16384 2>/dev/null
-	dd if=$(ROOTFS) of=$(TESTDISK) conv=notrunc 2>/dev/null
+	rm -f $(TESTDISK)
+	$(MAKE) $(TESTDISK)
+	dd if=/dev/zero of=$(TESTFD) bs=512 count=2880 2>/dev/null
 	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
-		--hda $(TESTDISK) -s test.script -t 240 -w 30 \
+		--hda $(TESTDISK) --fdb $(TESTFD) \
+		-s test.script -t 240 -w 30 \
 		--debug build/test.debug > build/test.out; \
 		status=$$?; cat build/test.out; \
 		[ $$status = 0 ] || { echo "FAIL: boot test, exit $$status"; \
 		exit 1; }
+	python3 -I $(ROOT)/tools/fdcheck.py $(TESTFD)
 	@echo "boot test passed"
 
 sweep: $(GEN)

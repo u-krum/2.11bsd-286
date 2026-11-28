@@ -387,7 +387,11 @@ partition_check(bp, dk)
 			bp->b_error = EINVAL;
 			goto bad;
 			}
-		bp->b_bcount = dbtob(sz);	/* compute byte count */
+		/*
+		 * 286 port: sz counts 512-byte sectors, and dbtob() 1K
+		 * blocks, so upstream's dbtob(sz) was twice the count.
+		 */
+		bp->b_bcount = (u_int)sz << 9;	/* compute byte count */
 		}
 /*
  * Check for write to write-protected label area.  This does not include

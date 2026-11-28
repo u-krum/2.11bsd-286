@@ -17,8 +17,10 @@ INC=$HERE/build/include
 
 rm -rf "$OUT"
 mkdir -p "$OUT" "$INC" "$HERE/build/gen" || exit 1
-ln -sf ../../h "$INC/sys"
-ln -sf ../../i286 "$INC/machine"
+# rm first: ln -sf onto a link to a directory makes a link inside it
+rm -f "$INC/sys" "$INC/machine"
+ln -s ../../h "$INC/sys"
+ln -s ../../i286 "$INC/machine"
 
 prereq() {
 	case $1 in

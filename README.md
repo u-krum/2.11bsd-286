@@ -64,8 +64,9 @@ make -C sys run     # boot it with its console on this terminal
 no flags: a root shell on the console. Control-D there runs `/etc/rc` and
 goes multi-user, to getty's `login:`; root has no password. `halt` syncs
 the disk and ends QEMU; so does Ctrl-A x, without the sync. The disk,
-`sys/build/hd.raw`, keeps what is written to it; `make -C sys disk`
-starts it again from the built root.
+`sys/build/hd.raw`, keeps what is written to it (`make run` gives it a
+disk label if it has none); `make -C sys disk` starts it again from the
+built root.
 
 `make -C cc test` runs:
 
@@ -110,6 +111,7 @@ tools/
   pdp11        the 2.11BSD reference system in SIMH, and how to drive it
   run286       boot 16-bit code in QEMU and capture what it prints;
                session.py, the system with its console on a terminal or a script
+  disklabel.py a 2.11BSD disk label written on a disk image
   mkfs211.py   a 2.11BSD file system made on the host, from a proto file
   mkerrlst.py  /etc/syserrlst, the error messages, as mkerrlst would write it
   c0compare.py, c1compare.py   a pass on the host against the same pass on the PDP-11

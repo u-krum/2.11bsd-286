@@ -62,6 +62,20 @@
 > sync; fsck /dev/hd0a
 ? Phase 5 - Check Free List\n[0-9]+ files, [0-9]+ used, [0-9]+ free\n# $
 
+# The raw disk: all of the root partition, whose last transfer is cut
+# short at its end, and all of swap; and fsck through it.
+> sync; dd if=/dev/rhd0a bs=10k 2>&1 >/dev/null | tr '\012' ' '; echo
+? 409\+1 records in 409\+1 records out \n# $
+> fsck /dev/rhd0a
+? Phase 5 - Check Free List\n[0-9]+ files, [0-9]+ used, [0-9]+ free\n# $
+> dd if=/dev/rhd0b bs=16k 2>&1 >/dev/null | tr '\012' ' '; echo
+? 256\+0 records in 256\+0 records out \n# $
+
+# The floppy in the second drive, raw and through the buffers; the host
+# checks the disk afterwards.
+> systest floppy
+? systest: all passed\n# $
+
 # Messages come from /etc/syserrlst, which the host wrote; the real
 # mkerrlst writes the same file here.
 > cat /nonexistent; mkerrlst -o /tmp/errlst && cmp /tmp/errlst /etc/syserrlst && echo errlst same

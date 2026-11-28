@@ -116,6 +116,22 @@ because the root is made on the host before anything runs:
   password is wrong. `/etc/rc` builds it with `mkpasswd` the first time
   the system goes multi-user, as `vipw` does.
 
+## The disks
+
+| device | block | raw | what |
+|---|---|---|---|
+| `hd0a` | 1,0 | `rhd0a` 3,0 | the root, 4MB |
+| `hd0b` | 1,1 | `rhd0b` 3,1 | swap, 4MB (nothing swaps yet) |
+| `hd0c` | 1,2 | `rhd0c` 3,2 | the whole 8MB disk |
+| `fd0a`, `fd1a` | 0,0 0,8 | `rfd0a`, `rfd1a` 4,0 4,8 | a 1.44MB floppy; fd0 holds the kernel's boot image |
+
+The IDE disk's partitions come from its 2.11BSD disk label, in sector 1
+(`sys/h/disklabel.h`), which `tools/disklabel.py` writes from the host
+(`sys/Makefile` has the layout); a disk with none is one partition, `a`,
+and so has no swap, which the kernel insists on.  The `DIOCGDINFO`,
+`DIOCSDINFO` and `DIOCWDINFO` ioctls read and rewrite it.  A raw
+transfer is whole sectors.
+
 ## The process's memory, and the Bourne shell
 
 A 286 process has all of its 64K data segment from its first exec (the

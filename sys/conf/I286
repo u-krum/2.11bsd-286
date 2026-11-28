@@ -70,14 +70,14 @@ DST		1			# daylight saving, as 2.11BSD counts it
 # as sys/conf/config did. A count of 0 configures the driver out: its
 # switch entries stay, pointing at nodev, so no major number moves.
 #
-# The majors are conf.c's: block 0 is fd, 1 is hd; character 4 and 5 are
-# their raw devices. A disk's minor is upstream's dkminor(unit, partition),
-# and without a label each disk is one partition, 'a', the whole of it -
-# makedev(0,0) is fd0a, makedev(0,8) fd1a, makedev(1,0) hd0a.
+# The majors are conf.c's: block 0 is fd, 1 is hd; character 4 and 3 are
+# their raw devices. A disk's minor is upstream's dkminor(unit, partition):
+# makedev(0,0) is fd0a, makedev(0,8) fd1a, makedev(1,0) hd0a. A floppy is
+# one partition; the IDE disk's are its label's.
 NFD		2		# floppies on the NEC765: fd0 (the boot
-				# floppy) and fd1; fdc.c, through blk.c
+				# floppy) and fd1; fd.c
 NHD		1		# IDE disk, the primary master, polled
-				# PIO; ata.c, through blk.c
+				# PIO; hd.c over ata.c
 
 # The one IDE disk's BSD partition layout: hd0a is root, hd0b is swap,
 # and the pipe device uses the root filesystem.

@@ -2,9 +2,18 @@
  * systest.c - the boot test's check of what a running system depends on:
  * the clock taking the processor from a process in user mode, a pipe
  * that blocks its reader and writer, a caught signal and the return from
- * its handler, an exception in user mode becoming a signal, and kill.
- * It prints "systest: ok" if every part did what it should.
+ * its handler, an exception in user mode becoming a signal, and kill;
+ * and the disk: the raw device, the disk label, and the partitions' ends.
+ * It prints "systest: ok" if every part did what it should.  It writes
+ * the swap partition, which nothing else uses, and rewrites the label.
+ *
+ * "systest floppy" tests the second floppy drive instead, writing over the
+ * disk in it; tools/fdcheck.py checks from outside what it wrote.
  */
+
+#include <sys/types.h>
+#include <sys/ioctl.h>
+#include <sys/disklabel.h>
 
 #define	SIGFPE	8
 #define	SIGKILL	9
@@ -190,11 +199,210 @@ signals()
 	check("a divide by zero is SIGFPE", (reap(pid) & 0177) == SIGFPE);
 }
 
-main()
+/* The errors the disk tests expect (errno.h). */
+#define	EINVAL	22
+#define	EROFS	30
+
+extern	int errno;
+long	lseek();
+
+#define	NSEC	8192L		/* sectors in partition b (sys/Makefile) */
+#define	NBIG	9		/* sectors in one long raw transfer */
+
+char	wbuf[NBIG * 512], rbuf[NBIG * 512];
+
+/* read or write n bytes of the disk at sector s: the count, or -errno */
+dio(fd, s, buf, n, writing)
+	int fd;
+	long s;
+	char *buf;
+	int n, writing;
 {
-	preempt();
-	pipes();
-	signals();
+	register int r;
+
+	if (lseek(fd, s * 512L, 0) != s * 512L)
+		return (-999);
+	r = writing ? write(fd, buf, n) : read(fd, buf, n);
+	return (r < 0 ? -errno : r);
+}
+
+same(a, b, n)
+	register char *a, *b;
+	register int n;
+{
+	while (n--)
+		if (*a++ != *b++)
+			return (0);
+	return (1);
+}
+
+disk()
+{
+	struct disklabel lab, new;
+	register struct disklabel *lp;
+	register int i;
+	int b, c, bb;
+	char onstack[1024];
+
+	b = open("/dev/rhd0b", 2);
+	c = open("/dev/rhd0c", 2);
+	bb = open("/dev/hd0b", 0);
+	check("the raw disk opens", b >= 0 && c >= 0 && bb >= 0);
+
+	lp = (struct disklabel *)rbuf;
+	check("sector 1 reads raw", dio(c, 1L, rbuf, 512, 0) == 512);
+	check("it is a disk label",
+	    lp->d_magic == DISKMAGIC && lp->d_magic2 == DISKMAGIC);
+	check("DIOCGDINFO", ioctl(c, DIOCGDINFO, &lab) == 0);
+	check("which is the one on the disk",
+	    same((char *)&lab, rbuf, sizeof (lab)));
+	check("its partitions", lab.d_npartitions == 3 &&
+	    lab.d_partitions[0].p_size == NSEC &&
+	    lab.d_partitions[0].p_offset == 0 &&
+	    lab.d_partitions[1].p_size == NSEC &&
+	    lab.d_partitions[1].p_offset == NSEC &&
+	    lab.d_partitions[1].p_fstype == FS_SWAP &&
+	    lab.d_partitions[2].p_size == 2 * NSEC);
+
+	for (i = 0; i < sizeof (wbuf); i++)
+		wbuf[i] = i + i / 509;
+	check("a raw write of several sectors",
+	    dio(b, 100L, wbuf, sizeof (wbuf), 1) == sizeof (wbuf));
+	check("reads back raw",
+	    dio(b, 100L, rbuf, sizeof (rbuf), 0) == sizeof (rbuf) &&
+	    same(wbuf, rbuf, sizeof (wbuf)));
+	check("at the sector asked for",
+	    dio(c, NSEC + 101L, onstack, 512, 0) == 512 &&
+	    same(wbuf + 512, onstack, 512));
+	/* an odd address, on the stack, at the top of the segment */
+	check("into an odd address on the stack",
+	    dio(b, 102L, onstack + 1, 512, 0) == 512 &&
+	    same(wbuf + 1024, onstack + 1, 512));
+	check("and through the block device",
+	    dio(bb, 100L, rbuf, sizeof (rbuf), 0) == sizeof (rbuf) &&
+	    same(wbuf, rbuf, sizeof (wbuf)));
+
+	check("a partition's last sector",
+	    dio(b, NSEC - 1, rbuf, 512, 0) == 512);
+	rbuf[512] = 'z';
+	check("a transfer over its end is cut short",
+	    dio(b, NSEC - 1, rbuf, 1024, 0) == 512 && rbuf[512] == 'z');
+	check("at its end is end of file", dio(b, NSEC, rbuf, 512, 0) == 0);
+	check("past its end is an error",
+	    dio(b, NSEC + 1, rbuf, 512, 0) == -EINVAL);
+	check("part of a sector is an error",
+	    dio(b, 100L, rbuf, 100, 0) == -EINVAL);
+
+	check("the label is write protected",
+	    dio(c, 1L, wbuf, 512, 1) == -EROFS);
+	new = lab;
+	new.d_packname[0] = 'T';
+	new.d_checksum = 0;
+	new.d_checksum = cksum(&new);
+	check("DIOCWDINFO", ioctl(c, DIOCWDINFO, &new) == 0);
+	check("writes the label",
+	    dio(c, 1L, rbuf, 512, 0) == 512 && lp->d_packname[0] == 'T');
+	check("a bad label is refused",
+	    (new.d_checksum++, ioctl(c, DIOCWDINFO, &new) < 0) &&
+	    errno == EINVAL);
+	check("and the old one goes back", ioctl(c, DIOCWDINFO, &lab) == 0 &&
+	    dio(c, 1L, rbuf, 512, 0) == 512 &&
+	    same((char *)&lab, rbuf, sizeof (lab)));
+	close(b);
+	close(c);
+	close(bb);
+}
+
+/* dkcksum(): the xor of the label's words */
+cksum(lp)
+	struct disklabel *lp;
+{
+	register unsigned short *p, *end;
+	register unsigned short sum = 0;
+
+	p = (unsigned short *)lp;
+	end = (unsigned short *)&lp->d_partitions[lp->d_npartitions];
+	while (p < end)
+		sum ^= *p++;
+	return (sum);
+}
+
+/*
+ * Runs of NBIG sectors of a 1.44MB floppy that cross a head and a
+ * cylinder, and one that reaches the end; each sector is filled by
+ * pattern(), as tools/fdcheck.py expects.
+ */
+#define	FDSEC	2880L
+
+long	fdat[] = { 0L, 16L, 34L, 1439L, FDSEC - NBIG };
+#define	NFDAT	(sizeof (fdat) / sizeof (fdat[0]))
+
+pattern(s, buf)
+	long s;
+	register char *buf;
+{
+	register int i, j;
+
+	for (i = 0; i < NBIG; i++, s++)
+		for (j = 0; j < 512; j++)
+			*buf++ = (int)s * 7 + (int)(s >> 8) + j;
+}
+
+/* do all the runs read back what was written to them? */
+fdsame(fd)
+	int fd;
+{
+	register int i, ok;
+
+	ok = 1;
+	for (i = 0; i < NFDAT; i++) {
+		pattern(fdat[i], wbuf);
+		if (dio(fd, fdat[i], rbuf, sizeof (rbuf), 0) != sizeof (rbuf)
+		    || !same(wbuf, rbuf, sizeof (wbuf)))
+			ok = 0;
+	}
+	return (ok);
+}
+
+floppy()
+{
+	register int i, ok;
+	int raw, blk;
+
+	raw = open("/dev/rfd1a", 2);
+	check("the floppy opens", raw >= 0);
+	if (raw < 0)
+		return;
+	ok = 1;
+	for (i = 0; i < NFDAT; i++) {
+		pattern(fdat[i], wbuf);
+		if (dio(raw, fdat[i], wbuf, sizeof (wbuf), 1) != sizeof (wbuf))
+			ok = 0;
+	}
+	check("raw writes across heads and cylinders", ok);
+	check("read back raw", fdsame(raw));
+	check("a transfer over the end is cut short",
+	    dio(raw, FDSEC - 1, rbuf, 1024, 0) == 512);
+	check("the end is end of file", dio(raw, FDSEC, rbuf, 512, 0) == 0);
+	close(raw);
+	blk = open("/dev/fd1a", 0);
+	check("the block device opens", blk >= 0);
+	check("and reads the same", fdsame(blk));
+	close(blk);
+}
+
+main(argc, argv)
+	int argc;
+	char **argv;
+{
+	if (argc > 1)
+		floppy();
+	else {
+		preempt();
+		pipes();
+		signals();
+		disk();
+	}
 	if (fails)
 		puts("systest: failed\n");
 	else

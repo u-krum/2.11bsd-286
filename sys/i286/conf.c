@@ -1,8 +1,8 @@
 /*
  * conf.c - the device switches, as pdp/conf.c, for the devices the 286
- * port has. Block: 1 the IDE disk (hd.c). Character: 0 the console, 1
- * memory, 2 the controlling terminal, 3 the IDE disk's raw device (open
- * only, so far: there is no physio yet).
+ * port has. Block: 0 the floppies (fd.c), 1 the IDE disk (hd.c). Character:
+ * 0 the console, 1 memory, 2 the controlling terminal, 3 and 4 the raw
+ * devices of the IDE disk and the floppies.
  */
 
 #include "param.h"
@@ -15,16 +15,18 @@
 
 extern	struct tty cons[];
 int	nulldev(), nodev(), seltrue(), ttselect();
-int	hdopen(), hdstrategy();
+int	hdopen(), hdclose(), hdstrategy(), hdioctl(), rawrw();
+int	Fdopen(), fdclose(), fdstrategy();
+daddr_t	fdsize();
 daddr_t	hdsize();
 int	cnopen(), cnclose(), cnread(), cnwrite(), cnioctl();
 int	mmrw();
 int	syopen(), syread(), sywrite(), syioctl(), syselect();
 
 struct bdevsw bdevsw[] = {
-/* 0 */	nodev,		nodev,		nodev,		nulldev,
-	nodev,		0,
-/* 1 */	hdopen,		nulldev,	hdstrategy,	nulldev,
+/* 0 */	Fdopen,		fdclose,	fdstrategy,	nulldev,
+	fdsize,		0,
+/* 1 */	hdopen,		hdclose,	hdstrategy,	nulldev,
 	hdsize,		0,
 };
 int	nblkdev = sizeof(bdevsw) / sizeof(bdevsw[0]);
@@ -43,9 +45,13 @@ struct cdevsw cdevsw[] = {
 	syioctl,	nulldev,	0,		syselect,
 	nodev,
 /* 3 hd, raw */
-	hdopen,		nulldev,	nodev,		nodev,
-	nodev,		nulldev,	0,		seltrue,
+	hdopen,		hdclose,	rawrw,		rawrw,
+	hdioctl,	nulldev,	0,		seltrue,
 	hdstrategy,
+/* 4 fd, raw */
+	Fdopen,		fdclose,	rawrw,		rawrw,
+	nodev,		nulldev,	0,		seltrue,
+	fdstrategy,
 };
 int	nchrdev = sizeof(cdevsw) / sizeof(cdevsw[0]);
 
@@ -62,25 +68,33 @@ isdisk(dev, type)
 	register int type;
 {
 	if (type == IFBLK)
-		return (major(dev) == 1);
+		return (major(dev) == 0 || major(dev) == 1);
 	if (type == IFCHR)
-		return (major(dev) == 3);
+		return (major(dev) == 3 || major(dev) == 4);
 	return (0);
 }
 
-/* The block device of a raw one, and back. */
+/* The block device of a raw one, and back: 3 and 1, 4 and 0. */
 chrtoblk(dev)
 	register dev_t dev;
 {
-	if (major(dev) != 3)
-		return (NODEV);
-	return (makedev(1, minor(dev)));
+	switch (major(dev)) {
+	case 3:
+		return (makedev(1, minor(dev)));
+	case 4:
+		return (makedev(0, minor(dev)));
+	}
+	return (NODEV);
 }
 
 blktochr(dev)
 	register dev_t dev;
 {
-	if (major(dev) != 1)
-		return (NODEV);
-	return (makedev(3, minor(dev)));
+	switch (major(dev)) {
+	case 0:
+		return (makedev(4, minor(dev)));
+	case 1:
+		return (makedev(3, minor(dev)));
+	}
+	return (NODEV);
 }

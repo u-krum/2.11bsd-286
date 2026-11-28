@@ -53,7 +53,7 @@ swap(blkno, coreaddr, count, rdflg)
 		bp->b_phys = (long)coreaddr << 6;
 		bp->b_un.b_addr = (caddr_t)loint(bp->b_phys);
 		trace(TR_SWAPIO);
-		hdstrategy(bp);
+		(*bdevsw[major(swapdev)].d_strategy)(bp);
 		s = splbio();
 		while ((bp->b_flags & B_DONE) == 0)
 			sleep((caddr_t)bp, PSWP);
@@ -127,7 +127,7 @@ physio(strat, bp, dev, rw, uio)
 	int rw;
 	register struct uio *uio;
 {
-	int error = 0, s, nb, ts, c, allocbuf = 0;
+	int error = 0, s, c, allocbuf = 0;
 	register struct iovec *iov;
 
 	if (!bp) {
@@ -137,28 +137,16 @@ physio(strat, bp, dev, rw, uio)
 	u.u_procp->p_flag |= SLOCK;
 	for ( ; uio->uio_iovcnt; uio->uio_iov++, uio->uio_iovcnt--) {
 		iov = uio->uio_iov;
-		if (iov->iov_base >= iov->iov_base + iov->iov_len) {
-			error = EFAULT;
-			break;
-		}
-		ts = (u.u_tsize + 127) & ~0177;
-		nb = ((int)iov->iov_base >> 6) & 01777;
 		/*
-		 * Check overlap with text. (ts and nb now
-		 * in 64-byte clicks)
+		 * 286 port: a process's data and stack are all of one 64K
+		 * segment of its own (vm286.c), apart from its text, so any
+		 * buffer that does not run off the end of it is good.  The
+		 * PDP-11 checked for the text below the data, and for the
+		 * hole between the data and the stack.
 		 */
-		if (nb < ts) {
-			error = EFAULT;
-			break;
-		}
-		/*
-		 * Check that transfer is either entirely in the
-		 * data or in the stack: that is, either
-		 * the end is in the data or the start is in the stack
-		 * (remember wraparound was already checked).
-		 */
-		if (((((int)iov->iov_base + iov->iov_len) >> 6) & 01777) >= 
-			ts + u.u_dsize && nb < 1024 - u.u_ssize) {
+		if (u.u_segd[USEG_DATA].sd_access == 0 ||
+		    ((u_int)iov->iov_base + iov->iov_len < (u_int)iov->iov_base
+		    && (u_int)iov->iov_base + iov->iov_len != 0)) {
 			error = EFAULT;
 			break;
 		}
@@ -174,11 +162,13 @@ physio(strat, bp, dev, rw, uio)
 		while (iov->iov_len) {
 			bp->b_flags = B_BUSY|B_PHYS|B_INVAL|rw;
 			bp->b_dev = dev;
-			nb = ((int)iov->iov_base >> 6) & 01777;
-			/* 286: the process descriptor supplies physical bytes. */
-			bp->b_phys = (long)u.u_segd[USEG_DATA].sd_lobase |
-			    ((long)u.u_segd[USEG_DATA].sd_hibase << 16);
-			bp->b_phys += (u_int)iov->iov_base;
+			/*
+			 * 286 port: the buffer's physical address, in the
+			 * process's data segment, which is at click p_daddr
+			 * and, with the process locked, stays there.
+			 */
+			bp->b_phys = ctob((long)u.u_procp->p_daddr) +
+			    (u_int)iov->iov_base;
 			bp->b_un.b_addr = (caddr_t)loint(bp->b_phys);
 			bp->b_blkno = uio->uio_offset >> PGSHIFT;
 			bp->b_bcount = iov->iov_len;

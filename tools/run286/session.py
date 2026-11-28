@@ -1,12 +1,13 @@
 """Boot the 286 kernel in QEMU with its console on a serial line, and
 either hand that line to the terminal or drive it from a script.
 
-usage: session.py --image KERNEL --hda DISK [-t SECONDS] [-k DIR]
-                  [-s SCRIPT] [--debug FILE]
+usage: session.py --image KERNEL --hda DISK [--fdb FLOPPY] [-t SECONDS]
+                  [-k DIR] [-s SCRIPT] [--debug FILE]
        session.py --image KERNEL --hda DISK -i
 
 The kernel (B286EXE) is booted from a floppy that run286.py's loader
-makes; DISK is the IDE disk holding the root file system.
+makes; DISK is the IDE disk holding the root file system, and FLOPPY, a
+1.44MB image, goes in the second floppy drive.
 
 -i is interactive: the console is this terminal (QEMU's -serial
 mon:stdio), so the system can be used; Ctrl-A x leaves QEMU, Ctrl-A c
@@ -43,12 +44,16 @@ sys.path.insert(0, HERE)
 import run286  # noqa: E402
 
 
-def qemu_cmd(img, hda, debug):
-    return ["qemu-system-i386", "-nodefaults", "-display", "none",
+def qemu_cmd(img, hda, fdb, debug):
+    cmd = ["qemu-system-i386", "-nodefaults", "-display", "none",
             "-machine", "pc", "-fda", img, "-boot", "a", "-no-reboot",
             "-device", "isa-debug-exit,iobase=0xf4,iosize=0x01",
             "-debugcon", "file:" + debug,
             "-drive", "file=%s,format=raw,if=ide" % os.path.abspath(hda)]
+    if fdb:
+        cmd += ["-drive", "file=%s,format=raw,if=floppy,index=1" %
+                os.path.abspath(fdb)]
+    return cmd
 
 
 def parse(path):
@@ -165,6 +170,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--image", required=True)
     ap.add_argument("--hda", required=True)
+    ap.add_argument("--fdb")
     ap.add_argument("-t", type=float, default=60)
     ap.add_argument("-w", type=float, default=30,
                     help="seconds a single wait may take")
@@ -181,7 +187,7 @@ def main():
         img = run286.build_image(os.path.abspath(a.image), work)
         debug = os.path.abspath(a.debug) if a.debug else \
             os.path.join(work, "debug.txt")
-        cmd = qemu_cmd(img, a.hda, debug)
+        cmd = qemu_cmd(img, a.hda, a.fdb, debug)
         if a.i:
             print("session: Ctrl-A x leaves QEMU", file=sys.stderr)
             return subprocess.call(cmd + ["-serial", "mon:stdio"])

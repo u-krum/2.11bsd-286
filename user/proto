@@ -23,8 +23,16 @@
 /dev/mem		c 640 0 2 1 0
 /dev/kmem		c 640 0 2 1 1
 /dev/null		c 666 0 0 1 2
+/dev/fd0a		b 640 0 5 0 0
+/dev/fd1a		b 640 0 5 0 8
+/dev/rfd0a		c 640 0 5 4 0
+/dev/rfd1a		c 640 0 5 4 8
 /dev/hd0a		b 640 0 5 1 0
 /dev/hd0b		b 640 0 5 1 1
+/dev/hd0c		b 640 0 5 1 2
+/dev/rhd0a		c 640 0 5 3 0
+/dev/rhd0b		c 640 0 5 3 1
+/dev/rhd0c		c 640 0 5 3 2
 
 /etc/passwd		f 644 0 0 @E@/passwd
 /etc/master.passwd	f 600 0 0 @E@/master.passwd

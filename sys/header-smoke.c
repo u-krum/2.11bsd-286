@@ -44,6 +44,14 @@ main()
 	CHECK(CINTR == 003);
 	CHECK(TIOCGETP == (('t' << 8) | 8));
 	CHECK(DIOCGDINFO == (('d' << 8) | 101));
+	/* the disk label as tools/disklabel.py writes it */
+	CHECK(sizeof(struct disklabel) == 216);
+	CHECK(sizeof(struct partition) == 12);
+	CHECK((char *)&((struct disklabel *)0)->d_secperunit == (char *)48);
+	CHECK((char *)&((struct disklabel *)0)->d_magic2 == (char *)108);
+	CHECK((char *)&((struct disklabel *)0)->d_npartitions == (char *)114);
+	CHECK((char *)&((struct disklabel *)0)->d_partitions[0] ==
+	    (char *)120);
 	CHECK(sizeof(label_t) == 22);
 	CHECK(sizeof(struct segd) == 8);
 	CHECK(sizeof(struct fps) == 100);

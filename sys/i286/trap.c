@@ -220,6 +220,9 @@ intr(line, frame)
 	case 4:
 		comintr();
 		break;
+	case 6:
+		fdintr();
+		break;
 	default:
 		break;
 	}

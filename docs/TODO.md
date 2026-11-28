@@ -91,7 +91,7 @@ layer does not compile at all.
 | cpp, c0, c1, as, ld, lib286 | done for user programs; `make -C cc test` passes |
 | operator coverage | 38,290 generated cases agree with the PDP-11, through both toolchains |
 | kernel | boots in QEMU to 2.11BSD's init, single-user and multi-user; `make -C sys test` drives a session on its console (`sys/test.script`), `make -C sys run` gives the console to the terminal |
-| kernel machine layer | `sys/i286`: locore, descriptor tables, traps and system calls, the u-area switch, process memory, console (serial and debug port, keyboard), clock, IDE disk, `/dev/mem` |
+| kernel machine layer | `sys/i286`: locore, descriptor tables, traps and system calls, the u-area switch, process memory, console (serial and debug port, keyboard), clock, IDE disk and floppy (block and raw), `/dev/mem` |
 | multi-segment linking | selectors, stubs that keep every register, function pointers as segment-0 addresses, B286EXE boot done |
 | libc | upstream's, with `lib/libc/i286` for the 286: startup, system call stubs, setjmp, printf's engine; `ld` reads archives |
 | userland | upstream's Bourne shell, init, getty, login, and some 60 commands, in `bin`, `sbin`, `ucb`, `usr.bin`, `usr.sbin`, `libexec`; `user/` builds them and the root (docs/USERLAND.md) |
@@ -292,11 +292,13 @@ The order is the dependency order; each step has a boot test (3.12).
   `ffs`, `strlen`, `insque`, `remque`, `copystr`), written with the
   string instructions in an assembly module. The direction flag is clear
   always (ABI §3).
-- [ ] **3.7 The block drivers** (the IDE disk is done, `ata.c` and
-  `hd.c`, polled and with a fixed partition layout; no floppy, no disk
-  label, no raw disk I/O, which needs `physio`): `fdc.c`, `ata.c`, `blk.c`, and the
-  `bdevsw` drivers over them, `fd.c` and `hd.c` (PORT.md §4 step 3:
-  synchronous strategy routines, the majors, `Fdopen`).
+- [x] **3.7 The block drivers**: `hd.c` over `ata.c` (the IDE disk,
+  polled), with 2.11BSD disk labels and the raw device through `physio`;
+  `fd.c`, the NEC765 driver and its block and raw devices in one file
+  (1.44MB, interrupt and DMA).  Both strategy routines are synchronous,
+  so there is no `blk.c` and no queue.  Tested by `user/systest.c`
+  (`systest` and `systest floppy`), fsck on the raw root, and
+  `tools/fdcheck.py`, which reads the floppy image from outside.
 - [x] **3.8 `conf.c`**: the device switches, upstream's shape, configured-
   out drivers as `nodev`. It and its drivers share a segment with their
   callers through the tables (ABI §1; 1.3's check enforces it).
@@ -325,6 +327,28 @@ The order is the dependency order; each step has a boot test (3.12).
   test.sh` asserted: protected mode reached, a deliberate `#GP` reported
   rather than triple-faulting, timer and keyboard interrupts delivered,
   sectors read from each disk, then the BSD side as it arrives.
+
+### What the block drivers taught
+
+- **`u.u_segd` has no base addresses.**  `sureg()` computes them into the
+  descriptor table from `p_daddr` and `p_textp`; the prototypes hold only
+  limits and access.  `physio` read zero from them, so raw transfers went
+  to low memory: they "worked" (counts, errors and end of file were all
+  right) and moved the wrong bytes.  Only a test that compared data said
+  so.
+- **Two upstream bugs in code no PDP-11 configuration ran this way:**
+  `partition_check()` cut a transfer at a partition's end to twice the
+  sectors left (`dbtob()` counts 1K blocks), and a driver that shortens
+  `b_bcount` must add what it cut to `b_resid`, or `physio` counts it as
+  transferred.
+- **The block and raw devices of a mounted file system do not agree**
+  until its delayed writes are out; compare them on a partition nothing
+  is using.
+- **Nothing swaps.**  `fork` and `exec` fail with ENOMEM instead (the
+  comments in `kern_fork.c`, `vm_proc.c`, `vm_text.c`).  `swap()` reaches
+  the disk correctly now, but `swapin`/`swapout` still move data and
+  stack as the PDP-11's separate pieces: swapping would need them
+  rewritten for a process's one 64K segment.
 
 ## Phase 4: the 2.11BSD kernel proper
 
@@ -412,7 +436,9 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   overlaid on the PDP-11, so it may need splitting or a diet), `csh`;
   `ps`, `w` and `dmesg`, which read the kernel's memory by symbol and so
   need an `nlist` for the B286EXE image, and the image on the root;
-  `awk`, `make`, `diff`; `newfs`, `mkfs`, `mount` of a second disk.
+  `awk`, `make`, `diff`; `disklabel`, `newfs`, `mkfs`, and `mount` of
+  a second file system (the floppy driver is there; nothing on the
+  system makes a file system yet).
 - [ ] **5.6 The floating-point state across a signal** (ABI §8 says
   the kernel saves the helpers' 100 bytes, `fltstate` to
   `fltstate_end`, in the signal frame; `sendsig` does not yet). Needs
