@@ -21,7 +21,7 @@ static char sccsid[] = "@(#)main.c	5.8.1 (2.11BSD GTE) 1/1/94";
 #include <sys/param.h>
 #include <sys/vmmac.h>
 #include <sys/socket.h>
-#ifndef pdp11
+#if !defined(pdp11) && !defined(i286)
 #include <machine/pte.h>
 #endif
 #include <ctype.h>
@@ -138,9 +138,11 @@ struct nlist nl[] = {
 /* internet protocols */
 extern	int protopr();
 extern	int tcp_stats(), udp_stats(), ip_stats(), icmp_stats();
+#ifdef NS
 /* ns protocols */
 extern	int nsprotopr();
 extern	int spp_stats(), idp_stats(), nserr_stats();
+#endif
 
 #define NULLPROTOX	((struct protox *) 0)
 struct protox {
@@ -163,6 +165,7 @@ struct protox {
 	  0,		0 }
 };
 
+#ifdef NS
 struct protox nsprotox[] = {
 	{ N_IDP,	N_IDPSTAT,	1,	nsprotopr,
 	  idp_stats,	"idp" },
@@ -173,10 +176,15 @@ struct protox nsprotox[] = {
 	{ -1,		-1,		0,	0,
 	  0,		0 }
 };
+#endif
 
 struct	pte *Sysmap;
 
+#ifdef i286
+char	*system = "/unix";
+#else
 char	*system = "/vmunix";
+#endif
 #ifndef pdp11
 char	*kmemf = "/dev/kmem";
 #else
@@ -348,6 +356,7 @@ use:
 	lseek(kmem, (off_t)nl[N_NETDATA].n_value, 0);
 	read(kmem, &base2_10, sizeof (base2_10));
 #else
+#ifndef i286
 	if (kflag) {
 		off_t off;
 
@@ -361,6 +370,7 @@ use:
 		}
 		read(kmem, (char *)Sysmap, (int)nl[N_SYSSIZE].n_value);
 	}
+#endif
 #endif
 	if (mflag) {
 		mbpr((off_t)nl[N_MBSTAT].n_value);
@@ -384,10 +394,12 @@ use:
 		intpr(interval, (off_t)nl[N_IFNET].n_value);
 		exit(0);
 	}
+#ifdef IMP
 	if (hflag) {
 		hostpr((off_t)nl[N_HOSTS].n_value);
 		exit(0);
 	}
+#endif
 	if (rflag) {
 		if (sflag)
 			rt_stats((off_t)nl[N_RTSTAT].n_value);
@@ -418,6 +430,7 @@ use:
 	}
 	endprotoent();
     }
+#ifdef NS
     if (af == AF_NS || af == AF_UNSPEC) {
 	for (tp = nsprotox; tp->pr_name; tp++) {
 		if (sflag) {
@@ -430,6 +443,7 @@ use:
 					tp->pr_name);
 	}
     }
+#endif
     if ((af == AF_UNIX || af == AF_UNSPEC) && !sflag)
 	    unixpr((off_t)nl[N_NFILE].n_value, (off_t)nl[N_FILE].n_value,
 		(struct protosw *)nl[N_UNIXSW].n_value);
@@ -459,7 +473,7 @@ klseek(fd, base, off)
 	int fd, off;
 	off_t base;
 {
-#ifndef pdp11
+#if !defined(pdp11) && !defined(i286)
 	if (kflag) {
 		/* get kernel pte */
 #ifdef vax
@@ -491,9 +505,11 @@ knownname(name)
 	for (tp = protox; tp->pr_name; tp++)
 		if (strcmp(tp->pr_name, name) == 0)
 			return(tp);
+#ifdef NS
 	for (tp = nsprotox; tp->pr_name; tp++)
 		if (strcmp(tp->pr_name, name) == 0)
 			return(tp);
+#endif
 	return(NULLPROTOX);
 }
 

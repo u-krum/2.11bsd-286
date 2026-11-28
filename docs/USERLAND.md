@@ -70,12 +70,9 @@ long `getw`/`putw`. `cc286` predefines `i286`, and each such place says
 PDP-11 itself (init's `autoconfig`, overlays, the PDP-11's word order)
 are left alone.
 
-**No networking.** The kernel is configured without INET, as a 2.11BSD
-without the network was: `socket` fails, and `connect`, `send` and the
-rest are `nosys`, which raises SIGSYS. `syslog()` takes its `pdp11` path,
-which was upstream's answer to the same thing: with no socket it writes
-to `/usr/adm/messages`, or the console. `date` does not offer the new
-time to a time daemon.
+**Networking** is configured (NETWORK.md). `syslog()` still takes its
+`pdp11` path, as no `syslogd` is built: it writes to
+`/usr/adm/messages`, or the console.
 
 **No overlays, so no `struct xexec`.** `include/a.out.h`'s offsets
 (`N_TXTOFF` and the rest) are sums of the header's sizes for the 286, and
@@ -95,7 +92,7 @@ C; upstream's `('x'&037)` is back, which the port's cpp (2.11BSD's)
 expands, and which `stty` and the kernel's `tty_pty.c` rely on.
 
 **`/etc`.** `rc` is upstream's without what the port does not have
-(fsck at boot, quotas, networking and its daemons, accounting, savecore,
+(fsck at boot, quotas, most network daemons, accounting, savecore,
 cron), and it builds the password data base the first time it runs
 (below). `rc.local` starts nothing; `fstab` names `hd0a`; `motd` says
 what this is.
@@ -223,7 +220,7 @@ segment (`sys/sys/kern_mman.c`, `sys/i286/vm286.c`).
 `user/games.mk`; `user/proto.games` gives the files the owners and modes
 upstream's Makefiles install them with.  Not built: `games/pdp` (`bj`,
 `factor`, `moo`, `primes`, `ttt`, `chess` and `zork`, PDP-11 assembly;
-`factor` and `primes` are the C ones) and `hunt` (it needs the network).
+`factor` and `primes` are the C ones) and `hunt` (a network game, not tried since there is a network).
 
 Each game was started on the 286, and many played a little.  None has been
 played through.

@@ -50,6 +50,13 @@ start:				; no _: that would be C's start()
 .hang:
 	jmp	.hang
 
+; A call through the pointer in bx, made here in code segment 0, where it
+; means what it says: for modules assembled with as -m (cc286 -M) in
+; other segments (docs/OBJECT.md section 5).
+	global	___icall
+___icall:
+	jmp	bx
+
 ; The common C epilogue (docs/ABI.md section 4), which every function
 ; c1 compiles jumps to.
 	global	cret

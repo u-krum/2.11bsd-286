@@ -19,7 +19,9 @@ static char sccsid[] = "@(#)route.c	5.6.1 (2.11BSD GTE) 1/1/94";
 
 #include <net/route.h>
 #include <netinet/in.h>
+#ifdef NS
 #include <netns/ns.h>
+#endif
 
 #include <arpa/inet.h>
 
@@ -238,7 +240,7 @@ routename(sa)
 		if (cp)
 			strcpy(line, cp);
 		else {
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define C(x)	(((int)(x)) & 0xff)
 #else
 #define C(x)	((x) & 0xff)
@@ -250,8 +252,10 @@ routename(sa)
 		break;
 	    }
 
+#ifdef NS
 	case AF_NS:
 		return (ns_print((struct sockaddr_ns *)sa));
+#endif
 
 	default:
 	    {	u_short *s = (u_short *)sa->sa_data;
@@ -334,9 +338,11 @@ netname(sa)
 		break;
 	    }
 
+#ifdef NS
 	case AF_NS:
 		return (ns_print((struct sockaddr_ns *)sa));
 		break;
+#endif
 
 	default:
 	    {	u_short *s = (u_short *)sa->sa_data;
@@ -521,6 +527,7 @@ getaddr(s, sin, hpp, name, isnet)
 	exit(1);
 }
 
+#ifdef NS
 short ns_nullh[] = {0,0,0};
 short ns_bh[] = {-1,-1,-1};
 
@@ -579,3 +586,4 @@ char *p0;
 		*p += ('A' - 'a');
 	}
 }
+#endif

@@ -39,10 +39,11 @@ all: libc programs proto.build
 
 # ------------------------------------------------------------ /usr/include
 
-# As upstream's include/Makefile installs it: sys is the kernel's headers,
-# machine the 286's, and errno.h, signal.h and syslog.h are sys's.
+# As upstream's include/Makefile installs it: sys, net and netinet are the
+# kernel's headers, machine the 286's, and errno.h, signal.h and syslog.h
+# are sys's.
 $(INC)/.made: $(wildcard $(ROOT)/include/*.h $(ROOT)/sys/h/*.h \
-		$(ROOT)/sys/i286/*.h)
+		$(ROOT)/sys/i286/*.h $(ROOT)/sys/net/*.h $(ROOT)/sys/netinet/*.h)
 	@mkdir -p $(INC)
 	@for f in $(abspath $(wildcard $(ROOT)/include/*.h)); do \
 		ln -sfn $$f $(INC)/; done
@@ -50,7 +51,9 @@ $(INC)/.made: $(wildcard $(ROOT)/include/*.h $(ROOT)/sys/h/*.h \
 		ln -sfn $(TOP)/include/$$d $(INC)/$$d; done
 	@for f in errno.h signal.h syslog.h; do \
 		ln -sfn sys/$$f $(INC)/$$f; done
-	@rm -f $(INC)/sys $(INC)/machine
+	@rm -f $(INC)/sys $(INC)/machine $(INC)/net $(INC)/netinet
+	@ln -s $(TOP)/sys/net $(INC)/net
+	@ln -s $(TOP)/sys/netinet $(INC)/netinet
 	@ln -s $(TOP)/sys/h $(INC)/sys
 	@ln -s $(TOP)/sys/i286 $(INC)/machine
 	@touch $@
@@ -83,12 +86,20 @@ COMPAT41 = ftime gtty nice pause rand stty times utime
 COMPAT43 = creat gethostid sethostid setregid setreuid setrgid setruid \
 	sigcompat
 COMPATSYS5 = memccpy memchr memcmp memcpy memset strchr strrchr tmpnam
+# The networking's: inet, the name and service lookups, and the resolver,
+# with host names from the name server and /etc/hosts (HOSTLOOKUP=named,
+# as upstream's lib/libc/Makefile defaults).
+INET = inet_addr inet_lnaof inet_maddr inet_netof inet_network inet_ntoa
+NET = getnbyaddr getnbyname getnent getpent getpname getproto getsbyname \
+	getsbyport getsent herror rcmd res_comp res_debug res_init \
+	res_mkquery res_query res_send rexec ruserpass
+NAMED = gethnamadr sethostent
 
 # The 286's: the system call stubs, generated (mksys.sh) and written,
 # setjmp, alloca, modf and ldexp, printf's engine, and the compiler's
 # helpers.
 SYSS = $(wildcard $(M)/sys/*.s)
-MDS = $(M)/gen/setjmp.s $(M)/gen/alloca.s
+MDS = $(M)/gen/setjmp.s $(M)/gen/alloca.s $(M)/net/byteorder.s
 MDC = $(M)/gen/modf.c $(M)/gen/symtab286.c $(M)/stdio/doprnt.c
 
 LO = $(B)/libc
@@ -97,7 +108,8 @@ COBJS = $(GEN:%=$(LO)/gen/%.o) $(PDPGEN:%=$(LO)/pdp/gen/%.o) \
 	$(STRING:%=$(LO)/string/%.o) $(COMPAT41:%=$(LO)/compat-4.1/%.o) \
 	$(COMPAT43:%=$(LO)/compat-43/%.o) \
 	$(COMPATSYS5:%=$(LO)/compat-sys5/%.o) \
-	$(MDC:$(M)/%.c=$(LO)/i286/%.o)
+	$(INET:%=$(LO)/inet/%.o) $(NET:%=$(LO)/net/%.o) \
+	$(NAMED:%=$(LO)/net/named/%.o) $(MDC:$(M)/%.c=$(LO)/i286/%.o)
 SOBJS = $(SYSS:$(M)/%.s=$(LO)/i286/%.o) $(MDS:$(M)/%.s=$(LO)/i286/%.o) \
 	$(LO)/long.o $(LO)/float.o
 
@@ -303,6 +315,12 @@ $(AWKGEN)/proctab.c: $(AG)/proc
 	$(AG)/proc > $@.tmp
 	mv $@.tmp $@
 
+# ftpd's grammar.
+$(ROOT)/user/$(B)/gen/ftpcmd.c: $(ROOT)/libexec/ftpd/ftpcmd.y $(YACC)
+	@mkdir -p $(B)/gen/ftpcmd.d
+	cd $(B)/gen/ftpcmd.d && $(abspath $(YACC)) $(abspath $<)
+	mv $(B)/gen/ftpcmd.d/y.tab.c $@
+
 # cpp's grammar, for the cpp that runs on the 286.
 $(ROOT)/user/$(B)/gen/cpy.c: $(ROOT)/cc/cpp/cpy.y $(YACC)
 	@mkdir -p $(B)/gen/cpy.d
@@ -391,6 +409,19 @@ PROGS = \
 	as:bin:cc/as/as.c,cc/as/ins.c,cc/as/obj.c \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
+	ifconfig:sbin:sbin/ifconfig/ifconfig.c route:sbin:sbin/route/route.c \
+	ping:bin:bin/ping/ping.c rcp:bin:bin/rcp.c \
+	netstat:usr/ucb:ucb/netstat/inet.c,ucb/netstat/if.c,ucb/netstat/main.c,ucb/netstat/mbuf.c,ucb/netstat/route.c,ucb/netstat/unix.c \
+	arp:usr/sbin:usr.sbin/arp/arp.c trpt:usr/sbin:usr.sbin/trpt/trpt.c \
+	telnet:usr/ucb:ucb/telnet.c rlogin:usr/ucb:ucb/rlogin.c \
+	rsh:usr/ucb:ucb/rsh.c \
+	ftp:usr/ucb:ucb/ftp/cmds.c,ucb/ftp/cmdtab.c,ucb/ftp/ftp.c,ucb/ftp/glob.c,ucb/ftp/main.c,ucb/ftp/ruserpass.c,ucb/ftp/domacro.c \
+	inetd:usr/sbin:usr.sbin/inetd/inetd.c \
+	telnetd:usr/libexec:libexec/telnetd/telnetd.c \
+	rlogind:usr/libexec:libexec/rlogind/rlogind.c:-lutil \
+	rshd:usr/libexec:libexec/rshd/rshd.c \
+	ftpd:usr/libexec:libexec/ftpd/ftpd.c,user/build/gen/ftpcmd.c,libexec/ftpd/glob.c,libexec/ftpd/logwtmp.c,libexec/ftpd/popen.c,libexec/ftpd/vers.c \
+	nettest:bin:user/nettest.c \
 	ex:usr/ucb:user/build/gen/ex/x/ex.c,user/build/gen/ex/x/ex_addr.c,user/build/gen/ex/x/ex_cmds.c,user/build/gen/ex/x/ex_cmds2.c,user/build/gen/ex/x/ex_cmdsub.c,user/build/gen/ex/x/ex_data.c,user/build/gen/ex/x/ex_extern.c,user/build/gen/ex/x/ex_get.c,user/build/gen/ex/x/ex_io.c,user/build/gen/ex/x/ex_put.c,user/build/gen/ex/x/ex_re.c,user/build/gen/ex/x/ex_set.c,user/build/gen/ex/x/ex_subr.c,user/build/gen/ex/x/ex_tagio.c,user/build/gen/ex/x/ex_temp.c,user/build/gen/ex/x/ex_tty.c,user/build/gen/ex/x/ex_unix.c,user/build/gen/ex/x/ex_v.c,user/build/gen/ex/x/ex_vadj.c,user/build/gen/ex/x/ex_vget.c,user/build/gen/ex/x/ex_vmain.c,user/build/gen/ex/x/ex_voper.c,user/build/gen/ex/x/ex_vops.c,user/build/gen/ex/x/ex_vops2.c,user/build/gen/ex/x/ex_vops3.c,user/build/gen/ex/x/ex_vput.c,user/build/gen/ex/x/ex_vwind.c,user/build/gen/ex/x/printf.c:-ltermcap \
 	exrecover:usr/sbin:ucb/ex/exrecover.c,ucb/ex/ex_extern.c \
 	expreserve:usr/sbin:ucb/ex/expreserve.c \
@@ -416,6 +447,12 @@ CFLAGS_make = -I$(ROOT)/bin/make -I$(ROOT)/bin/ar
 CFLAGS_awk = -I$(AG) -I$(AWK)
 CFLAGS_cpp = -Dunix=1 -DFLEXNAMES -I$(ROOT)/cc/cpp
 CFLAGS_c1 = -I$(ROOT)/cc/c1
+# ftp has more code than a segment: its modules are compiled to call
+# through pointers from any (-M), and ftp.recipe places them.
+CFLAGS_ftp = -M -I$(ROOT)/ucb/ftp
+LDFLAGS_ftp = -T $(ROOT)/user/ftp.recipe
+$(R)/usr/ucb/ftp: ftp.recipe
+CFLAGS_ftpd = -DSETPROCTITLE -I$(ROOT)/libexec/ftpd
 
 # What a program of several code segments gives ld: the recipe that
 # places its modules (docs/MEDIUM.md).

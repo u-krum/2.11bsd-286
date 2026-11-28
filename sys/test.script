@@ -178,7 +178,7 @@
 # password data base the first time, and init starts getty.
 ^ D
 ? building the password data base
-? standard daemons: update\.
+? standard daemons: update inetd\.
 ? login: $
 > root
 ? \n# $
@@ -198,6 +198,15 @@
 # all the free core, the extended memory too: seven figures of bytes
 > dmesg | grep 'avail mem'
 ? \navail mem = [0-9]{7}\n# $
+
+# The network without a card: rc's netstart brought up the loopback
+# interface, over which nettest runs the protocols (user/nettest.c).
+> ifconfig lo0 | tail -1
+? inet 127\.0\.0\.1 netmask ff000000 *\n# $
+> nettest
+? nettest: passed\n# $
+> netstat -m | head -1; ping -c 1 localhost | tail -2 | head -1
+? mbufs in use:[\s\S]*1 packets transmitted, 1 packets received[^\n]*\n# $
 
 # halt syncs the disks and stops the machine, which ends QEMU.
 > halt

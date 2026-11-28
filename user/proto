@@ -85,6 +85,23 @@
 /dev/rhd0d		c 640 0 5 3 3
 # swap, which ps and w read what is swapped out from; kmem's group
 /dev/swap		b 640 0 2 1 1
+# pseudo-terminals, for telnetd and rlogind
+/dev/ptyp0		c 666 0 0 7 0
+/dev/ttyp0		c 666 0 0 8 0
+/dev/ptyp1		c 666 0 0 7 1
+/dev/ttyp1		c 666 0 0 8 1
+/dev/ptyp2		c 666 0 0 7 2
+/dev/ttyp2		c 666 0 0 8 2
+/dev/ptyp3		c 666 0 0 7 3
+/dev/ttyp3		c 666 0 0 8 3
+/dev/ptyp4		c 666 0 0 7 4
+/dev/ttyp4		c 666 0 0 8 4
+/dev/ptyp5		c 666 0 0 7 5
+/dev/ttyp5		c 666 0 0 8 5
+/dev/ptyp6		c 666 0 0 7 6
+/dev/ttyp6		c 666 0 0 8 6
+/dev/ptyp7		c 666 0 0 7 7
+/dev/ttyp7		c 666 0 0 8 7
 
 /etc/passwd		f 644 0 0 @E@/passwd
 /etc/master.passwd	f 600 0 0 @E@/master.passwd
@@ -98,6 +115,14 @@
 /etc/rc.local		f 755 0 0 @E@/rc.local
 /etc/syserrlst		f 644 0 0 @R@/etc/syserrlst
 /etc/disktab		f 644 0 0 @E@/disktab
+/etc/hosts		f 644 0 0 @E@/hosts
+/etc/networks		f 644 0 0 @E@/networks
+/etc/protocols		f 644 0 0 @E@/protocols
+/etc/services		f 644 0 0 @E@/services
+/etc/resolv.conf	f 644 0 0 @E@/resolv.conf
+/etc/netstart		f 755 0 0 @E@/netstart
+/etc/inetd.conf		f 644 0 0 @E@/inetd.conf
+/etc/ftpusers		f 644 0 0 @E@/ftpusers
 /var/run/utmp		f 644 0 0 /dev/null
 /usr/adm/wtmp		f 644 0 0 /dev/null
 /usr/adm/lastlog	f 644 0 0 /dev/null
@@ -222,3 +247,21 @@
 /bin/expr		f 755 3 20 @R@/bin/expr
 /usr/adm/messages	f 644 0 0 /dev/null
 /usr/bin/mkerrlst	f 755 3 20 @R@/usr/bin/mkerrlst
+# the networking's programs (docs/NETWORK.md)
+/sbin/ifconfig       f 755 3 20 @R@/sbin/ifconfig
+/sbin/route          f 755 3 20 @R@/sbin/route
+/bin/ping            f 4755 0 20 @R@/bin/ping
+/bin/rcp             f 4755 0 20 @R@/bin/rcp
+/bin/nettest         f 755 3 20 @R@/bin/nettest
+/usr/ucb/netstat     f 2755 3 2 @R@/usr/ucb/netstat
+/usr/ucb/telnet      f 755 3 20 @R@/usr/ucb/telnet
+/usr/ucb/ftp         f 755 3 20 @R@/usr/ucb/ftp
+/usr/ucb/rlogin      f 4755 0 20 @R@/usr/ucb/rlogin
+/usr/ucb/rsh         f 4755 0 20 @R@/usr/ucb/rsh
+/usr/sbin/arp        f 755 3 20 @R@/usr/sbin/arp
+/usr/sbin/trpt       f 2755 3 2 @R@/usr/sbin/trpt
+/usr/sbin/inetd      f 755 3 20 @R@/usr/sbin/inetd
+/usr/libexec/telnetd f 755 3 20 @R@/usr/libexec/telnetd
+/usr/libexec/ftpd    f 755 3 20 @R@/usr/libexec/ftpd
+/usr/libexec/rlogind f 755 3 20 @R@/usr/libexec/rlogind
+/usr/libexec/rshd    f 755 3 20 @R@/usr/libexec/rshd

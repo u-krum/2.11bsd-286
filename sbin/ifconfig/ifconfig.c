@@ -20,9 +20,11 @@ static char sccsid[] = "@(#)ifconfig.c	4.20.1 (2.11BSD GTE) 1/1/94";
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
+#ifdef NS
 #define	NSIP
 #include <netns/ns.h>
 #include <netns/ns_if.h>
+#endif
 
 #include <stdio.h>
 #include <errno.h>
@@ -48,7 +50,7 @@ extern	int errno;
 int	setifflags(), setifaddr(), setifdstaddr(), setifnetmask();
 int	setifmetric(), setifbroadaddr(), setifipdst();
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define	NEXTARG		0x7fff
 #else
 #define	NEXTARG		0xffffff
@@ -87,7 +89,9 @@ struct	cmd {
  */
 
 int	in_status(), in_getaddr();
+#ifdef NS
 int	xns_status(), xns_getaddr();
+#endif
 
 /* Known address families */
 struct afswtch {
@@ -97,7 +101,9 @@ struct afswtch {
 	int (*af_getaddr)();
 } afs[] = {
 	{ "inet",	AF_INET,	in_status,	in_getaddr },
+#ifdef NS
 	{ "ns",		AF_NS,		xns_status,	xns_getaddr },
+#endif
 	{ 0,		0,		0,		0 }
 };
 
@@ -180,6 +186,7 @@ main(argc, argv)
 		if (ioctl(s, SIOCSIFNETMASK, (caddr_t)&ifr) < 0)
 			Perror("ioctl (SIOCSIFNETMASK)");
 	}
+#ifdef NS
 	if (setipdst && af==AF_NS) {
 		struct nsip_req rq;
 		int size = sizeof(rq);
@@ -191,6 +198,7 @@ main(argc, argv)
 			Perror("Encapsulation Routing");
 		setaddr = 0;
 	}
+#endif
 	if (setaddr) {
 		ifr.ifr_addr = *(struct sockaddr *) &sin;
 		if (ioctl(s, SIOCSIFADDR, (caddr_t)&ifr) < 0)
@@ -359,6 +367,7 @@ in_status(force)
 }
 
 
+#ifdef NS
 xns_status(force)
 	int force;
 {
@@ -396,6 +405,7 @@ xns_status(force)
 	}
 	putchar('\n');
 }
+#endif
 
 Perror(cmd)
 	char *cmd;
@@ -485,6 +495,7 @@ printb(s, v, bits)
 	}
 }
 
+#ifdef NS
 xns_getaddr(addr, saddr)
 char *addr;
 struct sockaddr *saddr;
@@ -494,3 +505,4 @@ struct sockaddr *saddr;
 	sns->sns_family = AF_NS;
 	sns->sns_addr = ns_addr(addr);
 }
+#endif

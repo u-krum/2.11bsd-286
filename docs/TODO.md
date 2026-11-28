@@ -399,8 +399,8 @@ Smaller C. Each step is a boot test.
   what it prints with what the PDP-11 printed.  The log devices and
   `/dev/fd` were missing from `conf.c`.  Not covered: quotas (not
   configured), the tty ioctls beyond what the session types at, reboot
-  by root other than `halt`.  Networking (`uipc_*`, `sys_socket.c`,
-  `sys_net.c`) is out of scope until someone decides otherwise.
+  by root other than `halt`.  Networking was left out here; it has been
+  added since (NETWORK.md).
 
 ### What 4.8 taught
 

@@ -399,7 +399,7 @@ main(argc, argv, envp)
 		    }
 		    sigsetmask(0L);
 		    if (pid == 0) {
-#ifndef	pdp11
+#if !defined(pdp11) && !defined(i286)
 			    if (debug && dofork)
 				setsid();
 #endif

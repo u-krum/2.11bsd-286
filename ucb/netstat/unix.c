@@ -49,7 +49,7 @@ unixpr(nfileaddr, fileaddr, unixsw)
 		return;
 	}
 	klseek(kmem, fileaddr, L_SET);
-#ifndef pdp11
+#if !defined(pdp11) && !defined(i286)
 	if (read(kmem, (char *)&filep, sizeof (filep)) != sizeof (filep)) {
 		printf("File table address, bad read.\n");
 		return;
@@ -60,7 +60,7 @@ unixpr(nfileaddr, fileaddr, unixsw)
 		printf("Out of memory (file table).\n");
 		return;
 	}
-#ifndef pdp11
+#if !defined(pdp11) && !defined(i286)
 	klseek(kmem, (off_t)filep, L_SET);
 #endif
 	if (read(kmem, (char *)fil, nfile * sizeof (struct file)) !=

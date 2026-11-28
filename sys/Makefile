@@ -186,11 +186,14 @@ disk:
 
 # Boot it with its console on this terminal: single-user first, as
 # 2.11BSD comes up; end of file (control-D) goes multi-user, where root
-# has no password. Ctrl-A x leaves QEMU.
+# has no password and the network is up (docs/NETWORK.md). NETFLAGS=
+# "--net --hostfwd tcp:127.0.0.1:2323-:23" lets the host telnet in.
+# Ctrl-A x leaves QEMU.
+NETFLAGS = --net
 run: $(KERNEL) $(DISK)
 	$(LABEL) --if-none $(DISK) $(PARTITIONS)
 	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
-		--hda $(DISK) -i
+		--hda $(DISK) $(NETFLAGS) -i
 
 # The boot test: a fresh copy of the root, and the session test.script
 # describes, on the console; every answer it expects must come.
@@ -216,6 +219,19 @@ test: $(KERNEL) $(ROOTFS) test.script
 	python3 -I $(ROOT)/tools/fdcheck.py $(TESTFD)
 	@echo "boot test passed"
 
+# The network test: the system on QEMU's network with a card, through the
+# session net.script describes, with the host at its other end
+# (../tools/run286/nettest.py). It reaches nothing outside this machine.
+nettest: $(KERNEL) $(ROOTFS) net.script
+	rm -f $(TESTDISK)
+	$(MAKE) $(TESTDISK)
+	python3 -I $(ROOT)/tools/run286/nettest.py --image $(KERNEL) \
+		--hda $(TESTDISK) -s net.script > build/net.out; \
+		status=$$?; cat build/net.out; \
+		[ $$status = 0 ] || { echo "FAIL: network test, exit $$status"; \
+		exit 1; }
+	@echo "network test passed"
+
 # The system builds its own toolchain: cpp, c0, c1, as, ld and cc, from
 # their sources, each of which must come out as the host built it
 # (../tools/selfbuild.py).
@@ -240,5 +256,5 @@ sweep: $(GEN)
 clean:
 	rm -rf build
 
-.PHONY: all test selftest run disk kernel objects config sweep userland \
+.PHONY: all test nettest selftest run disk kernel objects config sweep userland \
 	header-smoke header-deps clean

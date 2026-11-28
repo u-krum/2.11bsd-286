@@ -20,7 +20,9 @@ static char sccsid[] = "@(#)if.c	5.6.1 (2.11BSD GTE) 1/1/94";
 #include <net/if.h>
 #include <netinet/in.h>
 #include <netinet/in_var.h>
+#ifdef NS
 #include <netns/ns.h>
+#endif
 
 #include <stdio.h>
 #include <signal.h>
@@ -62,7 +64,7 @@ intpr(interval, ifnetaddr)
 		return;
 	}
 	klseek(kmem, ifnetaddr, 0);
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 	{
 	unsigned int x;
 	read(kmem, &x, sizeof x);
@@ -132,6 +134,7 @@ intpr(interval, ifnetaddr)
 #endif
 				printf("%-15.15s ", routename(sin->sin_addr));
 				break;
+#ifdef NS
 			case AF_NS:
 				{
 				struct sockaddr_ns *sns =
@@ -147,6 +150,7 @@ intpr(interval, ifnetaddr)
 				printf("%-15s ", ns_phost(sns));
 				}
 				break;
+#endif
 			default:
 				printf("af%2d: ", ifaddr.ifa.ifa_addr.sa_family);
 				for (cp = (char *)&ifaddr.ifa.ifa_addr +
@@ -207,7 +211,7 @@ sidewaysintpr(interval, off)
 	int catchalarm();
 
 	klseek(kmem, off, 0);
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 	{
 	unsigned int x;
 	read(kmem, &x, sizeof (x));

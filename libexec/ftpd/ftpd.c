@@ -381,8 +381,9 @@ user(name)
 				return;
 			}
 		    }
+		    /* 286 port: inside, as upstream closed a NULL one */
+		    (void) fclose(fd);
 		}
-		(void) fclose(fd);
 	}
 	reply(331, "Password required for %s.", name);
 	askpasswd = 1;

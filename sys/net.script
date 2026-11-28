@@ -1,0 +1,92 @@
+# The network test (make nettest; ../tools/run286/nettest.py): the host
+# runs an echo server on @ECHO@, which the guest reaches at 10.0.2.2, and
+# connects to the guest's telnet and ftp servers while it sleeps.
+
+# end of file: multi-user, where rc runs /etc/netstart and inetd
+? \n# $
+^ D
+? standard daemons: update inetd\.
+? login: $
+> root
+? \n# $
+
+> dmesg | grep '^ne0'
+? \nne0: NE2000 at 300 irq 9, address [0-9a-f:]+\n# $
+> ifconfig ne0 | tail -1
+? inet 10\.0\.2\.15 netmask ffffff00 broadcast 10\.0\.2\.255 *\n# $
+> netstat -rn
+? default +10\.0\.2\.2 +UG
+
+# ICMP, ARP and the names in /etc/hosts
+? \n# $
+> ping -c 3 10.0.2.2
+? 3 packets transmitted, 3 packets received, 0% packet loss
+? \n# $
+> arp -a
+? \(10\.0\.2\.2\) at [0-9a-f:]+\n# $
+> ping -c 1 bsd286 | grep received
+? 1 packets received[^\n]*\n# $
+
+# the protocols over the loopback, then TCP to the host and back
+> nettest
+? nettest: passed\n# $
+> nettest -h @ECHO@
+? its echo, over Ethernet\nnettest: passed\n# $
+
+# the servers, from this side, over the loopback
+> netstat -an | grep LISTEN | grep -c .
+? \n7\n# $
+> echo 'localhost root' > /.rhosts; chmod 600 /.rhosts
+? \n# $
+> rsh localhost echo from-rsh
+? \nfrom-rsh\n# $
+> echo copied > /tmp/a; rcp /tmp/a localhost:/tmp/b; cat /tmp/b
+? \ncopied\n# $
+> telnet localhost
+? login: $
+> root
+? \n# $
+> echo in-$$-telnet; tty
+? in-[0-9]+-telnet\n/dev/ttyp[0-7]\n# $
+# end of file logs out: exit, in this sh, only returns to its prompt
+^ D
+? Connection closed by foreign host\.\n# $
+> rlogin localhost
+? \n# $
+> tty
+? /dev/ttyp[0-7]\n# $
+^ D
+? [Cc]onnection closed[^\n]*\n# $
+
+# ftp wants a password: an account for the test, its password "secret".
+# The password data base keeps offsets into /etc/master.passwd, so the
+# file it is made from goes there, as vipw puts it.
+> cp /etc/master.passwd /etc/ptmp; echo 'ftptest:abNANd1rDfiNc:100:20::0:0:test:/tmp:/bin/sh' >> /etc/ptmp
+? \n# $
+> mkpasswd -p /etc/ptmp && mv /etc/ptmp.dir /etc/passwd.dir && mv /etc/ptmp.pag /etc/passwd.pag && mv /etc/ptmp.orig /etc/passwd; mv /etc/ptmp /etc/master.passwd; echo made
+? \nmade\n# $
+> ftp -n localhost
+? ftp> $
+> user ftptest
+? Password: ?
+> secret
+? 230 [\s\S]*ftp> $
+> binary
+? ftp> $
+> get /unix /tmp/u
+? 226 [\s\S]*ftp> $
+> quit
+? \n# $
+> cmp /unix /tmp/u && echo ftp-same
+? \nftp-same\n# $
+
+# the host connects in, to port 23 and port 21
+> echo ready-for-the-host
+? \nready-for-the-host\n# $
+> sleep 20; echo slept
+? \nslept\n# $
+> netstat -in | grep '^ne0'
+? ne0 +1500 +10\.0\.2 +10\.0\.2\.15 +[1-9][0-9]* +0 +[1-9][0-9]* +0
+? \n# $
+> halt
+? halted

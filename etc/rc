@@ -3,7 +3,7 @@
 #	@(#)rc	2.1 (2.111BSD) 1996/10/21
 #
 #	286 port: upstream's, without what the port does not have (quotas,
-#	a RAM disk, networking and its daemons, accounting, savecore,
+#	a RAM disk, most network daemons, accounting, savecore,
 #	dev_mkdb and cron), and without the boot-time fsck
 #	(fsck is there to run by hand).
 #
@@ -57,8 +57,13 @@ if [ -x /usr/games/lib/phantasia/setfiles -a ! -f /usr/games/lib/phantasia/chara
 	chown daemon /usr/games/lib/phantasia/[cegmlv]*
 fi
 
+if [ -f /etc/netstart ]; then
+	. /etc/netstart
+fi
+
 			echo -n standard daemons:	>/dev/console 2>&1
 update;		echo -n ' update'		>/dev/console 2>&1
+/usr/sbin/inetd; echo -n ' inetd'		>/dev/console 2>&1
 			echo '.'			>/dev/console 2>&1
 
 /etc/rc.local

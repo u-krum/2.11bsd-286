@@ -233,10 +233,13 @@ gethostbyname(name)
 		if (_res.options & RES_DEBUG)
 			printf("res_search failed\n");
 #endif
-		if (errno == ECONNREFUSED)
-			return (_gethtbyname(name));
-		else
-			return ((struct hostent *) NULL);
+		/*
+		 * 286 port: /etc/hosts whatever the failure, not only when
+		 * there is no name server: the network may be down with
+		 * one configured, and the one QEMU offers does not know
+		 * the local names.
+		 */
+		return (_gethtbyname(name));
 	}
 	return (getanswer(&buf, n, 0));
 }
@@ -265,9 +268,8 @@ gethostbyaddr(addr, len, type)
 		if (_res.options & RES_DEBUG)
 			printf("res_query failed\n");
 #endif
-		if (errno == ECONNREFUSED)
-			hp = _gethtbyaddr(addr, len, type);
-		return ((struct hostent *) NULL);
+		/* 286 port: as above; upstream dropped what it found */
+		return (_gethtbyaddr(addr, len, type));
 	}
 	hp = getanswer(&buf, n, 1);
 	if (hp == NULL)

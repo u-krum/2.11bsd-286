@@ -1,0 +1,113 @@
+# Networking
+
+2.11BSD's TCP/IP: UNIX domain and Internet sockets, IP, ICMP, ARP, UDP,
+TCP, raw IP, routing, the loopback interface, an Ethernet card, and the
+programs that use them.
+
+## Using it
+
+`make -C sys run` gives the machine an NE2000 on QEMU's own network. The
+console starts single-user; control-D goes multi-user, where `/etc/netstart`
+configures the interfaces and `inetd` starts.
+
+| | |
+|---|---|
+| the guest | `ne0`, 10.0.2.15, `bsd286` |
+| the host, and the default route | 10.0.2.2 |
+| a name server | 10.0.2.3 (`/etc/resolv.conf`) |
+
+To reach the guest's servers from the host, forward a port to them:
+
+```sh
+make -C sys run NETFLAGS="--net --hostfwd tcp:127.0.0.1:2323-:23"
+```
+
+then `telnet 127.0.0.1 2323`. Root has no password, so do not forward a
+port to anything but 127.0.0.1.
+
+QEMU's network passes TCP and UDP; ICMP beyond the gateway depends on the
+host.
+
+Programs: `ifconfig`, `route`, `ping`, `netstat`, `arp`, `trpt`, `telnet`,
+`ftp`, `rlogin`, `rsh`, `rcp`, `inetd`, `telnetd`, `ftpd`, `rlogind`,
+`rshd`.
+
+## How the kernel holds it
+
+The PDP-11 ran the network in the processor's supervisor mode, a second
+64K code and data space, loaded from `/netnix`. The 286 port has one
+kernel.
+
+- `sys/i286/net_mac.h` makes the cross-mode calls (`KScall`, `SKcall`,
+  `mfsd`) plain calls and references.
+- `sys/i286/netglue.c` starts the network and is its software interrupt:
+  `splx()` and `spl0()` take it when they turn interrupts on with `netisr`
+  set, and so does the end of a hardware interrupt. There is one priority
+  level, so `splnet` and `splimp` turn interrupts off.
+- The names the two PDP-11 programs each had are one name space now.
+  Upstream's `mfree`, the free mbufs, is `mbfree`: `mfree()` frees core.
+  `ld` did not object to the two being one symbol, and the network
+  corrupted memory until it was renamed.
+- The network calls through the protocol and interface switches from
+  whatever code segment it is in: its modules are assembled with `as -m`
+  (OBJECT.md section 5).
+- `sys/i286/if_ne.c` drives the NE2000 (`if_nereg.h`), one card at I/O
+  0x300, IRQ 9. `netasm.asm` has the byte-order functions and the
+  checksum's inner loop, `in_cksum.c` the rest of it.
+
+XNS and the IMP are not configured; what the programs have for them is
+under `#ifdef NS` and `#ifdef IMP`.
+
+## Room
+
+The data segment is 64K, with under 2K of it free. The disk buffers' data
+was moved out to make room (`sys/i286/seg.h`). What the network takes of
+it is chiefly the mbufs: `NMBUFS` is 96 and `NMBCLUSTERS` 6
+(`sys/h/mbuf.h`), against upstream's 170 and 12.
+
+A connection this end closed first stays in TIME_WAIT for a minute,
+holding four mbufs. When mbufs run out, upstream's `tcp_drain()` gives
+those connections up.
+
+The kernel has three code segments, each held under 0xf000 bytes
+(`tools/segcheck.py`, which the build runs). The loader puts the segments
+64K apart below the image at 0x50000, so a fourth code segment needs the
+loader changed first.
+
+## Changes to the programs and the library
+
+- `BYTE_ORDER` is little endian, and `pdp11` that meant 16 bits includes
+  `i286`.
+- `gethostbyname()` and `gethostbyaddr()` read `/etc/hosts` whenever the
+  name server gives nothing, not only when there is none; upstream's
+  `gethostbyaddr()` also dropped what it found there.
+- `ftpd` closed a NULL file when there was no `/etc/ftpusers`.
+- `ftp` has more code than a segment: it is compiled with `cc286 -M` and
+  placed by `user/ftp.recipe`. The 286's own `cc` has no `-M`.
+- `/etc/netstart` and `/etc/inetd.conf` are set up for this machine;
+  the daemons run without `tcpd`.
+
+## Tests
+
+`make -C sys test` runs `nettest` (`user/nettest.c`) over the loopback:
+byte order, header layouts, UNIX domain sockets, UDP, TCP, `select`.
+
+`make -C sys nettest` boots with the card (`sys/net.script`,
+`tools/run286/nettest.py`): `ping` and ARP to the gateway, TCP to an echo
+server on the host, `rsh`, `rcp`, `telnet`, `rlogin` and `ftp` over the
+loopback, and the host connecting in to the telnet and FTP servers. It
+needs nothing outside the machine it runs on.
+
+Not tested: a name server's answers, `trpt`, IP fragments, a connection
+over the Ethernet that loses packets, and the card's receive ring
+overflowing.
+
+## Follow-ups
+
+- Room: another code segment needs `imageload.asm` and `ld` to pack the
+  segments; more mbufs need more of the data segment freed.
+- `ld` should refuse a common symbol that another object defines as code.
+- `as` hangs on `call [es:si]`.
+- A telnet client that refuses the server's echo can lose the `login:`
+  prompt: `telnetd` changes the pty's modes while `login` writes, which
+  discards output, as 4.3BSD's ptys do.

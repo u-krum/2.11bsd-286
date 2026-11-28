@@ -25,7 +25,9 @@ static char sccsid[] = "@(#)route.c	5.13.1 (2.11BSD GTE) 1/1/94";
 #include <net/route.h>
 #include <netinet/in.h>
 
+#ifdef NS
 #include <netns/ns.h>
+#endif
 
 #include <netdb.h>
 
@@ -118,12 +120,14 @@ again:
 				sin = (struct sockaddr_in *)&rt->rt_gateway;
 				printf("%-18.18s ", routename(sin->sin_addr));
 				break;
+#ifdef NS
 			case AF_NS:
 				printf("%-16s ",
 				    ns_print((struct sockaddr_ns *)&rt->rt_dst));
 				printf("%-18s ",
 				    ns_print((struct sockaddr_ns *)&rt->rt_gateway));
 				break;
+#endif
 			default:
 				{
 				u_short *s = (u_short *)rt->rt_dst.sa_data;
@@ -290,6 +294,7 @@ rt_stats(off)
 	printf("\t%u use%s of a wildcard route\n",
 		rtstat.rts_wildcard, plural((long)rtstat.rts_wildcard));
 }
+#ifdef NS
 short ns_nullh[] = {0,0,0};
 short ns_bh[] = {-1,-1,-1};
 
@@ -364,3 +369,4 @@ char *p0;
 		*p += ('A' - 'a');
 	}
 }
+#endif
