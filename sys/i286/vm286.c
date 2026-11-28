@@ -1,0 +1,511 @@
+/*
+ * vm286.c - a process's memory on the 286: what the PDP-11 port did with
+ * its page registers (pdp/mch_copy.s, mch_click.s, mch_xxx.s, and
+ * kern_mman.c's estabur() and sureg()). The design is the earlier port's
+ * (old-bsd-port/bsd/sys/i286/vm286.c), written again for this compiler.
+ *
+ * A process has two segments: its code, and its data with its stack at
+ * the top (machparam.h, DSEG_CLICKS). Each is one descriptor over
+ * contiguous core; the running process's are SEL_UCODE and SEL_UDATA in
+ * the descriptor table, and SEL_UIDATA is its code as data, through which
+ * the kernel reads and writes its text (the PDP-11's mfpi and mtpi). The
+ * kernel reaches any other core through two windows, SEL_PHYS and
+ * SEL_PHYS2, aimed per copy.
+ *
+ * The u area. The PDP-11 mapped the running process's u area at a fixed
+ * kernel address by repointing kernel segment 6. Nothing a 286 C pointer
+ * goes through can be repointed, so the running process's u area is at a
+ * fixed place in the data segment (locore.asm) and a switch copies it: out
+ * to the process's USIZE clicks at p_addr, and the next one's in. Only
+ * what is live is copied: the user structure with the cross-segment shadow
+ * state, and the kernel stack from the stack pointer up.
+ *
+ * All of this is in code segment 0 with locore.asm, and must be: a call
+ * across segments keeps its return in the shadow state that uswitch() is
+ * replacing.
+ */
+
+#include "param.h"
+#include "../machine/seg.h"
+#include "../machine/psl.h"
+#include "../machine/reg.h"
+#include "user.h"
+#include "proc.h"
+#include "text.h"
+#include "map.h"
+#include "vm.h"
+#include "systm.h"
+#include "buf.h"
+#include "errno.h"
+#include "machine.h"
+
+/* The click address of the u area now in the data segment. */
+memaddr	ucur;
+
+/* What of the u area is copied besides the live stack. */
+#define	UFIXED	(U_XCALL + U_XCALLSIZE)
+
+/* ------------------------------------------------------------ windows */
+
+/* Kernel data to and from physical memory; n is less than 64K. */
+kcopyout(from, pa, n)
+	caddr_t from;
+	long pa;
+	u_int n;
+{
+	if (n == 0)
+		return;
+	window(SEL_PHYS2, pa);
+	xcopy(kdsel(), (u16)from, SEL_PHYS2, 0, n);
+}
+
+kcopyin(pa, to, n)
+	long pa;
+	caddr_t to;
+	u_int n;
+{
+	if (n == 0)
+		return;
+	window(SEL_PHYS, pa);
+	xcopy(SEL_PHYS, 0, kdsel(), (u16)to, n);
+}
+
+/*
+ * copy(src, dst, count): count clicks of core, as pdp/mch_click.s. Never
+ * overlapping: expand() never moves anything on the 286.
+ */
+copy(src, dst, count)
+	memaddr src, dst;
+	u_int count;
+{
+	register u_int n;
+
+	while (count) {
+		n = count > 512 ? 512 : count;		/* 32K at a time */
+		window(SEL_PHYS, ctob((long)src));
+		window(SEL_PHYS2, ctob((long)dst));
+		xcopy(SEL_PHYS, 0, SEL_PHYS2, 0, ctob(n));
+		src += n;
+		dst += n;
+		count -= n;
+	}
+}
+
+/* clear(addr, count): count clicks of core to zero. */
+clear(addr, count)
+	memaddr addr;
+	u_int count;
+{
+	register u_int n;
+
+	while (count) {
+		n = count > 512 ? 512 : count;
+		window(SEL_PHYS2, ctob((long)addr));
+		xzero(SEL_PHYS2, 0, ctob(n));
+		addr += n;
+		count -= n;
+	}
+}
+
+/* ------------------------------------------------ the running process */
+
+/*
+ * The data segment is 64K, so any address in it is good; only a transfer
+ * that would run off its end is a fault.
+ */
+static
+uspan(addr, len)
+	caddr_t addr;
+	u_int len;
+{
+	return ((u_int)addr + len < (u_int)addr && (u_int)addr + len != 0);
+}
+
+copyin(from, to, len)
+	caddr_t from, to;
+	u_int len;
+{
+	if (uspan(from, len) || u.u_segd[USEG_DATA].sd_access == 0)
+		return (EFAULT);
+	if (len)
+		xcopy(SEL_UDATA, (u16)from, kdsel(), (u16)to, len);
+	return (0);
+}
+
+copyout(from, to, len)
+	caddr_t from, to;
+	u_int len;
+{
+	if (uspan(to, len) || u.u_segd[USEG_DATA].sd_access == 0)
+		return (EFAULT);
+	if (len)
+		xcopy(kdsel(), (u16)from, SEL_UDATA, (u16)to, len);
+	return (0);
+}
+
+/* The text, through SEL_UIDATA, which is as long as the code segment. */
+static
+ispan(addr, len)
+	caddr_t addr;
+	u_int len;
+{
+	register u_int lim;
+
+	if (u.u_segd[USEG_CODE].sd_access == 0)
+		return (1);
+	lim = u.u_segd[USEG_CODE].sd_limit;
+	if ((u_int)addr > lim)
+		return (1);
+	if (len && (u_int)addr + len - 1 > lim)
+		return (1);
+	return (0);
+}
+
+copyiin(from, to, len)
+	caddr_t from, to;
+	u_int len;
+{
+	if (ispan(from, len))
+		return (EFAULT);
+	if (len)
+		xcopy(SEL_UIDATA, (u16)from, kdsel(), (u16)to, len);
+	return (0);
+}
+
+copyiout(from, to, len)
+	caddr_t from, to;
+	u_int len;
+{
+	if (ispan(to, len))
+		return (EFAULT);
+	if (len)
+		xcopy(kdsel(), (u16)from, SEL_UIDATA, (u16)to, len);
+	return (0);
+}
+
+fubyte(addr)
+	caddr_t addr;
+{
+	u_char c;
+
+	if (copyin(addr, (caddr_t)&c, 1))
+		return (-1);
+	return (c);
+}
+
+fuword(addr)
+	caddr_t addr;
+{
+	int w;
+
+	if (copyin(addr, (caddr_t)&w, 2))
+		return (-1);
+	return (w);
+}
+
+subyte(addr, v)
+	caddr_t addr;
+	int v;
+{
+	char c;
+
+	c = v;
+	return (copyout((caddr_t)&c, addr, 1) ? -1 : 0);
+}
+
+suword(addr, v)
+	caddr_t addr;
+	int v;
+{
+	return (copyout((caddr_t)&v, addr, 2) ? -1 : 0);
+}
+
+fuibyte(addr)
+	caddr_t addr;
+{
+	u_char c;
+
+	if (copyiin(addr, (caddr_t)&c, 1))
+		return (-1);
+	return (c);
+}
+
+fuiword(addr)
+	caddr_t addr;
+{
+	int w;
+
+	if (copyiin(addr, (caddr_t)&w, 2))
+		return (-1);
+	return (w);
+}
+
+suibyte(addr, v)
+	caddr_t addr;
+	int v;
+{
+	char c;
+
+	c = v;
+	return (copyiout((caddr_t)&c, addr, 1) ? -1 : 0);
+}
+
+suiword(addr, v)
+	caddr_t addr;
+	int v;
+{
+	return (copyiout((caddr_t)&v, addr, 2) ? -1 : 0);
+}
+
+/* The PDP-11's odd-address copies: the 286 copies at any alignment. */
+vcopyin(from, to, len)
+	caddr_t from, to;
+	u_int len;
+{
+	return (copyin(from, to, len));
+}
+
+vcopyout(from, to, len)
+	caddr_t from, to;
+	u_int len;
+{
+	return (copyout(from, to, len));
+}
+
+/*
+ * copyinstr(from, to, max, &copied) and copyoutstr: a string and its null,
+ * as pdp/mch_copy.s: 0, EFAULT, or ENOENT if it does not fit in max.
+ */
+copyinstr(from, to, max, copied)
+	caddr_t from, to;
+	u_int max, *copied;
+{
+	register u_int n;
+	register int c;
+
+	for (n = 0; n < max; n++) {
+		if ((c = fubyte(from + n)) < 0) {
+			if (copied)
+				*copied = n;
+			return (EFAULT);
+		}
+		to[n] = c;
+		if (c == 0) {
+			if (copied)
+				*copied = n + 1;
+			return (0);
+		}
+	}
+	if (copied)
+		*copied = n;
+	return (ENOENT);
+}
+
+copyoutstr(from, to, max, copied)
+	caddr_t from, to;
+	u_int max, *copied;
+{
+	register u_int n;
+
+	for (n = 0; n < max; n++) {
+		if (subyte(to + n, from[n]) < 0) {
+			if (copied)
+				*copied = n;
+			return (EFAULT);
+		}
+		if (from[n] == 0) {
+			if (copied)
+				*copied = n + 1;
+			return (0);
+		}
+	}
+	if (copied)
+		*copied = n;
+	return (ENOENT);
+}
+
+/* -------------------------------------------------------- descriptors */
+
+/*
+ * Set up the prototype descriptors for text, data and stack sizes nt, nd
+ * and ns (clicks), as kern_mman.c's estabur(). With a text the code
+ * segment is it; without one, the code is the bottom of the data segment
+ * (0407, and process 1's icode). The PDP-11's sep and xrw decided how
+ * text and data shared 64K, and whether the text was writable; on the 286
+ * they never share, and only the kernel writes text, through SEL_UIDATA.
+ */
+estabur(nt, nd, ns, sep, xrw)
+	u_int nt, nd, ns;
+	int sep, xrw;
+{
+	if (nt > DSEG_CLICKS || nd + ns > DSEG_CLICKS) {
+		u.u_error = ENOMEM;
+		return (-1);
+	}
+	if (nt + DSEG_CLICKS + USIZE > maxmem) {
+		u.u_error = ENOMEM;
+		return (-1);
+	}
+	if (nt) {
+		u.u_segd[USEG_CODE].sd_limit = ctob(nt) - 1;
+		u.u_segd[USEG_CODE].sd_access = SD_UCODE;
+		u.u_segd[USEG_CODE].sd_resv = 1;	/* the text */
+	} else {
+		u.u_segd[USEG_CODE].sd_limit = 0xffff;
+		u.u_segd[USEG_CODE].sd_access = SD_UCODE;
+		u.u_segd[USEG_CODE].sd_resv = 0;	/* the data segment */
+	}
+	u.u_segd[USEG_DATA].sd_limit = 0xffff;
+	u.u_segd[USEG_DATA].sd_access = SD_UDATA;
+	sureg();
+	return (0);
+}
+
+/*
+ * Load the running process's descriptors from its prototypes, with the
+ * bases of its text's and data segment's core wherever they are now, as
+ * the PDP-11's sureg() added them to its page registers.
+ */
+sureg()
+{
+	register struct proc *p;
+	register struct segd *sd;
+	memaddr t;
+	long cpa, dpa;
+
+	p = u.u_procp;
+	if (p == NULL || p->p_daddr == 0) {
+		gdt_user(0L, 0, 0, 0L, 0);
+		return;
+	}
+	sd = &u.u_segd[USEG_CODE];
+	t = p->p_daddr;
+	if (sd->sd_resv && p->p_textp && p->p_textp->x_caddr)
+		t = p->p_textp->x_caddr;
+	cpa = ctob((long)t);
+	dpa = ctob((long)p->p_daddr);
+	gdt_user(cpa, sd->sd_limit, sd->sd_access, dpa,
+	    u.u_segd[USEG_DATA].sd_limit);
+}
+
+/* --------------------------------------------------- a process's core */
+
+/*
+ * Give process p its data segment: DSEG_CLICKS of core it keeps from its
+ * first exec to its exit. 1, and ENOMEM, if there is none.
+ */
+dsalloc_proc(p)
+	register struct proc *p;
+{
+	memaddr a;
+
+	a = malloc(coremap, DSEG_CLICKS);
+	if (a == 0) {
+		u.u_error = ENOMEM;
+		return (1);
+	}
+	p->p_daddr = a;
+	p->p_saddr = a + DSEG_CLICKS - p->p_ssize;
+	return (0);
+}
+
+dsfree(p)
+	register struct proc *p;
+{
+	if (p->p_daddr) {
+		mfree(coremap, DSEG_CLICKS, p->p_daddr);
+		p->p_daddr = 0;
+		p->p_saddr = 0;
+	}
+}
+
+/*
+ * Copy the parent's data segment to a child's: its data, and its stack
+ * from the user's stack pointer up. What is between is free space no
+ * program can rely on.
+ */
+dscopy(from, to)
+	struct proc *from;
+	memaddr to;
+{
+	register u_int s;
+
+	copy(from->p_daddr, to, from->p_dsize);
+	s = (u_int)u.u_ar0[RSP] >> 6;
+	if (s < from->p_dsize)
+		s = from->p_dsize;
+	copy(from->p_daddr + s, to + s, DSEG_CLICKS - s);
+}
+
+/* -------------------------------------------------------------- u area */
+
+/*
+ * Save the running u area to its home at click addr: the fixed part, and
+ * the kernel stack from sp up.
+ */
+usave(addr, sp)
+	memaddr addr;
+	u_int sp;
+{
+	long pa;
+
+	pa = ctob((long)addr);
+	kcopyout((caddr_t)&u, pa, UFIXED);
+	kcopyout((caddr_t)sp, pa + (sp - (u_int)&u), (u_int)kstack_top - sp);
+}
+
+/*
+ * Bring in the u area at click addr, to resume the label env in it, after
+ * saving the one that is running (unless its process has exited, and its
+ * home is free core). longjmp calls this with interrupts off, on a stack
+ * of its own; sp is where the running one's live stack starts.
+ */
+uswitch(addr, sp, env)
+	memaddr addr;
+	u_int sp;
+	label_t *env;
+{
+	long pa;
+	u_int esp;
+
+	if (ucur && u.u_procp && u.u_procp->p_stat != SZOMB)
+		usave(ucur, sp);
+	pa = ctob((long)addr);
+	kcopyin(pa, (caddr_t)&u, UFIXED);
+	esp = env->val[1];
+	kcopyin(pa + (esp - (u_int)&u), (caddr_t)esp,
+	    (u_int)kstack_top - esp);
+	ucur = addr;
+}
+
+/* ----------------------------------------------------------- the rest */
+
+/*
+ * addupc(pc, prof, ticks): add ticks to the profile buffer's counter for
+ * pc, as pdp/mch_xxx.s.
+ */
+addupc(pc, pr, ticks)
+	caddr_t pc;
+	register struct uprof *pr;
+	int ticks;
+{
+	u_int off;
+	long idx;
+	int w;
+	caddr_t a;
+
+	if ((u_int)pc < pr->pr_off)
+		return;
+	off = (u_int)pc - pr->pr_off;
+	idx = ((long)off * pr->pr_scale) >> 16;
+	idx &= ~1L;
+	if (idx >= pr->pr_size)
+		return;
+	a = (caddr_t)pr->pr_base + (u_int)idx;
+	w = fuword(a);
+	if (w == -1 && fubyte(a) < 0) {
+		pr->pr_scale = 0;
+		return;
+	}
+	(void) suword(a, w + ticks);
+}

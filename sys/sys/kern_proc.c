@@ -12,6 +12,13 @@
 #include "systm.h"
 
 /*
+ * 286 port: proc.h declares these; they are defined here, once, with the
+ * process queues they are (BUG-35).
+ */
+struct	proc *pidhash[PIDHSZ];
+struct	proc *freeproc, *zombproc, *allproc, *qs;
+
+/*
  * Is p an inferior of the current process?
  */
 inferior(p)

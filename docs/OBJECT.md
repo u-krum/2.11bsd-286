@@ -46,7 +46,7 @@ offset  size  field
 
 ```
 0       2     name, offset in the string table
-2       2     flags: 1 alloc, 2 exec, 4 write, 8 bss
+2       2     flags: 1 alloc, 2 exec, 4 write, 8 bss, 16 icall
 4       4     size, bytes
 8       4     off, file offset of the contents; 0 for .bss
 12      2     align, a power of two
@@ -55,6 +55,10 @@ offset  size  field
 
 A `.bss` section has a size and no contents; the linker gives it space
 after `.data` in the data segment and the loader zeroes it.
+
+The assembler sets **icall** on a section that contains a call through a
+register or memory operand, a call through a function pointer. The
+linker needs to know (section 5).
 
 ### Symbol (12 bytes)
 
@@ -98,13 +102,20 @@ at offset 0, these are offsets, not physical addresses. The addend is in
 the relocation and not in the field, so the field is written once, by the
 linker, and no relocation needs to be undone to be redone.
 
-`R_SEG16` writes the symbol's segment *number* in the image (section 4),
-not a selector; section 5 says how one becomes the other. The assembler
-writes one only for the segment half of a far `call` or `jmp`, `call far
-f:0`, whose offset half must be a constant. Naming a symbol's segment and
-its offset together, which a far pointer to a function in another segment
-needs, is not in the assembler yet: the stub pair (section 5) is its
-first user.
+The assembler writes `R_SEG16` for a `seg SYMBOL` expression and for the
+segment half of a far `call` or `jmp`, `call far f:0`, whose offset half
+must be a constant. It therefore supports far pointers such as
+`dw _f, seg _f`, and `seg SYMBOL` may also be used as a `push` or `mov`
+immediate. In an object, the relocation is independent of the machine
+instruction or data item containing it.
+
+Without a selector option, the linker writes the symbol's image segment
+number. `ld -S base` instead resolves the field to
+`base + 8*n + A`, where `n` is the image segment number and `A` is the
+relocation addend. This is the protected-mode selector for a GDT with one
+descriptor per image segment; `base` must be an aligned 16-bit selector.
+The image segment records themselves continue to identify segments by
+number.
 
 ## 3. What the assembler resolves itself
 
@@ -150,6 +161,9 @@ offset  size  field
 
 The data segment is written as one record whose `filesz` is its
 initialized part: the loader copies `filesz` bytes and zeroes the rest.
+Each nonempty payload starts on a 512-byte boundary, so a stage-1 loader
+can pass complete sectors directly to the BIOS without reading through an
+unrelated segment. A record with `filesz` zero has `off` zero.
 
 Code segments come first, then the data segment; code segments are
 exec-only and the data segment is read/write, so a code segment cannot
@@ -160,11 +174,12 @@ a physical address.
 
 A segment's **number** is its index in the image. The kernel's GDT has
 one descriptor per image segment, in the same order at a fixed base, so
-number *n* is selector `SEL_SEG_BASE + 8*n`. The linker writes the number
-(`R_SEG16`, section 2) and knows nothing of `SEL_SEG_BASE`; whatever uses
-it as a selector (the stub pair, or the loader relocating it) adds the
-base and multiplies. The loader fixes the base; user programs never see a
-number, because they have one code and one data segment.
+number *n* is selector `SEL_SEG_BASE + 8*n`. Kernel links use
+`ld -S SEL_SEG_BASE`: `R_SEG16` fields then contain selectors ready for
+the GDT. Omitting `-S` leaves the historical segment numbers in the
+fields, which is useful for inspecting an image or for a loader that has
+not opted into a fixed GDT base. User programs never need a selector:
+they have one code and one data segment.
 
 The linker's default is the user model: one code segment, one data
 segment (`-f image` numbers 0 and 1; `-f flat` writes them as two
@@ -180,17 +195,67 @@ module kernel/ufs_bio.o 1
 
 Every object not named goes in segment 0. A data reference is always
 allowed: there is one data segment and it is in DS for every code
-segment. A **code reference between segments is an error**, a jump or
-call or the address of a function taken in code: c1 emits near calls,
-and a near address is an offset in the segment that uses it. A function's
-address in data is not refused, because the linker cannot know which
-segment's code will use it; `docs/ABI.md` section 1 requires a table of
-function pointers to share a segment with the functions it names. A call
-across needs the stub pair of the earlier port
-(`old-bsd-port/docs/PORT.md` section 3.1.3), which the linker will
-generate — until that exists it refuses rather than mislink.
+segment.
 
-## 6. Flat output
+**Calls between segments.** A direct near call across a code-segment
+boundary is redirected to a linker-generated 11-byte thunk in the
+caller's segment. The thunk pushes a far return to a local continuation
+and jumps through a selector:offset pointer in the shared data segment to
+the callee's far entry, one 83-byte entry per callee in the callee's
+segment. The far entry moves the far return and the caller's near return
+into a shadow frame indexed by `_xcall_depth`, makes an ordinary near
+call so that the callee sees its arguments where a near callee does
+(`[bp+4]`), puts the three words back, and returns far; the continuation
+makes the original near return. The entry keeps every register but the
+flags, `bx` and `cx` included (it saves `bx` in the frame), because the
+runtime helpers (`lmul` and the rest) promise c1 that, and segment 1
+calls them in segment 0 through this path.
+
+The shadow state is `_xcall_depth` and, after it, `_xcall_frames`: 40
+frames of 8 bytes (far IP, far CS, near return, `bx`). The linker
+generates both in the data segment unless an object defines them there,
+as the kernel does to keep them in its u area (`sys/i286/locore.asm`);
+they are a process's state, and a context switch saves and restores them.
+A crossing past the 40th frame executes `int 3`. The thunks, the far
+entries and their sizes appear in `ld -m`.
+
+**Function pointers are segment-0 offsets.** A pointer is 16 bits, so it
+can only be an offset in one segment, and the call through it is made in
+whatever segment the caller is in. The linker makes both ends agree: the
+address of a function in another segment, wherever it is taken (in code,
+`mov ax,_f`, or in a table, `dw _f`), is resolved to a segment-0 thunk
+for it, so every function pointer is a segment-0 address; and a module
+that calls through a pointer (its section has **icall**) may only be
+placed in segment 0, where those addresses mean what they say. A module
+in another segment that breaks this is refused at link time, as is the
+address of a non-global function there (it has no thunk to stand for
+it). The rule is by name: a symbol that begins with `_` is a C function;
+the compiler's own labels (`L12`, the targets of a switch table, which is
+in the data segment) are offsets in their module's segment and may be
+used only by that module. Relative branches and jumps across segments
+are refused: only direct near calls receive generated bridges.
+
+So the kernel's recipe (`sys/Makefile`, `SEG1`) puts in segment 1 only
+modules that make no call through a pointer; `bdevsw`, `linesw`,
+`sysent` and a callout's function work from wherever they were filled in.
+
+`tools/run286/imageboot.asm` reads the `imageload.asm` stage and the
+B286EXE payload. The stage 2 copies every record to its declared physical
+load address, zeroes the remainder, creates the ordered GDT at selectors
+`0x18 + 8*n`, and far-jumps to the image entry. `run286.py --image` uses
+this path, and the assembler test checks that both loader stages build
+identically with nasm and this project's `as`.
+
+## 6. Executable and flat output
+
+`-f aout` writes a 2.11BSD separate I&D executable, the 0411 format the
+kernel's `exec` reads (`sys/h/exec.h`): the 16-byte header of eight
+words (magic `0411`, text size, data size, bss size, symbol size 0, entry,
+unused, and flag 1, no relocation), then the text, then the initialized
+data, each padded to an even size. It is for the user model, one code
+and one data segment; the data starts at offset 0 of its segment, as on
+the PDP-11, and the program's text at offset 0 of its own.
+
 
 `-f flat` writes the segments as separate files, for a loader that only
 needs them contiguous — the test harness boots `OUT.text` at one segment

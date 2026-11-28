@@ -16,6 +16,8 @@
 #include "ioctl.h"
 #include "tty.h"
 #include "conf.h"
+/* 286 port: struct uio must be declared before a parameter uses it */
+#include "uio.h"
 
 /*ARGSUSED*/
 syopen(dev, flag)

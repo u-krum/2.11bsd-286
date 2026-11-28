@@ -1,0 +1,106 @@
+# Machine configuration for the 2.11BSD port to the 80286.
+#
+# Key/value settings informed by 2.11BSD's conf/GENERIC. This is the port's
+# machine specification, not input for the stock sys/conf/config script:
+# that PDP-11 setup script requires PDP11-specific settings and copies
+# PDP-11 boot, spl and makefile files. See docs/PORT.md, section 3.6.
+#
+# GNU make in bsd/Makefile remains the host build driver. tools/confread.sh
+# reads one setting from this file, and tools/mkconf.sh writes the configured
+# sources from it - param.c, ioconf.c and the device counts - as 2.11BSD's
+# sys/conf/config did.
+#
+# Machine-dependent parameters first, then the general ones, then devices -
+# the same order 2.11BSD's conf/GENERIC uses.
+
+#########################################
+# MACHINE DEPENDENT PARAMETERS		#
+#########################################
+
+# The CPU. There is no I/D split in the sense the PDP-11 ports mean: on a 286
+# code and data are separate segments, which separates them completely, and
+# the kernel runs in one of them at CPL 0. SPLLEVEL values come from
+# sys/i286/cpu.h when it is written; for now they are the PDP-11 ones
+# unchanged, which is wrong in detail and right in shape.
+MACHINE		i286			# this port
+SPLLEVEL	0			# nothing to tune yet: one CPU, no DMA locks
+
+# Clock frequency. The 8253 divides 1.193182MHz down to this, and 2.11BSD's
+# kernel and userland both derive their tick from LINEHZ (kern_clock.c,
+# sys/kern/tty.c, and every timeout). 2.11BSD's GENERIC ships 60Hz, a US
+# PDP-11's line clock. A PC has no line clock: clkstart() (machdep.c) runs
+# the 8253 at this rate, and 100Hz is the rate the machine layer's own
+# driver timeouts are written in (fdc.c, ata.c), so that is what it is.
+LINEHZ		100			# kernel Hz: the 8253's rate
+
+#########################################
+# GENERAL SYSTEM PARAMETERS		#
+#########################################
+
+IDENT		I286			# machine name; bsd/Makefile reads this
+MACHINE		"i286"
+CPU		286
+
+MAXUSERS	4			# 2.11BSD GENERIC ships 4. Each user costs
+					# a proc, a u area and a page of
+					# swap map; 2.11BSD's own sizing was
+					# for a 4MB PDP-11. Raise when
+					# phase 1 can show it is safe.
+NBUF		12			# buffers. GENERIC has 32, but the 1K
+					# buffers are in the 64K data segment
+					# (startup(), machdep.c), and 12 is what
+					# leaves room in it; docs/PORT.md 3.3.
+
+# Where the kernel is loaded from. /boot passes this in; the machine layer's
+# stage 1 (bsd/sys/i286/boot286.asm) loads the kernel to 0x10000 and hands the
+# data paragraph over in BX:DL, which is where the linker read the entry point
+# and the data segment's paragraph from (bsd/Makefile, tools/exehdr.sh).
+BOOTDEV		fd0			# the raw boot floppy
+
+# Timezone, in minutes west of GMT. There is no RTC wired up in the machine
+# layer yet: 2.11BSD's clock.c reads the TODR/NIC TOD registers, which is a
+# PDP-11 device. The 286 port needs the MC146818 (the PC real-time clock) or
+# the CMOS, which is phase 1 work - see docs/PORT.md, "Time".
+TIMEZONE	480			# PST
+DST		1			# daylight saving, as 2.11BSD counts it
+
+# Devices: how many of each this machine has, as 2.11BSD's GENERIC counts
+# them (NRK, NXPD, ...). tools/mkconf.sh writes each count into the header
+# the driver and sys/i286/conf.c include - NFD into fd.h, NHD into hd.h -
+# as sys/conf/config did. A count of 0 configures the driver out: its
+# switch entries stay, pointing at nodev, so no major number moves.
+#
+# The majors are conf.c's: block 0 is fd, 1 is hd; character 4 and 5 are
+# their raw devices. A disk's minor is upstream's dkminor(unit, partition),
+# and without a label each disk is one partition, 'a', the whole of it -
+# makedev(0,0) is fd0a, makedev(0,8) fd1a, makedev(1,0) hd0a.
+NFD		2		# floppies on the NEC765: fd0 (the boot
+				# floppy) and fd1; fdc.c, through blk.c
+NHD		1		# IDE disk, the primary master, polled
+				# PIO; ata.c, through blk.c
+
+# The one IDE disk's BSD partition layout: hd0a is root, hd0b is swap,
+# and the pipe device uses the root filesystem.
+NBK		0		# line disciplines and pseudo-devices the
+NINGRES		0		# port does not configure: their count
+NPTY		0		# headers say so, as config wrote them
+NSL		0
+NTB		0
+ROOTDEV		makedev(1,0)		# hd0a: tools/mkfs211.py makes it
+SWAPDEV		makedev(1,1)		# hd0b
+PIPEDEV		makedev(1,0)
+
+# The console, character major 0, is always configured: the VGA text
+# screen (bsd/sys/i286/cons.c) and the 8042 keyboard (bsd/sys/i286/kbd.c),
+# when the tty layer joins them into a terminal.
+
+# No dump. A kernel this size on a machine this small has nowhere to put a
+# crash dump, and 2.11BSD's dump path assumes a swap device.
+DUMPDEV		NODEV
+DUMPLO		0
+DUMPROUTINE	nulldev
+
+# No networking yet. 2.11BSD's net code is 9k lines and wants a device driver
+# for something with a DMA-capable interface controller; the SLiRP or NE2000
+# QEMU emulates is the obvious candidate, but it is not phase 1.
+INET		NO

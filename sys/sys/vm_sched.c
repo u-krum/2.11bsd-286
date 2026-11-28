@@ -14,6 +14,12 @@
 #include "kernel.h"
 #include "systm.h"
 
+/* 286 port: kernel.h's, vmmeter.h's and vmsystm.h's, defined here
+ * (BUG-35). */
+short	avenrun[3];		/* load average */
+struct	vmtotal total;
+size_t	freemem;		/* remaining clicks of free memory */
+
 #define	MINFINITY	-32767		/* minus infinity */
 
 int	maxslp = MAXSLP;

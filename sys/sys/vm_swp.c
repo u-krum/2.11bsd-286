@@ -50,10 +50,10 @@ swap(blkno, coreaddr, count, rdflg)
 			tcount = 01700;
 		bp->b_bcount = ctob(tcount);
 		bp->b_blkno = blkno;
-		bp->b_un.b_addr = (caddr_t)(coreaddr<<6);
-		bp->b_xmem = (coreaddr>>10) & 077;
+		bp->b_phys = (long)coreaddr << 6;
+		bp->b_un.b_addr = (caddr_t)loint(bp->b_phys);
 		trace(TR_SWAPIO);
-		(*bdevsw[major(swapdev)].d_strategy)(bp);
+		hdstrategy(bp);
 		s = splbio();
 		while ((bp->b_flags & B_DONE) == 0)
 			sleep((caddr_t)bp, PSWP);
@@ -141,10 +141,7 @@ physio(strat, bp, dev, rw, uio)
 			error = EFAULT;
 			break;
 		}
-		if (u.u_sep)
-			ts = 0;
-		else
-			ts = (u.u_tsize + 127) & ~0177;
+		ts = (u.u_tsize + 127) & ~0177;
 		nb = ((int)iov->iov_base >> 6) & 01777;
 		/*
 		 * Check overlap with text. (ts and nb now
@@ -178,9 +175,11 @@ physio(strat, bp, dev, rw, uio)
 			bp->b_flags = B_BUSY|B_PHYS|B_INVAL|rw;
 			bp->b_dev = dev;
 			nb = ((int)iov->iov_base >> 6) & 01777;
-			ts = (u.u_sep ? UDSA : UISA)[nb >> 7] + (nb & 0177);
-			bp->b_un.b_addr = (caddr_t)((ts << 6) + ((int)iov->iov_base & 077));
-			bp->b_xmem = (ts >> 10) & 077;
+			/* 286: the process descriptor supplies physical bytes. */
+			bp->b_phys = (long)u.u_segd[USEG_DATA].sd_lobase |
+			    ((long)u.u_segd[USEG_DATA].sd_hibase << 16);
+			bp->b_phys += (u_int)iov->iov_base;
+			bp->b_un.b_addr = (caddr_t)loint(bp->b_phys);
 			bp->b_blkno = uio->uio_offset >> PGSHIFT;
 			bp->b_bcount = iov->iov_len;
 			c = bp->b_bcount;

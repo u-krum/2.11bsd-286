@@ -85,7 +85,7 @@ struct dkdevice {
 	int	dk_copenmask;		/* character devices open */
 	int	dk_openmask;		/* composite (bopen|copen) */
 	int	dk_flags;		/* label state   see below */
-	memaddr	dk_label;		/* sector containing label */
+	caddr_t	dk_label;		/* disk label in the shared data segment */
 	struct	partition dk_parts[MAXPARTITIONS];	/* inkernel portion */
 };
 

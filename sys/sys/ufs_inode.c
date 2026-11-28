@@ -33,6 +33,9 @@ union ihead {				/* inode LRU cache, stolen */
 
 struct inode *ifreeh, **ifreet;
 
+/* 286 port: inode.h declares this; it is defined here, once (BUG-35). */
+u_short	nextinodeid;		/* unique id generator */
+
 /*
  * Initialize hash links for inodes
  * and build inode free list.
@@ -637,7 +640,9 @@ indirtrunc(ip, bn, lastbn, level, aflags)
 			return;
 		}
 		cpy = geteblk();
-		copy(bftopaddr(bp), bftopaddr(cpy), btoc(DEV_BSIZE));
+		/* 286 port: both buffers are in the data segment, so this is
+		 * a bcopy, not a copy() of clicks of physical memory. */
+		bcopy(bp->b_un.b_addr, cpy->b_un.b_addr, DEV_BSIZE);
 		bap = (daddr_t *)mapin(bp);
 		bzero((caddr_t)&bap[last + 1],
 		    (u_int)(NINDIR - (last + 1)) * sizeof(daddr_t));

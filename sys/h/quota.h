@@ -147,7 +147,6 @@ struct	dqwarn {
 };
 
 #if defined(KERNEL) && defined(QUOTA) && !defined(SUPERVISOR)
-#include "../machine/seg.h"
 
 struct	qhash {
 	struct	qhash *qh_forw;
@@ -159,11 +158,13 @@ struct	dqhead {
 	struct	dqhead *dqh_back;
 };
 
-#define	QUOTAMAP()	mapseg5(quotreg, quotdesc)
-#define	QUOTAUNMAP()	normalseg5()
+/*
+ * 286: the quota tables are in the shared data segment, not mapped through
+ * PDP-11 kernel segment 5, so mapping them is a no-op.
+ */
+#define	QUOTAMAP()
+#define	QUOTAUNMAP()
 
-memaddr	quotreg;
-u_short	quotdesc;
 struct	dquot **ix_dquot;
 
 #define	NQHASH		16	/* small power of 2 */

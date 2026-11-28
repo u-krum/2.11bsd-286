@@ -22,25 +22,14 @@ unsigned int	a_unused;	/* not used */
 unsigned int	a_flag; 	/* relocation info stripped */
 };
 
-#define	NOVL	15		/* number of overlays */
-struct	ovlhdr {
-	int	max_ovl;	/* maximum overlay size */
-unsigned int	ov_siz[NOVL];	/* size of i'th overlay */
-};
-
 /*
- * eXtended header definition for use with the new macros in a.out.h
-*/
-struct	xexec {
-	struct	exec	e;
-	struct	ovlhdr	o;
-	};
-
+ * 286: no overlays. The PDP-11's overlay header (struct ovlhdr), the
+ * extended header that carried it (struct xexec) and the overlay magic
+ * numbers 0405, 0430 and 0431 are not part of the port. A 286 process always
+ * has separate code and data segments, the shape of A_MAGIC3.
+ */
 #define	A_MAGIC1	0407	/* normal */
 #define	A_MAGIC2	0410	/* read-only text */
 #define	A_MAGIC3	0411	/* separated I&D */
-#define	A_MAGIC4	0405	/* overlay */
-#define	A_MAGIC5	0430	/* auto-overlay (nonseparate) */
-#define	A_MAGIC6	0431	/* auto-overlay (separate) */
 
 #endif

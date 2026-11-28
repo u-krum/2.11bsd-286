@@ -38,6 +38,11 @@ union nchash {
 #define	nch_forw	nch_chain[0]
 #define	nch_back	nch_chain[1]
 
+/*
+ * 286 port: the name cache (namecache[nchsize], allocated by startup()) is
+ * in the shared data segment, not mapped in through kernel segment 5 with
+ * nmidesc, so every saveseg5()/mapseg5()/restorseg5() around its use is gone.
+ */
 struct	namecache *nchhead, **nchtail;	/* LRU chain pointers */
 struct	nchstats nchstats;		/* cache effectiveness statistics */
 
@@ -143,7 +148,6 @@ register int i;
 	int flag;			/* op ie, LOOKUP, CREATE, or DELETE */
 	off_t enduseful;		/* pointer past last used dir slot */
 	char	path[MAXPATHLEN];	/* current path */
-	segm	seg5;			/* save area for kernel seg5 */
 
 	lockparent = ndp->ni_nameiop & LOCKPARENT;
 	docache = (ndp->ni_nameiop & NOCACHE) ^ NOCACHE;
@@ -245,8 +249,6 @@ dirloop2:
 	 * holding long names (which would either waste space, or
 	 * add greatly to the complexity).
 	 */
-	saveseg5(seg5);
-	mapseg5(nmidesc.se_addr, nmidesc.se_desc);
 	if (ndp->ni_dent.d_namlen > NCHNAMLEN) {
 		nchstats.ncs_long++;
 		makeentry = 0;
@@ -299,15 +301,11 @@ dirloop2:
 				if (pdp == dp)
 					dp->i_count++;
 				else if (isdotdot) {
-					restorseg5(seg5);
 					IUNLOCK(pdp);
 					igrab(dp);
-					mapseg5(nmidesc.se_addr,nmidesc.se_desc);
 				} else {
-					restorseg5(seg5);
 					igrab(dp);
 					IUNLOCK(pdp);
-					mapseg5(nmidesc.se_addr,nmidesc.se_desc);
 				}
 
 				/*
@@ -316,17 +314,14 @@ dirloop2:
 				 * for it to be locked.
 				 */
 				if (ncp->nc_id != ncp->nc_ip->i_id) {
-					restorseg5(seg5);
 					iput(dp);
 					ILOCK(pdp);
-					mapseg5(nmidesc.se_addr,nmidesc.se_desc);
 					dp = pdp;
 					nchstats.ncs_falsehits++;
 				} else {
 					ndp->ni_dent.d_ino = dp->i_number;
 					/* ni_dent.d_reclen is garbage ... */
 					nchstats.ncs_goodhits++;
-					restorseg5(seg5);
 					goto haveino;
 				}
 			}
@@ -354,7 +349,6 @@ dirloop2:
 			ncp = NULL;
 		}
 	}
-	restorseg5(seg5);
 
 	/*
 	 * Suppress search for slots unless creating
@@ -730,8 +724,6 @@ found:
 		 * Free the cache slot at head of lru chain.
 		 */
 		if (ncp = nchhead) {
-			saveseg5(seg5);
-			mapseg5(nmidesc.se_addr, nmidesc.se_desc);
 			/* remove from lru chain */
 			*ncp->nc_prev = ncp->nc_nxt;
 			if (ncp->nc_nxt)
@@ -756,7 +748,6 @@ found:
 			nchtail = &ncp->nc_nxt;
 			/* and insert on hash chain */
 			insque(ncp, nhp);
-			restorseg5(seg5);
 		}
 	}
 
@@ -1211,10 +1202,7 @@ nchinit()
 {
 	register union nchash *nchp;
 	register struct namecache *ncp;
-	segm	seg5;
 
-	saveseg5(seg5);
-	mapseg5(nmidesc.se_addr,nmidesc.se_desc);
 	nchhead = 0;
 	nchtail = &nchhead;
 	for (ncp = namecache; ncp < &namecache[nchsize]; ncp++) {
@@ -1230,7 +1218,6 @@ nchinit()
 		nchp->nch_head[0] = nchp;
 		nchp->nch_head[1] = nchp;
 	}
-	restorseg5(seg5);
 }
 
 /*
@@ -1245,10 +1232,7 @@ nchinval(dev)
 	register dev_t dev;
 {
 	register struct namecache *ncp, *nxtcp;
-	segm	seg5;
 
-	saveseg5(seg5);
-	mapseg5(nmidesc.se_addr,nmidesc.se_desc);
 	for (ncp = nchhead; ncp; ncp = nxtcp) {
 		nxtcp = ncp->nc_nxt;
 		if (ncp->nc_ip == NULL ||
@@ -1277,7 +1261,6 @@ nchinval(dev)
 		nxtcp->nc_prev = &ncp->nc_nxt;
 		nchhead = ncp;
 	}
-	restorseg5(seg5);
 }
 
 /*
@@ -1286,11 +1269,7 @@ nchinval(dev)
 cacheinvalall()
 {
 	register struct namecache *ncp, *encp = &namecache[nchsize];
-	segm	seg5;
 
-	saveseg5(seg5);
-	mapseg5(nmidesc.se_addr, nmidesc.se_desc);
 	for (ncp = namecache; ncp < encp; ncp++)
 		ncp->nc_id = 0;
-	restorseg5(seg5);
 }

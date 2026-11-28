@@ -58,6 +58,11 @@
 #include <machine/cpu.h>
 #include <conf.h>
 
+/* 286 port: kernel.h's, defined here (BUG-35). */
+long	hostid;
+char	hostname[MAXHOSTNAMELEN];
+int	hostnamelen;
+
 sysctlfn kern_sysctl;
 sysctlfn hw_sysctl;
 #ifdef DEBUG
@@ -986,11 +991,28 @@ fill_from_u(p, rup, ttp, tdp)
 		}
 	if	(p->p_flag & SLOAD)
 		{
-		mapseg5(p->p_addr, (((USIZE - 1) << 8) | RO));
-		ttyd = ((struct user *)SEG5)->u_ttyd;
-		ttyp = ((struct user *)SEG5)->u_ttyp;
-		ruid = ((struct user *)SEG5)->u_ruid;
-		normalseg5();
+		/*
+		 * 286 port: the running process's u area is `u'; any other
+		 * is in core at p_addr, outside the data segment, and its
+		 * fields are copied out of it, not mapped in (vm286.c).
+		 */
+		if	(p == u.u_procp)
+			{
+			ttyd = u.u_ttyd;
+			ttyp = u.u_ttyp;
+			ruid = u.u_ruid;
+			}
+		else
+			{
+			long	pa = (long)p->p_addr << 6;
+
+			kcopyin(pa + offsetof(struct user, u_ttyd),
+				(caddr_t)&ttyd, sizeof (ttyd));
+			kcopyin(pa + offsetof(struct user, u_ttyp),
+				(caddr_t)&ttyp, sizeof (ttyp));
+			kcopyin(pa + offsetof(struct user, u_ruid),
+				(caddr_t)&ruid, sizeof (ruid));
+			}
 		}
 	else
 		{

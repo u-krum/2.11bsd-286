@@ -69,10 +69,12 @@ struct	namecache {
 	char	nc_name[NCHNAMLEN];	/* segment name */
 };
 #if	defined(KERNEL) && !defined(SUPERVISOR)
+/*
+ * 286: the name cache is in the shared data segment. The PDP-11 mapped it
+ * through kernel segment 5 with the descriptor nmidesc.
+ */
 struct	namecache *namecache;
 int	nchsize;
-#include <machine/seg.h>
-segm	nmidesc;
 #endif
 
 /*

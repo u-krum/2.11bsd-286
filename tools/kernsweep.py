@@ -52,10 +52,18 @@ def stage(cmd):
 def compile_one(bsd, path, work):
     base = os.path.splitext(os.path.basename(path))[0]
     w = os.path.join(work, base)
-    inc = ["-I" + os.path.join(bsd, "include", "sys"),
-           "-I" + os.path.join(bsd, "build", "gen"),
-           "-I" + os.path.join(bsd, "include"),
-           "-I" + os.path.dirname(path)]
+    legacy_inc = os.path.join(bsd, "include", "sys")
+    if os.path.isdir(legacy_inc):
+        inc = ["-I" + legacy_inc,
+               "-I" + os.path.join(bsd, "build", "gen"),
+               "-I" + os.path.join(bsd, "include"),
+               "-I" + os.path.dirname(path)]
+    else:
+        inc = ["-I" + os.path.join(bsd, "build", "include"),
+               "-I" + os.path.join(bsd, "h"),
+               "-I" + bsd,
+               "-I" + os.path.join(bsd, "build", "gen"),
+               "-I" + os.path.dirname(path)]
     cmds = [
         [CPP, "-P", "-DKERNEL"] + inc + [path, w + ".i"],
         [C0, w + ".i", w + ".1", w + ".2"],
@@ -79,8 +87,11 @@ def main():
     bsd = os.path.abspath(a.bsd)
     work = a.k or tempfile.mkdtemp(prefix="kernsweep.")
     os.makedirs(work, exist_ok=True)
+    dirs = DIRS
+    if not os.path.isdir(os.path.join(bsd, "include", "sys")):
+        dirs = ["i286", "sys", "build/gen"]
     srcs = []
-    for d in DIRS:
+    for d in dirs:
         p = os.path.join(bsd, d)
         srcs += [os.path.join(p, n) for n in sorted(os.listdir(p))
                  if n.endswith(".c")]

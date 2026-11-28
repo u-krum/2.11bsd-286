@@ -21,7 +21,6 @@
 #include "fcntl.h"
 #include "vm.h"
 #include "clist.h"
-#include "uba.h"
 #include "reboot.h"
 #include "systm.h"
 #include "kernel.h"
@@ -35,6 +34,12 @@
 int	netoff = 1;
 int	cmask = CMASK;
 int	securelevel;
+/*
+ * 286 port: nswap and rootdir, which systm.h and inode.h declare, are
+ * defined here, where main() sets them.
+ */
+u_int	nswap;			/* size of swap space */
+struct	inode *rootdir;		/* pointer to inode of root directory */
 
 extern	size_t physmem;
 extern	struct	mapent _coremap[];
@@ -70,7 +75,19 @@ main()
 	 * set up system process 0 (swapper)
 	 */
 	p = &proc[0];
-	p->p_addr = *ka6;
+	/*
+	 * 286 port: the PDP-11's u area is the click kernel segment 6 maps
+	 * (*ka6). The running process's is at a fixed place in the data
+	 * segment, and each process has USIZE clicks of core that a switch
+	 * copies it to and from (sys/i286/vm286.c); this is process 0's.
+	 */
+	{
+		extern memaddr ucur;
+
+		p->p_addr = ucur = malloc(coremap, USIZE);
+		if (p->p_addr == 0)
+			panic("u area");
+	}
 	p->p_stat = SRUN;
 	p->p_flag |= SLOAD|SSYS;
 	p->p_nice = NZERO;
@@ -98,7 +115,7 @@ main()
 	ihinit();
 	bhinit();
 	binit();
-	ubinit();
+	/* 286 port: no Unibus map to initialize (no ubinit()) */
 #ifdef QUOTA
 	QUOTAMAP();
 	qtinit();
@@ -118,7 +135,8 @@ main()
  * passed thru from /boot but would only greatly confuse the rest of the kernel.
 */
 	i = major(bootdev);
-	if	((bdevsw[i].d_strategy != nodev) && !(boothowto & RB_DFLTROOT))
+	if	(bootdev != NODEV &&	/* 286 port: see below */
+		 (bdevsw[i].d_strategy != nodev) && !(boothowto & RB_DFLTROOT))
 		{
 		rootdev = makedev(i, minor(bootdev) & 077);
 		swapdev = rootdev | 1;	/* partition 'b' */
@@ -146,7 +164,9 @@ main()
  * do not support alternate controller booting always attach the first
  * (primary) CSR and do not expect an argument to be passed.
 */
-	(void)(*bdevsw[major(bootdev)].d_root)(bootcsr);
+	/* 286 port: the loader passes no boot device (bootdev is NODEV) */
+	if (bootdev != NODEV)
+		(void)(*bdevsw[major(bootdev)].d_root)(bootcsr);
 	(void)(*bdevsw[major(swapdev)].d_root)((caddr_t) 0);	/* XXX */
 
 /*
@@ -267,7 +287,12 @@ bhinit()
 		bp->b_forw = bp->b_back = (struct buf *)bp;
 }
 
-memaddr	bpaddr;		/* physical click-address of buffers */
+/*
+ * 286 port: the buffers are in the data segment (sys/i286/machdep.c), so
+ * this is their address there; the PDP-11 kept a physical click address
+ * and mapped each buffer in through kernel segment 5 (b_xmem).
+ */
+caddr_t	bpaddr;
 /*
  * Initialize the buffer I/O system by freeing
  * all buffers and setting all device buffer lists to empty.
@@ -277,17 +302,16 @@ binit()
 {
 	register struct buf *bp;
 	register int i;
-	long paddr;
+	caddr_t paddr;		/* 286 port: a data segment address */
 
 	for (bp = bfreelist; bp < &bfreelist[BQUEUES]; bp++)
 		bp->b_forw = bp->b_back = bp->av_forw = bp->av_back = bp;
-	paddr = ((long)bpaddr) << 6;
+	paddr = bpaddr;
 	for (i = 0; i < nbuf; i++, paddr += MAXBSIZE) {
 		bp = &buf[i];
 		bp->b_dev = NODEV;
 		bp->b_bcount = 0;
-		bp->b_un.b_addr = (caddr_t)loint(paddr);
-		bp->b_xmem = hiint(paddr);
+		bp->b_un.b_addr = paddr;
 		binshash(bp, &bfreelist[BQ_AGE]);
 		bp->b_flags = B_BUSY|B_INVAL;
 		brelse(bp);

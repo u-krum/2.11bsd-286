@@ -197,14 +197,14 @@ xalloc(ip, ep)
 	}
 	xp->x_flag = XLOAD|XLOCK;
 	ts = btoc(ep->a_text);
-	if (u.u_ovdata.uo_ovbase)
-		xp->x_size = u.u_ovdata.uo_ov_offst[NOVL];
-	else
-		xp->x_size = ts;
-	if ((xp->x_daddr = malloc(swapmap, (size_t)ctod(xp->x_size))) == NULL) {
-		swkill(u.u_procp, "xalloc");
-		return;
-	}
+	/* 286 port: no overlays (exec.h), so the text is a_text alone. */
+	xp->x_size = ts;
+	/*
+	 * 286 port: there is no swap device, so no swap copy of the text;
+	 * its file is the copy. A text stays in core while it is cached,
+	 * and xuncore() forgets it, not swaps it, to free that core.
+	 */
+	xp->x_daddr = 0;
 	xp->x_count = 1;
 	xp->x_ccount = 0;
 	xp->x_iptr = ip;
@@ -215,30 +215,10 @@ xalloc(ip, ep)
 	xexpand(xp);
 	estabur(ts, (u_int)0, (u_int)0, 0, RW);
 	offset = sizeof(struct exec);
-	if (u.u_ovdata.uo_ovbase)
-		offset += (NOVL + 1) * sizeof(u_int);
 	u.u_procp->p_flag |= SLOCK;
 	u.u_error = rdwri(UIO_READ, ip, (caddr_t)0, ep->a_text & ~1,
 			offset, UIO_USERISPACE, IO_UNIT, (int *)0);
 
-	if (u.u_ovdata.uo_ovbase) {	/* read in overlays if necessary */
-		register int i;
-
-		offset += (off_t)(ep->a_text & ~1);
-		for (i = 1; i <= NOVL; i++) {
-			u.u_ovdata.uo_curov = i;
-			count = ctob(u.u_ovdata.uo_ov_offst[i] - u.u_ovdata.uo_ov_offst[i-1]);
-			if (count) {
-				choverlay(RW);
-				u.u_error = rdwri(UIO_READ, ip,
-				    (caddr_t)(ctob(stoc(u.u_ovdata.uo_ovbase))),
-					count, offset, UIO_USERISPACE,
-					IO_UNIT, (int *)0);
-				offset += (off_t) count;
-			}
-		}
-	}
-	u.u_ovdata.uo_curov = 0;
 	u.u_procp->p_flag &= ~SLOCK;
 	xp->x_flag |= XWRIT;
 	xp->x_flag &= ~XLOAD;
@@ -253,22 +233,20 @@ xalloc(ip, ep)
 xexpand(xp)
 	register struct text *xp;
 {
+	/*
+	 * 286 port: with no swap device a text out of core is out of the
+	 * text table too (xuncore()), so this is always a new load; and with
+	 * no core for it, the process is killed rather than swapped out.
+	 */
+	if ((xp->x_flag & XLOAD) == 0)
+		panic("xexpand");
 	if ((xp->x_caddr = malloc(coremap, xp->x_size)) != NULL) {
-		if ((xp->x_flag & XLOAD) == 0)
-			swap(xp->x_daddr, xp->x_caddr, xp->x_size, B_READ);
 		xp->x_ccount++;
 		XUNLOCK(xp);
 		return;
 	}
-	if (setjmp(&u.u_ssave)) {
-		sureg();
-		return;
-	}
-	swapout(u.u_procp, X_FREECORE, X_OLDSIZE, X_OLDSIZE);
 	XUNLOCK(xp);
-	u.u_procp->p_flag |= SSWAP;
-	swtch();
-	/* NOTREACHED */
+	swkill(u.u_procp, "xexpand");
 }
 
 /*
@@ -311,10 +289,8 @@ xccdec(xp)
 		return;
 	X_LOCK(xp);
 	if (--xp->x_ccount == 0) {
-		if (xp->x_flag & XWRIT) {
-			swap(xp->x_daddr, xp->x_caddr, xp->x_size, B_WRITE);
-			xp->x_flag &= ~XWRIT;
-		}
+		/* 286 port: no swap copy to write */
+		xp->x_flag &= ~XWRIT;
 		mfree(coremap, xp->x_size, xp->x_caddr);
 		xp->x_caddr = NULL;
 	}
@@ -350,7 +326,8 @@ xuntext(xp)
 	if (xp->x_count == 0) {
 		ip = xp->x_iptr;
 		xp->x_iptr = NULL;
-		mfree(swapmap, ctod(xp->x_size), xp->x_daddr);
+		if (xp->x_daddr)	/* 286 port: none (xalloc()) */
+			mfree(swapmap, ctod(xp->x_size), xp->x_daddr);
 		if (xp->x_caddr)
 			mfree(coremap, xp->x_size, xp->x_caddr);
 		ip->i_flag &= ~ITEXT;
@@ -367,24 +344,22 @@ xuntext(xp)
 xuncore(size)
 	register size_t size;
 {
-	register struct text *xp;
+	register struct text *xp, *nxp;
+	size_t freed;
 
-	for (xp = xhead; xp; xp = xp->x_forw) {
-		if (!xp->x_iptr)
+	/*
+	 * 286 port: an unused text's core is its only copy in the system
+	 * (xalloc()), so it is forgotten, and read from its file again by
+	 * the next exec, rather than swapped out.
+	 */
+	for (xp = xhead; xp; xp = nxp) {
+		nxp = xp->x_forw;
+		if (!xp->x_iptr || xp->x_ccount || !xp->x_caddr ||
+		    xp->x_count || (xp->x_flag & XLOCK))
 			continue;
-		X_LOCK(xp);
-		if (!xp->x_ccount && xp->x_caddr) {
-			if (xp->x_flag & XWRIT) {
-				swap(xp->x_daddr, xp->x_caddr, xp->x_size, B_WRITE);
-				xp->x_flag &= ~XWRIT;
-			}
-			mfree(coremap, xp->x_size, xp->x_caddr);
-			xp->x_caddr = NULL;
-			if (xp->x_size >= size) {
-				XUNLOCK(xp);
-				return;
-			}
-		}
-		XUNLOCK(xp);
+		freed = xp->x_size;
+		xuntext(xp);
+		if (freed >= size)
+			return;
 	}
 }

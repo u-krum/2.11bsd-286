@@ -245,7 +245,94 @@ The object format and the linker are in [OBJECT.md](OBJECT.md): a BSD286
 object of sections, symbols and 286 relocations, and a linker that places
 whole modules in code segments.
 
-## 8. Not covered here
+## 8. Kernel and libc interfaces
+
+### System calls
+
+User code enters the kernel with `int 0x80`, through a DPL 3 trap gate.
+`ax` holds the syscall number. The arguments are at `user SP + 2`: the
+software stub is a near C function, so its return address is at the
+current SP and the right-to-left argument list is immediately above it.
+The trap path copies the number of words the selected syscall declares
+from that user-stack address into `u.u_arg`.
+
+On success the kernel writes the primary result to `ax`, a second result
+to `dx` when the call has one, and clears carry. On failure it sets carry
+and writes the 2.11BSD error number to `ax`; the C library writes that
+number to `errno` and returns -1. `EJUSTRETURN` leaves the saved registers
+alone. `ERESTART` moves the saved IP back over the two-byte `int 0x80`.
+
+`fork` returns the other process's ID in `ax` to both, and `dx` says
+which one this is: 1 in the child, 0 in the parent (the non-PDP-11 path
+of `sys/kern_fork.c`); the wrapper returns 0 in the child. `pipe` returns
+the two descriptors in `ax` and `dx`.
+
+A caught signal is delivered through a trampoline in the program that
+libc hands the kernel as `sigaction`'s first argument (the kernel's
+`sigaction` takes it before the signal number, `sys/kern_sig2.c`). The
+kernel (`sys/i286/machdep.c`, `sendsig`) pushes a frame on the user
+stack, the handler's arguments (signal number, code, and a pointer to
+the saved context) above the context itself, and resumes the process at
+the trampoline with the handler's address in `ax`. The trampoline calls
+`ax`, then makes `sigreturn` with the context's address, which restores
+every register and flag (and refuses a context that would set IOPL or
+NT). `user/sys.s` is the reference for all of this.
+
+The gate, the trap handler, and libc's wrappers are the only places that
+know this convention. User code and kernel syscall bodies continue to use
+the ordinary §4 C call ABI.
+
+### Non-local jumps
+
+`si`, `di`, and `bp` are callee-saved, so `setjmp` must save them along
+with `sp` and the return IP. A user `jmp_buf` contains:
+
+```
+word 0  bp
+word 1  sp after the call to setjmp
+word 2  return IP
+word 3  si
+word 4  di
+word 5  signal-mask low word
+word 6  signal-mask high word
+words 7..9 reserved
+```
+
+`longjmp` substitutes 1 for a zero value, restores the registers and mask,
+and jumps to the saved IP in the current code segment.
+
+The kernel's `label_t` is eleven words:
+
+```
+bp, sp, return IP, si, di, return CS, cross-call depth,
+the four words of the shadow frame at depth - 1
+```
+
+The kernel form includes the code selector because a label may be
+resumed in another code segment, and the cross-segment state because the
+stubs `ld` generates for calls between segments keep their returns in a
+shadow stack (OBJECT.md section 5): `_xcall_depth`, and 40 eight-byte
+frames in `_xcall_frames`, 322 bytes the kernel keeps in its u area and
+switches with it. A `setjmp` reached through a stub has its own return
+in the frame at depth - 1, which later calls at that depth overwrite
+before the `longjmp`; the label keeps a copy and `longjmp` puts it back.
+(Reached directly, the frame there belongs to an outer call that is
+still live, and the copy is the words already there.)
+
+### Software floating-point state and signals
+
+The helpers' state from `fltstate` through `fltstate_end` is one
+100-byte contiguous BSS range in every linked user program. The
+executable header records its offset and size. Before delivering a signal
+handler, the kernel saves that user-data range in the process's signal
+frame; `sigreturn` restores it after validating the frame. This is a
+requirement, not a best-effort optimization: a handler may perform
+floating point while it interrupts a floating expression, a helper, or
+another helper call.
+
+`label_t`, `setjmp`, and `longjmp` do not save this range. A normal
+non-local jump deliberately leaves the helper state as it was at the
+jump, matching the PDP-11 behavior described below.
 
 One consequence of §5 to keep in mind for these: the accumulators, the
 helpers' results (`fres`, `fcmpres`, `fptr`) and the helpers' own work
@@ -260,11 +347,4 @@ the PDP-11's reference to `fltused`, which is how upstream's libc chose
 the `printf` that formats floating point. Porting that `printf` needs
 another way to choose, or to always include it.
 
-- The system call interface: how a program reaches the kernel (the machine
-  layer already has gate `0x80` at DPL 3), and how arguments and `errno`
-  come back.
-- The kernel's segment layout and stub generation, which follow the earlier
-  port.
-- `setjmp`/`longjmp` and `label_t`, which follow from §3 and §4 and are
-  written with libc.
 - Profiling (`mcount`).

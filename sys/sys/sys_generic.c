@@ -21,6 +21,9 @@
 #include "kernel.h"
 #include "systm.h"
 
+/* 286 port: systm.h's, defined here (BUG-35). */
+int	selwait;
+
 /* 
  * this is consolidated here rather than being scattered all over the
  * place.  the socketops table has to be in kernel space, but since

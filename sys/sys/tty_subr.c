@@ -12,6 +12,10 @@
 #include "ioctl.h"
 #include "tty.h"
 
+/* 286 port: clist.h's free list, defined here (BUG-35). */
+struct	cblock *cfreelist;
+int	cfreecount;
+
 #ifdef UCB_CLIST
 /*
  *  Modification to move clists out of kernel data space.

@@ -6,21 +6,21 @@
  *	@(#)param.c	2.2 (2.11BSD GTE) 1997/2/14
  */
 
-#include "../h/param.h"
-#include "../h/systm.h"
-#include "../h/buf.h"
-#include "../h/time.h"
-#include "../h/resource.h"
-#include "../h/proc.h"
-#include "../h/text.h"
-#include "../h/file.h"
-#include "../h/dir.h"
-#include "../h/inode.h"
-#include "../h/fs.h"
-#include "../h/mount.h"
-#include "../h/callout.h"
-#include "../h/map.h"
-#include "../h/clist.h"
+#include "param.h"
+#include "systm.h"
+#include "buf.h"
+#include "time.h"
+#include "resource.h"
+#include "proc.h"
+#include "text.h"
+#include "file.h"
+#include "dir.h"
+#include "inode.h"
+#include "fs.h"
+#include "mount.h"
+#include "callout.h"
+#include "map.h"
+#include "clist.h"
 #include "../machine/seg.h"
 
 /*
@@ -30,6 +30,10 @@
  * the kernel; it should be modified there to suit local taste
  * if necessary.
  *
+ * 286 port: the build (tools/mkconf.sh) substitutes the marked values from
+ * conf/I286 into a copy of this file, as 2.11BSD's sys/conf/config did.
+ * Every table here is in the one data segment the kernel's code segments
+ * share (docs/PORT.md 3.3).
  */
 
 #define	MAXUSERS %MAXUSERS%
@@ -108,7 +112,7 @@ struct map	swapmap[1] = {
 };
 
 #ifdef QUOTA
-#include "../h/quota.h"
+#include "quota.h"
 struct BigQ {
 	struct	quota xquota[NQUOTA];		/* the quotas themselves */
 	struct	dquot *ixdquot[NINODE];		/* 2.11 equiv of i_dquot */
@@ -141,7 +145,10 @@ QUOini()
  * is edited to move these structures from comm to bss (which is last)
  * (see the script :comm-to-bss).  They are in capital letters so that
  * the edit script doesn't find some other occurrence.
+ *
+ * 286 port: there is no mapped range to keep them in, and no edit script;
+ * they are defined under the names the rest of the kernel uses.
  */
-struct proc	PROC[NPROC];
-struct file	FILE[NFILE];
-struct text	TEXT[NTEXT];
+struct proc	proc[NPROC];
+struct file	file[NFILE];
+struct text	text[NTEXT];

@@ -163,9 +163,10 @@ logread(dev, uio, flag)
 			}
 		l = MIN(l, uio->uio_resid);
 		l = MIN(l, sizeof buf);
-		mapseg5(mp->msg_click, (btoc(MSG_BSIZE) << 8) | RW);
-		bcopy(&mp->msg_bufc[mp->msg_bufr], buf, l);
-		normalseg5();
+		/* 286 port: the buffer is in core, outside the data segment,
+		 * and copied through a window (vm286.c), not mapped in
+		 * through segment 5. */
+		kcopyin(((long)mp->msg_click << 6) + mp->msg_bufr, buf, l);
 		error = uiomove(buf, l, uio);
 		if	(error)
 			break;
@@ -285,7 +286,6 @@ logwrt(buf,len,log)
 	int	len;
 	int	log;
 	{
-	segm	s5;
 	register struct msgbuf *mp = &msgbuf[log];
 	struct	logsoftc *lp = &logsoftc[log];
 	register int	infront;
@@ -293,7 +293,6 @@ logwrt(buf,len,log)
 
 	if	(mp->msg_magic != MSG_MAGIC || (len > MSG_BSIZE))
 		return(-1);
-	saveseg5(s5);
 /*
  * Hate to do this but since this can be called from anywhere in the kernel
  * we have to hold off any interrupt service routines so they don't change
@@ -333,9 +332,9 @@ again:		infront = MSG_BSIZE - mp->msg_bufx;
 			}
 		if	(infront > len)
 			infront = len;
-		mapseg5(mp->msg_click, (btoc(MSG_BSIZE) << 8) | RW);  /* XXX */
-		bcopy(buf, &mp->msg_bufc[mp->msg_bufx], infront);
-		restorseg5(s5);
+		/* 286 port: see logread() */
+		kcopyout(buf, ((long)mp->msg_click << 6) + mp->msg_bufx,
+		    infront);
 		mp->msg_bufx += infront;
 		len -= infront;
 		buf += infront;
@@ -359,7 +358,7 @@ register struct msgbuf *mp;
 		if	(!mp->msg_click)
 			return(-1);
 		mp->msg_magic = MSG_MAGIC;
-		mp->msg_bufc = SEG5;
+		mp->msg_bufc = NULL;	/* 286 port: never mapped in */
 		mp->msg_bufx = mp->msg_bufr = 0;
 		}
 	return(0);

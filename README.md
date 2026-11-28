@@ -32,9 +32,10 @@ against what it is expected to do:
 | `c0` | `cc/c0` | 2.11BSD's first pass, retargeted to the 286 |
 | `c1` | `cc/c1` | 2.11BSD's code generator, retargeted: every operator on `char` to `double`, structures, bit-fields; the 2.11BSD kernel's own sources compile |
 | `as` | `cc/as` | the port's assembler: the nasm subset c1 writes, out to a BSD286 object |
-| `ld` | `cc/ld` | the port's linker: one code segment for programs; several for the kernel, without the call stubs yet |
+| `ld` | `cc/ld` | the port's linker: one code segment and a 0411 executable for programs; several code segments for the kernel, with generated stubs between them |
 | runtime | `cc/lib286` | `long` multiply and divide, and IEEE floating point in software |
-| kernel | | next: the earlier port's kernel sources through this toolchain |
+| kernel | `sys` | boots in QEMU from its own root file system and runs `/sbin/init` in user mode: fork, exec, wait, pipes, signals, preemption, sync and halt |
+| user programs | `user` | a crt0, system call stubs, and the boot test's init and programs |
 | libc, userland | | not started |
 | self-hosting | | not started |
 
@@ -54,6 +55,7 @@ On macOS with Homebrew:
 brew install nasm qemu x86_64-elf-binutils open-simh
 make -C cc          # cpp, c0, c1, as, ld
 make -C cc test     # every test
+make -C sys test    # build the kernel and a root disk, and boot it
 ```
 
 `make -C cc test` runs:
@@ -64,7 +66,7 @@ make -C cc test     # every test
 - every floating-point helper against the host's IEEE arithmetic;
 - the 286 test programs in QEMU, built once through nasm and GNU ld and
   once through the port's own `as` and `ld`, each time compared with what
-  the PDP-11 printed: nine written by hand, and some 36,000 generated
+  the PDP-11 printed: ten written by hand, and some 36,000 generated
   cases (`cc/tests286/genops.py`) covering every operator, type and
   operand shape c1 has a code table for.
 
@@ -81,6 +83,8 @@ cc/            the compiler, assembler, linker and runtime; cc/Makefile builds t
   as ld        the port's assembler and linker
   lib286       the runtime: long.s, float.s
   tests286     programs run in QEMU, with the PDP-11's output as expected
+sys/           the kernel: 2.11BSD's sys/sys and sys/h, and i286, the machine layer
+user/          the programs on the boot test's root file system
 docs/          what the parts must agree on
 tools/
   pdp11        the 2.11BSD reference system in SIMH, and how to drive it

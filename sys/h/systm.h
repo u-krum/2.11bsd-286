@@ -63,7 +63,7 @@ int	updlock;		/* lock for sync */
 daddr_t	rablock;		/* block to be read ahead */
 dev_t	rootdev;		/* device of the root */
 dev_t	dumpdev;		/* device to take dumps on */
-long	dumplo;			/* offset into dumpdev */
+daddr_t	dumplo;			/* offset into dumpdev */
 dev_t	swapdev;		/* swapping device */
 dev_t	pipedev;		/* pipe device */
 int	nodev();		/* no device function used in bdevsw/cdevsw */
@@ -73,9 +73,7 @@ extern	int szicode;		/* its size */
 
 daddr_t	bmap();
 
-ubadr_t	clstaddr;		/* UNIBUS virtual address of clists */
 
-extern int	cputype;	/* type of cpu = 40, 44, 45, 60, or 70 */
 
 /*
  * Structure of the system-entry table
@@ -85,6 +83,8 @@ extern struct sysent
 	char	sy_narg;		/* total number of arguments */
 	int	(*sy_call)();		/* handler */
 } sysent[];
+
+extern int	cputype;	/* type of cpu: 286 */
 
 int	noproc;			/* no one is running just now */
 char	*panicstr;
@@ -97,6 +97,5 @@ int	selwait;
 #define	remque(q)	_remque((caddr_t)q)
 #endif
 
-extern	bool_t	sep_id;		/* separate I/D */
 extern	char	regloc[];	/* offsets of saved user registers (trap.c) */
 #endif

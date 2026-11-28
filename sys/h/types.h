@@ -1,7 +1,8 @@
 /*
  * Copyright (c) 1986 Regents of the University of California.
- * All rights reserved.  The Berkeley software License Agreement
- * specifies the terms and conditions for redistribution.
+ * All rights reserved.
+ * The Berkeley software License Agreement specifies the terms and conditions
+ * for redistribution.
  *
  *	@(#)types.h	1.4.1 (2.11BSD) 2000/2/28
  */
@@ -28,12 +29,29 @@ typedef	unsigned int	u_int;
 typedef unsigned long	u_long;		/* see this! unsigned longs at last! */
 typedef	unsigned short	ushort;		/* sys III compat */
 
+/*
+ * long is 32 bits: two 16-bit words, low word at the lower address (the
+ * PDP-11 stores the high word first), 2-byte aligned, returned in dx:ax.
+ * u32 and s32 name that width explicitly for machine-dependent code.
+ */
+typedef	unsigned long	u32;
+typedef	long		s32;
+
 #ifdef pdp11
 typedef	struct	_physadr { short r[1]; } *physadr;
 typedef	struct	label_t	{
 	int	val[8];			/* regs 2-7, __ovno and super SP */
 } label_t;
 #endif
+/*
+ * 286: setjmp-style kernel code saves the three callee-saved registers,
+ * stack pointer and return address; CS, the active cross-call depth and
+ * the shadow frame below it are needed because a resume may land in
+ * another code segment, through a stub (sys/i286/locore.asm).
+ */
+typedef	struct	label_t	{
+	int	val[11];	/* bp, sp, ip, si, di, cs, depth, frame[4] */
+} label_t;
 typedef	struct	_quad { long val[2]; } quad;
 typedef	long	daddr_t;
 typedef	char *	caddr_t;
@@ -59,6 +77,5 @@ typedef	u_short	mode_t;
 
 typedef char	bool_t;		/* boolean */
 typedef u_int	memaddr;	/* core or swap address */
-typedef long	ubadr_t;	/* unibus address */
 
 #endif

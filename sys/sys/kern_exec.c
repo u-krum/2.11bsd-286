@@ -123,12 +123,9 @@ execve()
 
 	switch((int)exdata.ex_exec.a_magic) {
 
+	/* 286 port: plain (0407) and separate (0411) images; exec.h */
 	case A_MAGIC1:
-	case A_MAGIC2:
 	case A_MAGIC3:
-	case A_MAGIC4:
-	case A_MAGIC5:
-	case A_MAGIC6:
 		break;
 
 	default:
@@ -186,16 +183,24 @@ execve()
 
 	/*
 	 * Collect arguments on "file" in swap space.
+	 *
+	 * 286 port: there is no swap device. The arguments are collected in
+	 * core instead, NCARGS of it at bno, a block at a time through one
+	 * buffer, bp, which is copied out to it and back (vm286.c's window
+	 * copies); ARGPA is where block number blk of them is.
 	 */
+#define	ARGBLK		(CLSIZE*NBPG)
+#define	ARGPA(blk)	(((long)bno << 6) + (long)(blk) * ARGBLK)
 	na = 0;
 	ne = 0;
 	nc = 0;
 	cc = 0;
-	bno = malloc(swapmap, ctod((int)btoc(NCARGS + MAXBSIZE)));
+	bno = malloc(coremap, btoc(NCARGS + MAXBSIZE));
 	if (bno == 0) {
 		swkill(u.u_procp, "exec");
 		goto bad;
 	}
+	bp = geteblk();
 	/*
 	 * Copy arguments into file in argdev area.
 	 */
@@ -238,13 +243,11 @@ execve()
 					error = E2BIG;
 					break;
 				}
-				if (bp) {
-					mapout(bp);
-					bdwrite(bp);
-				}
-				cc = CLSIZE*NBPG;
-				bp = getblk(swapdev, dbtofsb(clrnd(bno)) + lblkno(nc));
-				cp = mapin(bp);
+				if (nc)
+					kcopyout(bp->b_un.b_addr,
+					    ARGPA(nc / ARGBLK - 1), ARGBLK);
+				cc = ARGBLK;
+				cp = bp->b_un.b_addr;
 			}
 			if (sharg) {
 				error = copystr(sharg, cp, (unsigned)cc, &len);
@@ -260,39 +263,16 @@ execve()
 		} while (error == ENOENT);
 		if (error) {
 			u.u_error = error;
-			if (bp) {
-				mapout(bp);
-				bp->b_flags |= B_AGE;
-				bp->b_flags &= ~B_DELWRI;
-				brelse(bp);
-			}
-			bp = 0;
-			goto badarg;
+			goto bad;
 		}
 	}
-	if (bp) {
-		mapout(bp);
-		bdwrite(bp);
-	}
-	bp = 0;
+	/* the last, partly filled, block */
+	if (nc)
+		kcopyout(bp->b_un.b_addr, ARGPA((nc - 1) / ARGBLK), ARGBLK);
 	nc = (nc + NBPW-1) & ~(NBPW-1);
 	getxfile(ip, &exdata.ex_exec, nc + (na+4)*NBPW, uid, gid);
-	if (u.u_error) {
-badarg:
-		for (cc = 0;cc < nc; cc += CLSIZE * NBPG) {
-			daddr_t blkno;
-
-			blkno = dbtofsb(clrnd(bno)) + lblkno(cc);
-			if (incore(swapdev,blkno)) {
-				bp = bread(swapdev,blkno);
-				bp->b_flags |= B_AGE;		/* throw away */
-				bp->b_flags &= ~B_DELWRI;	/* cancel io */
-				brelse(bp);
-				bp = 0;
-			}
-		}
+	if (u.u_error)
 		goto bad;
-	}
 	iput(ip);
 	ip = NULL;
 
@@ -316,15 +296,10 @@ badarg:
 		(void) suword((caddr_t)ap, ucp);
 		do {
 			if (cc <= 0) {
-				if (bp) {
-					mapout(bp);
-					brelse(bp);
-				}
-				cc = CLSIZE*NBPG;
-				bp = bread(swapdev, dbtofsb(clrnd(bno)) + lblkno(nc));
-				bp->b_flags |= B_AGE;		/* throw away */
-				bp->b_flags &= ~B_DELWRI;	/* cancel io */
-				cp = mapin(bp);
+				cc = ARGBLK;
+				kcopyin(ARGPA(nc / ARGBLK), bp->b_un.b_addr,
+				    ARGBLK);
+				cp = bp->b_un.b_addr;
 			}
 			error = copyoutstr(cp, (caddr_t)ucp, (unsigned)cc,
 			    &len);
@@ -338,12 +313,6 @@ badarg:
 	}
 	(void) suword((caddr_t)ap, 0);
 	(void) suword((caddr_t)(-NBPW), 0);
-	if (bp) {
-		mapout(bp);
-		bp->b_flags |= B_AGE;
-		brelse(bp);
-		bp = NULL;
-	}
 	execsigs(u.u_procp);
 	for	(cp = u.u_pofile, cc = 0; cc <= u.u_lastfile; cc++, cp++)
 		{
@@ -363,8 +332,8 @@ badarg:
 	 *
 	 * setregs(exdata.ex_exec.a_entry);
 	 */
-	u.u_ar0[PC] = exdata.ex_exec.a_entry & ~01;
-	u.u_fps.u_fpsr = 0;
+	/* 286 port: an entry point may be odd; there is no FP-11 status */
+	u.u_ar0[PC] = exdata.ex_exec.a_entry;
 
 	/*
 	 * Remember file name for accounting.
@@ -376,12 +345,11 @@ badarg:
 		bcopy((caddr_t)ndp->ni_dent.d_name, (caddr_t)u.u_comm, MAXCOMLEN);
 bad:
 	if (bp) {
-		mapout(bp);
 		bp->b_flags |= B_AGE;
 		brelse(bp);
 	}
 	if (bno)
-		mfree(swapmap, ctod((int)btoc(NCARGS + MAXBSIZE)), bno);
+		mfree(coremap, btoc(NCARGS + MAXBSIZE), bno);
 	if (ip)
 		iput(ip);
 }
@@ -426,20 +394,24 @@ execsigs(p)
 /*
  * Read in and set up memory for executed file.
  * u.u_error set on error
+ *
+ * 286 port: a process's data and stack are one 64K segment of core it
+ * keeps from fork to exit (machine/machparam.h), so there is nothing to
+ * allocate here unless it has none, and the text is shared, in a segment
+ * of its own (0411), or is the bottom of the data (0407). There are no
+ * overlays, and no vfork: vfork is fork (kern_fork.c).
  */
 getxfile(ip, ep, nargc, uid, gid)
 	struct inode *ip;
 	register struct exec *ep;
 	int nargc, uid, gid;
 {
-	struct u_ovd sovdata;
 	long lsize;
 	off_t	offset;
 	u_int ds, ts, ss;
-	u_int ovhead[NOVL + 1];
-	int sep, overlay, ovflag, ovmax, resid;
+	int sep;
 
-	overlay = sep = ovflag = 0;
+	sep = 0;
 	switch(ep->a_magic) {
 		case A_MAGIC1:
 			lsize = (long)ep->a_data + ep->a_text;
@@ -452,16 +424,6 @@ getxfile(ip, ep, nargc, uid, gid)
 			break;
 		case A_MAGIC3:
 			sep++;
-			break;
-		case A_MAGIC4:
-			overlay++;
-			break;
-		case A_MAGIC5:
-			ovflag++;
-			break;
-		case A_MAGIC6:
-			sep++;
-			ovflag++;
 			break;
 	}
 
@@ -496,126 +458,52 @@ getxfile(ip, ep, nargc, uid, gid)
 	}
 	ds = btoc(lsize);
 	ss = SSIZE + btoc(nargc);
+	if (estabur(ts, ds, ss, sep, RO))
+		return;
+	if (u.u_procp->p_daddr == 0 && dsalloc_proc(u.u_procp))
+		return;
 
 	/*
-	 * if auto overlay get second header
+	 * clear core at this point, committed to the new image
 	 */
-	sovdata = u.u_ovdata;
-	u.u_ovdata.uo_ovbase = 0;
-	u.u_ovdata.uo_curov = 0;
-	if (ovflag) {
-		u.u_error = rdwri(UIO_READ, ip, ovhead, sizeof(ovhead), 
-			(off_t)sizeof(struct exec), UIO_SYSSPACE, IO_UNIT, &resid);
-		if (resid != 0)
-			u.u_error = ENOEXEC;
-		if (u.u_error) {
-			u.u_ovdata = sovdata;
-			return;
-		}
-		/* set beginning of overlay segment */
-		u.u_ovdata.uo_ovbase = ctos(ts);
+	u.u_prof.pr_scale = 0;
+	xfree();
+	expand(ds, S_DATA);
+	{
+		register u_int numc, startc;
 
-		/* 0th entry is max size of the overlays */
-		ovmax = btoc(ovhead[0]);
-
-		/* set max number of segm. registers to be used */
-		u.u_ovdata.uo_nseg = ctos(ovmax);
-
-		/* set base of data space */
-		u.u_ovdata.uo_dbase = stoc(u.u_ovdata.uo_ovbase +
-		    u.u_ovdata.uo_nseg);
-
-		/*
-		 * Set up a table of offsets to each of the overlay
-		 * segements. The ith overlay runs from ov_offst[i-1]
-		 * to ov_offst[i].
-		 */
-		u.u_ovdata.uo_ov_offst[0] = ts;
-		{
-			register int t, i;
-
-			/* check if any overlay is larger than ovmax */
-			for (i = 1; i <= NOVL; i++) {
-				if ((t = btoc(ovhead[i])) > ovmax) {
-					u.u_error = ENOEXEC;
-					u.u_ovdata = sovdata;
-					return;
-				}
-				u.u_ovdata.uo_ov_offst[i] =
-					t + u.u_ovdata.uo_ov_offst[i - 1];
-			}
-		}
+		startc = btoc(ep->a_data);	/* clear BSS only */
+		if (startc != 0)
+			startc--;
+		numc = ds - startc;
+		clear(u.u_procp->p_daddr + startc, numc);
 	}
-	if (overlay) {
-		if (u.u_sep == 0 && ctos(ts) != ctos(u.u_tsize) || nargc) {
-			u.u_error = ENOMEM;
-			return;
-		}
-		ds = u.u_dsize;
-		ss = u.u_ssize;
-		sep = u.u_sep;
-		xfree();
-		xalloc(ip,ep);
-		u.u_ar0[PC] = ep->a_entry & ~01;
-	} else {
-		if (estabur(ts, ds, ss, sep, RO)) {
-			u.u_ovdata = sovdata;
-			return;
-		}
+	expand(ss, S_STACK);
+	clear(u.u_procp->p_saddr, ss);
+	xalloc(ip, ep);
 
-		/*
-		 * allocate and clear core at this point, committed
-		 * to the new image
-		 */
-		u.u_prof.pr_scale = 0;
-		if (u.u_procp->p_flag & SVFORK)
-			endvfork();
-		else
-			xfree();
-		expand(ds, S_DATA);
-		{
-			register u_int numc, startc;
+	/*
+	 * read in data segment
+	 */
+	estabur(ts, ds, ss, sep, RO);
+	offset = sizeof(struct exec) + ep->a_text;
+	rdwri(UIO_READ, ip, (caddr_t) 0, ep->a_data, offset,
+		UIO_USERSPACE, IO_UNIT, (int *)0);
 
-			startc = btoc(ep->a_data);	/* clear BSS only */
-			if (startc != 0)
-				startc--;
-			numc = ds - startc;
-			clear(u.u_procp->p_daddr + startc, numc);
-		}
-		expand(ss, S_STACK);
-		clear(u.u_procp->p_saddr, ss);
-		xalloc(ip, ep);
-
-		/*
-		 * read in data segment
-		 */
-		estabur((u_int)0, ds, (u_int)0, 0, RO);
-		offset = sizeof(struct exec);
-		if (ovflag) {
-			offset += sizeof(ovhead);
-			offset += (((long)u.u_ovdata.uo_ov_offst[NOVL]) << 6);
-		}
-		else
-			offset += ep->a_text;
-		rdwri(UIO_READ, ip, (caddr_t) 0, ep->a_data, offset,
-			UIO_USERSPACE, IO_UNIT, (int *)0);
-
-		/*
-		 * set SUID/SGID protections, if no tracing
-		 */
-		if ((u.u_procp->p_flag & P_TRACED)==0) {
-			u.u_uid = uid;
-			u.u_procp->p_uid = uid;
-			u.u_groups[0] = gid;
-		} else
-			psignal(u.u_procp, SIGTRAP);
-		u.u_svuid = u.u_uid;
-		u.u_svgid = u.u_groups[0];
-		u.u_acflag &= ~ASUGID;	/* start fresh setuid/gid priv use */
-	}
+	/*
+	 * set SUID/SGID protections, if no tracing
+	 */
+	if ((u.u_procp->p_flag & P_TRACED)==0) {
+		u.u_uid = uid;
+		u.u_procp->p_uid = uid;
+		u.u_groups[0] = gid;
+	} else
+		psignal(u.u_procp, SIGTRAP);
+	u.u_svuid = u.u_uid;
+	u.u_svgid = u.u_groups[0];
+	u.u_acflag &= ~ASUGID;	/* start fresh setuid/gid priv use */
 	u.u_tsize = ts;
 	u.u_dsize = ds;
 	u.u_ssize = ss;
-	u.u_sep = sep;
 	estabur(ts, ds, ss, sep, RO);
 }

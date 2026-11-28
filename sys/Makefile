@@ -1,0 +1,151 @@
+# 2.11BSD kernel for the 80286.
+
+ROOT = ..
+CPP = $(ROOT)/cc/cpp/cpp
+C0 = $(ROOT)/cc/c0/c0
+C1 = $(ROOT)/cc/c1/c1
+AS = $(ROOT)/cc/as/as
+LD = $(ROOT)/cc/ld/ld
+GEN = build/gen/param.c build/gen/ioconf.c build/gen/fd.h \
+	build/gen/hd.h build/gen/bk.h build/gen/ingres.h \
+	build/gen/pty.h build/gen/sl.h build/gen/tb.h
+# The machine layer, in code segment 0 with everything that calls through
+# a function pointer (ld refuses one elsewhere: docs/OBJECT.md section 5).
+MACHINE_OBJS = build/i286/locore.o build/i286/pm286.o build/i286/trap.o \
+	build/i286/vm286.o build/i286/machdep.o build/i286/cons.o \
+	build/i286/kbd.o build/i286/mem.o build/i286/conf.o \
+	build/i286/hd.o build/i286/ata.o build/i286/libkern.o
+KERNEL = build/I286.exe
+KERNEL_SRCS = $(filter-out sys/ingreslock.c sys/sys_net.c sys/sys_socket.c \
+	$(wildcard sys/uipc_*.c),$(wildcard sys/*.c))
+KERNEL_OBJS = $(patsubst sys/%.c,build/sys/%.o,$(KERNEL_SRCS)) \
+	build/gen/param.o build/gen/ioconf.o
+# Code segment 1: modules that make no call through a pointer.
+SEG1 = ufs_alloc ufs_bmap ufs_dsort ufs_fio ufs_inode ufs_namei \
+	ufs_syscalls ufs_syscalls2 ufs_subr tty_subr tty_pty tty_tb \
+	kern_synch kern_exec kern_exit kern_fork kern_sig kern_sig2 \
+	kern_prot kern_prot2 kern_resource kern_time kern_proc kern_acct \
+	vm_text vm_proc vm_sched vm_swap quota_kern quota_subr quota_sys \
+	quota_ufs subr_rmap
+ROOTFS = build/root.fs
+DISK = build/hd.raw
+HEADERS = $(wildcard h/*.h i286/*.h)
+
+all: header-smoke config
+
+header-smoke: $(GEN) header-deps build/include
+	@mkdir -p build
+	$(CPP) -P -DKERNEL -Ibuild/include -I. -Ibuild/gen \
+		header-smoke.c build/header-smoke.i
+	$(C0) build/header-smoke.i build/header-smoke.1 build/header-smoke.2
+	$(C1) build/header-smoke.1 build/header-smoke.2 build/header-smoke.s
+	$(AS) -o build/header-smoke.o build/header-smoke.s
+	python3 -I $(ROOT)/tools/run286/run286.py \
+		--as $(abspath $(AS)) --ld $(abspath $(ROOT)/cc/ld/ld) \
+		build/header-smoke.s
+
+header-deps:
+	sh header-deps.sh
+
+config: $(GEN)
+
+build/gen/.configured: conf/I286 conf/param.c conf/ioconf.c \
+		tools/mkconf.sh tools/confread.sh
+	@mkdir -p build/gen
+	sh tools/mkconf.sh conf/I286 conf build/gen
+	@touch $@
+
+$(GEN): build/gen/.configured
+
+build/gen/vers.c: conf/I286 tools/newvers.sh tools/confread.sh
+	@mkdir -p build/gen
+	sh tools/newvers.sh conf/I286 build/version $@
+
+build/i286:
+	@mkdir -p $@
+
+build/i286/locore.o: i286/locore.asm | build/i286
+	$(AS) -o $@ i286/locore.asm
+
+build/i286/%.o: i286/%.c $(GEN) $(HEADERS) build/include | build/i286
+	$(CPP) -P -DKERNEL -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
+		$< build/i286/$*.i
+	$(C0) build/i286/$*.i build/i286/$*.1 build/i286/$*.2
+	$(C1) build/i286/$*.1 build/i286/$*.2 build/i286/$*.s
+	$(AS) -o $@ build/i286/$*.s
+
+build/I286.recipe: Makefile
+	@mkdir -p build
+	@printf 'segment 0 code\nsegment 1 code\n' > $@
+	@for o in $(SEG1); do echo "module build/sys/$$o.o 1" >> $@; done
+
+build/long.o: $(ROOT)/cc/lib286/long.s
+	$(AS) -o $@ $<
+
+# The kernel: B286EXE, code segments 0 and 1 and the data segment, with
+# the loader's selectors (-S); each segment must fit in 64K.
+$(KERNEL): $(MACHINE_OBJS) $(KERNEL_OBJS) build/long.o build/I286.recipe
+	$(LD) -T build/I286.recipe -f image -S 0x18 -l 0x10000 \
+		-e _start -o $@ -m build/I286.map \
+		$(MACHINE_OBJS) $(KERNEL_OBJS) build/long.o
+	@grep '^segment [0-9]* [a-z]* size' build/I286.map
+
+kernel: $(KERNEL)
+
+objects: $(KERNEL_OBJS)
+
+build/sys:
+	@mkdir -p $@
+
+build/sys/%.o: sys/%.c $(GEN) $(HEADERS) build/include | build/sys
+	$(CPP) -P -DKERNEL -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
+		$< build/sys/$*.i
+	$(C0) build/sys/$*.i build/sys/$*.1 build/sys/$*.2
+	$(C1) build/sys/$*.1 build/sys/$*.2 build/sys/$*.s
+	$(AS) -o $@ build/sys/$*.s
+
+build/gen/%.o: build/gen/%.c $(GEN) $(HEADERS) build/include
+	$(CPP) -P -DKERNEL -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
+		$< $(@:.o=.i)
+	$(C0) $(@:.o=.i) $(@:.o=.1) $(@:.o=.2)
+	$(C1) $(@:.o=.1) $(@:.o=.2) $(@:.o=.s)
+	$(AS) -o $@ $(@:.o=.s)
+
+build/include:
+	@mkdir -p build/include
+	@ln -sfn ../../h build/include/sys
+	@ln -sfn ../../i286 build/include/machine
+
+# The root file system (../user builds what goes in it), on a disk with
+# partition a the root and b swap (i286/hd.c's fixed layout).
+$(ROOTFS): userland
+	python3 -I $(ROOT)/tools/mkfs211.py $@ 4096 512 ../user/proto.build
+
+userland:
+	$(MAKE) -C ../user
+
+$(DISK): $(ROOTFS)
+	dd if=/dev/zero of=$@ bs=512 count=16384 2>/dev/null
+	dd if=$(ROOTFS) of=$@ conv=notrunc 2>/dev/null
+
+# Boot it in QEMU, and check that init ran and the system came down cleanly.
+boot: $(KERNEL) $(DISK)
+	python3 -I $(ROOT)/tools/run286/run286.py -t 30 --image $(KERNEL) \
+		--hda $(DISK) > build/boot.out; echo "exit $$?" >> build/boot.out
+	cat build/boot.out
+
+test: boot
+	@grep -q '^init: running' build/boot.out || \
+		{ echo "FAIL: init did not run"; exit 1; }
+	@grep -q '^halted' build/boot.out || \
+		{ echo "FAIL: the system did not halt"; exit 1; }
+	@echo "boot test passed"
+
+sweep: $(GEN)
+	python3 -I $(ROOT)/tools/kernsweep.py .
+
+clean:
+	rm -rf build
+
+.PHONY: all test boot kernel objects config sweep userland \
+	header-smoke header-deps clean

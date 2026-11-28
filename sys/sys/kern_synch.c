@@ -18,6 +18,13 @@
 #include "kernel.h"
 #include "systm.h"
 
+/* 286 port: systm.h's scheduling flags, defined here (BUG-35). */
+int	runrun;			/* scheduling flag */
+char	curpri;			/* more scheduling */
+int	noproc;			/* no one is running just now */
+char	runin;			/* scheduling flag */
+char	runout;			/* scheduling flag */
+
 #define	SQSIZE	16	/* Must be power of 2 */
 
 #define	HASH(x)	(((int)x >> 5) & (SQSIZE - 1))

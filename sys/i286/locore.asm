@@ -1,0 +1,606 @@
+; locore.asm - the 286 kernel's assembly: entry, the u area, the trap
+; stubs, the context switch, the way into user mode, and the few
+; instructions C cannot write. What the PDP-11 port had in pdp/mch_*.s.
+;
+; Everything here is in code segment 0, which the loader enters and which
+; every trap gate names. The C calling convention is docs/ABI.md's: the
+; arguments at [sp+2] on entry, ax (and dx) the result, si, di and bp kept.
+
+	cpu	286
+	bits	16
+
+USIZE_BYTES	equ	6144		; USIZE clicks (machparam.h)
+U_XCALL		equ	1024		; machine.h
+U_KSTACK	equ	2048
+USEL_CODE	equ	0x0b		; machine.h
+USEL_DATA	equ	0x13
+LOADER_GDT	equ	0x08		; the loader's alias of its own GDT
+
+	section	.text
+
+	global	_start
+	extern	_bsd_main
+
+; The loader enters here in protected mode with interrupts off, DS, ES and
+; SS the data segment, and BX:DL the data segment's physical base.
+_start:
+	cli
+	cld
+	; Segment 0's offset 0 is reached again only by a jump through a
+	; null pointer: say so, with where the stack was, and stop.
+	cmp	word [started],0
+	jne	.again
+	inc	word [started]
+	mov	[_kdata_lo],bx
+	mov	[_kdata_hi],dl
+	mov	sp,_kstack_top
+	call	_bsd_main
+	; main() returns only in process 1, made by newproc() with its
+	; icode at user address 0 (init_main.c): go there in ring 3, as
+	; pdp/mch_start.s's rtt to user mode at 0.
+	cli
+	push	word USEL_DATA		; ss
+	push	word 0			; sp: the top of its 64K
+	push	word 0x0200		; flags: interrupts on
+	push	word USEL_CODE		; cs
+	push	word 0			; ip
+	mov	ax,USEL_DATA
+	mov	ds,ax
+	mov	es,ax
+	iret
+.again:
+	mov	ax,seg _u
+	mov	ds,ax
+	mov	es,ax
+	mov	ss,ax
+	mov	ax,sp
+	push	ax
+	extern	_jumpzero
+	call	_jumpzero
+	jmp	_cpu_halt
+
+; ---------------------------------------------------------------- traps
+;
+; Every vector pushes an error code (0 where the processor pushes none)
+; and its number, and joins isr_common, which saves the registers below
+; them and calls trap(frame) with DS and ES the kernel's. The frame is
+; machine.h's FRAME_* and reg.h's R*: bp di si es ds dx cx bx ax, vector,
+; error, ip cs flags, and sp ss from ring 3.
+
+	global	_vec0, _vec1, _vec2, _vec3, _vec4, _vec5, _vec6, _vec7
+	global	_vec8, _vec9, _vec10, _vec11, _vec12, _vec13, _vec14
+	global	_vec15, _vec16, _vecirq0, _vecirq1, _vecirq2, _vecirq3
+	global	_vecirq4, _vecirq5, _vecirq6, _vecirq7, _vecirq8, _vecirq9
+	global	_vecirq10, _vecirq11, _vecirq12, _vecirq13, _vecirq14
+	global	_vecirq15, _vecsys, _vecbad
+	extern	_trap
+
+_vec0:	push	word 0
+	push	word 0
+	jmp	isr_common
+_vec1:	push	word 0
+	push	word 1
+	jmp	isr_common
+_vec2:	push	word 0
+	push	word 2
+	jmp	isr_common
+_vec3:	push	word 0
+	push	word 3
+	jmp	isr_common
+_vec4:	push	word 0
+	push	word 4
+	jmp	isr_common
+_vec5:	push	word 0
+	push	word 5
+	jmp	isr_common
+_vec6:	push	word 0
+	push	word 6
+	jmp	isr_common
+_vec7:	push	word 0
+	push	word 7
+	jmp	isr_common
+_vec8:	push	word 8			; double fault: the error code is there
+	jmp	isr_common
+_vec9:	push	word 0
+	push	word 9
+	jmp	isr_common
+_vec10:	push	word 10
+	jmp	isr_common
+_vec11:	push	word 11
+	jmp	isr_common
+_vec12:	push	word 12
+	jmp	isr_common
+_vec13:	push	word 13
+	jmp	isr_common
+_vec14:	push	word 0
+	push	word 14
+	jmp	isr_common
+_vec15:	push	word 0
+	push	word 15
+	jmp	isr_common
+_vec16:	push	word 0
+	push	word 16
+	jmp	isr_common
+_vecirq0:	push	word 0
+	push	word 0x20
+	jmp	isr_common
+_vecirq1:	push	word 0
+	push	word 0x21
+	jmp	isr_common
+_vecirq2:	push	word 0
+	push	word 0x22
+	jmp	isr_common
+_vecirq3:	push	word 0
+	push	word 0x23
+	jmp	isr_common
+_vecirq4:	push	word 0
+	push	word 0x24
+	jmp	isr_common
+_vecirq5:	push	word 0
+	push	word 0x25
+	jmp	isr_common
+_vecirq6:	push	word 0
+	push	word 0x26
+	jmp	isr_common
+_vecirq7:	push	word 0
+	push	word 0x27
+	jmp	isr_common
+_vecirq8:	push	word 0
+	push	word 0x28
+	jmp	isr_common
+_vecirq9:	push	word 0
+	push	word 0x29
+	jmp	isr_common
+_vecirq10:	push	word 0
+	push	word 0x2a
+	jmp	isr_common
+_vecirq11:	push	word 0
+	push	word 0x2b
+	jmp	isr_common
+_vecirq12:	push	word 0
+	push	word 0x2c
+	jmp	isr_common
+_vecirq13:	push	word 0
+	push	word 0x2d
+	jmp	isr_common
+_vecirq14:	push	word 0
+	push	word 0x2e
+	jmp	isr_common
+_vecirq15:	push	word 0
+	push	word 0x2f
+	jmp	isr_common
+_vecsys:	push	word 0
+	push	word 0x80
+	jmp	isr_common
+_vecbad:	push	word 0
+	push	word 0xff
+	jmp	isr_common
+
+isr_common:
+	push	ax
+	push	bx
+	push	cx
+	push	dx
+	push	ds
+	push	es
+	push	si
+	push	di
+	push	bp
+	mov	ax,seg _u
+	mov	ds,ax
+	mov	es,ax
+	cld
+	mov	ax,sp
+	push	ax
+	call	_trap
+	add	sp,2
+	pop	bp
+	pop	di
+	pop	si
+	pop	es
+	pop	ds
+	pop	dx
+	pop	cx
+	pop	bx
+	pop	ax
+	add	sp,4
+	iret
+
+; ---------------------------------------------------------------- labels
+;
+; setjmp(env) and longjmp(addr, env), the PDP-11's save and resume.
+; label_t (sys/h/types.h) is eleven words:
+;
+;	0 bp  1 sp  2 ip  3 si  4 di  5 cs  6 cross-call depth
+;	7..10 the shadow frame at depth - 1
+;
+; CS because the code that called setjmp may be in any segment, and the
+; depth because the stubs ld generates for a call between segments keep
+; their return addresses in a shadow stack in the u area (docs/OBJECT.md
+; section 5). setjmp reached through such a stub has its own return in
+; the frame at depth - 1, which later calls at that depth overwrite: the
+; label keeps a copy and longjmp puts it back. (Called directly, the frame
+; there is an outer call's, still live and unchanged, and the copy is the
+; same words.)
+;
+; longjmp to another process's label, addr not the u area now in the
+; data segment, first switches u areas: uswitch() (vm286.c) saves this
+; one and brings in addr's, on a stack of its own because the kernel stack
+; is part of what it copies.
+
+	global	_setjmp, _longjmp
+	extern	_uswitch, _ucur
+
+_setjmp:
+	mov	bx,sp
+	mov	cx,[bx]			; the return
+	mov	bx,[bx+2]		; env
+	mov	[bx],bp
+	mov	ax,sp
+	add	ax,2
+	mov	[bx+2],ax
+	mov	[bx+4],cx
+	mov	[bx+6],si
+	mov	[bx+8],di
+	mov	ax,cs
+	mov	[bx+10],ax
+	mov	ax,[_xcall_depth]
+	mov	[bx+12],ax
+	test	ax,ax
+	jz	.done
+	dec	ax
+	mov	cl,3
+	shl	ax,cl
+	push	si
+	mov	si,ax
+	mov	ax,[_xcall_frames+si]
+	mov	[bx+14],ax
+	mov	ax,[_xcall_frames+si+2]
+	mov	[bx+16],ax
+	mov	ax,[_xcall_frames+si+4]
+	mov	[bx+18],ax
+	mov	ax,[_xcall_frames+si+6]
+	mov	[bx+20],ax
+	pop	si
+.done:
+	xor	ax,ax
+	ret
+
+_longjmp:
+	mov	bx,sp
+	mov	ax,[bx+2]		; addr
+	mov	dx,[bx+4]		; env
+	cli
+	cmp	ax,[_ucur]
+	je	.restore
+	mov	cx,sp
+	mov	sp,swstack_top
+	push	dx
+	push	cx
+	push	ax
+	call	_uswitch		; uswitch(addr, sp, env)
+	pop	ax
+	pop	cx
+	pop	dx
+.restore:
+	mov	si,dx
+	mov	ax,[si+12]
+	mov	[_xcall_depth],ax
+	test	ax,ax
+	jz	.regs
+	dec	ax
+	mov	cl,3
+	shl	ax,cl
+	mov	di,ax
+	mov	ax,[si+14]
+	mov	[_xcall_frames+di],ax
+	mov	ax,[si+16]
+	mov	[_xcall_frames+di+2],ax
+	mov	ax,[si+18]
+	mov	[_xcall_frames+di+4],ax
+	mov	ax,[si+20]
+	mov	[_xcall_frames+di+6],ax
+.regs:
+	mov	bp,[si]
+	mov	sp,[si+2]
+	mov	di,[si+8]
+	push	word [si+10]
+	push	word [si+4]
+	mov	si,[si+6]
+	mov	ax,1
+	sti
+	retf
+
+; curstack(): the stack pointer, below everything its caller has live.
+	global	_curstack
+_curstack:
+	mov	ax,sp
+	ret
+
+; ---------------------------------------------------------------- copies
+;
+; xcopy(dsel, src, esel, dst, n): n bytes from dsel:src to esel:dst, and
+; xzero(esel, dst, n). The selectors are the kernel's windows (vm286.c);
+; DS and ES are the kernel's again afterwards. An interrupt in the middle
+; saves and restores them (isr_common).
+
+	global	_xcopy, _xzero
+_xcopy:
+	push	bp
+	mov	bp,sp
+	push	si
+	push	di
+	push	ds
+	push	es
+	mov	si,[bp+6]
+	mov	di,[bp+10]
+	mov	cx,[bp+12]
+	mov	ax,[bp+8]
+	mov	es,ax
+	mov	ax,[bp+4]
+	mov	ds,ax
+	cld
+	shr	cx,1
+	rep	movsw
+	jnc	.even
+	movsb
+.even:
+	pop	es
+	pop	ds
+	pop	di
+	pop	si
+	pop	bp
+	ret
+
+_xzero:
+	push	bp
+	mov	bp,sp
+	push	di
+	push	es
+	mov	di,[bp+6]
+	mov	cx,[bp+8]
+	mov	ax,[bp+4]
+	mov	es,ax
+	xor	ax,ax
+	cld
+	shr	cx,1
+	rep	stosw
+	jnc	.even
+	stosb
+.even:
+	pop	es
+	pop	di
+	pop	bp
+	ret
+
+; ---------------------------------------------------------------- tables
+;
+; lgdt(p), lidt(p): load the 6-byte pseudo-descriptor at p. sgdt(p).
+; ltr(sel). kdsel(): the kernel's data selector.
+
+	global	_lgdt, _lidt, _sgdt, _ltr, _kdsel
+_lgdt:
+	mov	bx,sp
+	mov	bx,[bx+2]
+	lgdt	[bx]
+	ret
+
+_lidt:
+	mov	bx,sp
+	mov	bx,[bx+2]
+	lidt	[bx]
+	ret
+
+_sgdt:
+	mov	bx,sp
+	mov	bx,[bx+2]
+	sgdt	[bx]
+	ret
+
+_ltr:
+	mov	bx,sp
+	mov	ax,[bx+2]
+	ltr	ax
+	ret
+
+_kdsel:
+	mov	ax,seg _u
+	ret
+
+; reload(): the segment registers again from the new table: CS by a far
+; return to here, DS ES SS from the kernel's selector.
+	global	_reload
+_reload:
+	mov	ax,seg _u
+	mov	ds,ax
+	mov	es,ax
+	mov	ss,ax
+	pop	ax
+	push	cs
+	push	ax
+	retf
+
+; ---------------------------------------------------------------- ports
+
+	global	_inb, _inw, _outb, _outw
+_inb:
+	mov	bx,sp
+	mov	dx,[bx+2]
+	in	al,dx
+	xor	ah,ah
+	ret
+
+_inw:
+	mov	bx,sp
+	mov	dx,[bx+2]
+	in	ax,dx
+	ret
+
+_outb:
+	mov	bx,sp
+	mov	dx,[bx+2]
+	mov	al,[bx+4]
+	out	dx,al
+	ret
+
+_outw:
+	mov	bx,sp
+	mov	dx,[bx+2]
+	mov	ax,[bx+4]
+	out	dx,ax
+	ret
+
+; ---------------------------------------------------------------- priority
+;
+; One processor and one interrupt flag: every spl that blocks anything
+; blocks everything, as the earlier port. Each returns the flags it found,
+; and splx(s) puts back the interrupt flag that s has.
+
+	global	_splhigh, _spl7, _spl6, _spl5, _spl4, _splbio, _spltty
+	global	_splclock, _splnet, _splimp, _splsoftclock, _spl0
+	global	__splhigh, __spl0, __splsoftclock, __splnet, _splx
+_splhigh:
+_spl7:
+_spl6:
+_spl5:
+_spl4:
+_splbio:
+_spltty:
+_splclock:
+_splnet:
+_splimp:
+_splsoftclock:
+__splhigh:
+__splsoftclock:
+__splnet:
+	pushf
+	pop	ax
+	cli
+	ret
+
+_spl0:
+__spl0:
+	pushf
+	pop	ax
+	sti
+	ret
+
+_splx:
+	mov	bx,sp
+	test	word [bx+2],0x0200
+	jz	.off
+	sti
+	ret
+.off:
+	cli
+	ret
+
+; cpu_idle(): wait for an interrupt with interrupts on, and put the flag
+; back. cpu_halt(): stop.
+	global	_cpu_idle, _cpu_halt
+_cpu_idle:
+	pushf
+	sti
+	hlt
+	popf
+	ret
+
+_cpu_halt:
+	cli
+	hlt
+	jmp	_cpu_halt
+
+; ---------------------------------------------------------------- debug
+;
+; out(c): a byte to QEMU's debug console, port 0xe9. debug_exit(code):
+; QEMU's isa-debug-exit device, which ends the emulator with 2*code+1.
+	global	_out, _debug_exit
+_out:
+	mov	bx,sp
+	mov	al,[bx+2]
+	out	0xe9,al
+	ret
+
+_debug_exit:
+	mov	bx,sp
+	mov	al,[bx+2]
+	out	0xf4,al
+	jmp	_cpu_halt
+
+; The common C epilogue, docs/ABI.md section 4; ld gives each other code
+; segment its own copy.
+	global	cret
+cret:
+	lea	sp,[bp-4]
+	pop	di
+	pop	si
+	pop	bp
+	ret
+
+; ---------------------------------------------------------------- icode
+;
+; Process 1's first program, copied to its user address 0 by main(): it
+; does execv("/sbin/init", argv) by the system call convention (docs/ABI.md
+; section 8: the number in ax, the arguments at sp+2 above a return
+; address) and exits if that fails.
+
+	section	.data
+	global	_icode, _szicode
+	align	2
+_icode:
+	push	word icargv - _icode
+	push	word icinit - _icode
+	push	word 0
+	mov	ax,11			; SYS_execv
+	int	0x80
+	push	word 1
+	push	word 0
+	mov	ax,1			; SYS_exit
+	int	0x80
+.loop:
+	jmp	.loop
+icinit:
+	db	"/sbin/init",0
+	align	2
+icargv:
+	dw	icinit - _icode
+	dw	0
+icend:
+_szicode:
+	dw	icend - _icode
+
+started:
+	dw	0
+	global	_kdata_lo, _kdata_hi
+_kdata_lo:
+	dw	0
+_kdata_hi:
+	dw	0
+
+; ---------------------------------------------------------------- the u area
+;
+; The running process's u area: the user structure, the cross-call
+; shadow state ld's stubs use, and the kernel stack. machine.h has the
+; offsets, machparam.h's USIZE the size; every process's own copy is that
+; much core at p_addr (vm286.c). The switch stack is longjmp's while it
+; replaces this one. It is .data and not .bss because ld must know where
+; the shadow state is when it makes the stubs, which is before it places
+; the bss.
+
+	section	.data
+	global	_u, _xcall_depth, _xcall_frames, _kstack, _kstack_top
+	align	16
+_u:
+	times	U_XCALL db 0
+_xcall_depth:
+	times	2 db 0
+_xcall_frames:
+	times	320 db 0
+	times	U_KSTACK - U_XCALL - 322 db 0
+_kstack:
+	times	USIZE_BYTES - U_KSTACK db 0
+_kstack_top:
+
+swstack:
+	times	512 db 0
+swstack_top:

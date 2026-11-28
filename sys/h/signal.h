@@ -117,16 +117,24 @@ struct	sigstack {
  * to the handler to allow it to properly restore state if
  * a non-standard exit is performed.
  */
+/*
+ * 80286: the PDP-11 saved r0, r1, sp, fp, pc, ps and an overlay number.
+ * Save every general register here; CS, DS, ES and SS are the process's
+ * fixed selectors and are restored by the trap return path.
+ */
 struct	sigcontext {
 	int	sc_onstack;		/* sigstack state to restore */
 	long	sc_mask;		/* signal mask to restore */
 	int	sc_sp;			/* sp to restore */
-	int	sc_fp;			/* fp to restore */
-	int	sc_r1;			/* r1 to restore */
-	int	sc_r0;			/* r0 to restore */
-	int	sc_pc;			/* pc to restore */
-	int	sc_ps;			/* psl to restore */
-	int	sc_ovno			/* overlay to restore */
+	int	sc_bp;			/* bp (frame pointer) to restore */
+	int	sc_si;			/* si to restore */
+	int	sc_di;			/* di to restore */
+	int	sc_bx;			/* bx to restore */
+	int	sc_dx;			/* dx to restore */
+	int	sc_cx;			/* cx to restore */
+	int	sc_ax;			/* ax to restore */
+	int	sc_ip;			/* ip to restore */
+	int	sc_flags;		/* flags to restore */
 };
 
 /*

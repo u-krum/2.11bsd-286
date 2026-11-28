@@ -1,0 +1,18 @@
+# The boot test's root file system, for tools/mkfs211.py: @B@ is the
+# build directory (the Makefile writes proto.build with it filled in).
+/		d 755 0 0
+/bin		d 755 0 0
+/bin/hello	f 755 0 0 @B@/hello
+/bin/systest	f 755 0 0 @B@/systest
+/dev		d 755 0 0
+/dev/console	c 622 0 0 0 0
+/dev/tty	c 666 0 0 2 0
+/dev/null	c 666 0 0 1 2
+/dev/mem	c 640 0 0 1 0
+/dev/kmem	c 640 0 0 1 1
+/dev/hd0a	b 640 0 0 1 0
+/dev/hd0b	b 640 0 0 1 1
+/etc		d 755 0 0
+/sbin		d 755 0 0
+/sbin/init	f 755 0 0 @B@/init
+/tmp		d 777 0 0

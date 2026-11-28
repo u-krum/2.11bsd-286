@@ -30,80 +30,23 @@ expand(newsize,segment)
 	int newsize, segment;
 {
 	register struct proc *p;
-	register int i, n;
-	int a1, a2;
 
+	/*
+	 * 286 port: a process's data and stack are the bottom and the top
+	 * of one 64K segment of core (machine/machparam.h), given to it the
+	 * first time it needs one and kept until it exits. So growing or
+	 * shrinking either never moves anything: it is a size, and where the
+	 * stack's part starts. The caller has checked the sizes (estabur())
+	 * and clears what is new.
+	 */
 	p = u.u_procp;
-	if (segment == S_DATA) {
-		n = p->p_dsize;
-		p->p_dsize = newsize;
-		a1 = p->p_daddr;
-		if(n >= newsize) {
-			n -= newsize;
-			mfree(coremap, n, a1+newsize);
-			return;
-		}
-	} else {
-		n = p->p_ssize;
-		p->p_ssize = newsize;
-		a1 = p->p_saddr;
-		if(n >= newsize) {
-			n -= newsize;
-			p->p_saddr += n;
-			mfree(coremap, n, a1);
-			/*
-			 *  Since the base of stack is different,
-			 *  segmentation registers must be repointed.
-			 */
-			sureg();
-			return;
-		}
-	}
-	if (setjmp(&u.u_ssave)) {
-		/*
-		 * If we had to swap, the stack needs moving up.
-		 */
-		if (segment == S_STACK) {
-			a1 = p->p_saddr;
-			i = newsize - n;
-			a2 = a1 + i;
-			/*
-			 * i is the amount of growth.  Copy i clicks
-			 * at a time, from the top; do the remainder
-			 * (n % i) separately.
-			 */
-			while (n >= i) {
-				n -= i;
-				copy(a1+n, a2+n, i);
-			}
-			copy(a1, a2, n);
-		}
-		sureg();
+	if (p->p_daddr == 0 && dsalloc_proc(p))
 		return;
+	if (segment == S_DATA)
+		p->p_dsize = newsize;
+	else {
+		p->p_ssize = newsize;
+		p->p_saddr = p->p_daddr + DSEG_CLICKS - newsize;
 	}
-	if (u.u_fpsaved == 0) {
-		savfp(&u.u_fps);
-		u.u_fpsaved = 1;
-	}
-	a2 = malloc(coremap, newsize);
-	if (a2 == NULL) {
-		if (segment == S_DATA)
-			swapout(p, X_FREECORE, n, X_OLDSIZE);
-		else
-			swapout(p, X_FREECORE, X_OLDSIZE, n);
-		p->p_flag |= SSWAP;
-		swtch();
-		/* NOTREACHED */
-	}
-	if (segment == S_STACK) {
-		p->p_saddr = a2;
-		/*
-		 * Make the copy put the stack at the top of the new area.
-		 */
-		a2 += newsize - n;
-	} else
-		p->p_daddr = a2;
-	copy(a1, a2, n);
-	mfree(coremap, n, a1);
 	sureg();
 }

@@ -8,12 +8,14 @@
 
 #ifdef KERNEL
 #include "../machine/fperr.h"
+#include "../machine/seg.h"
 #include "dir.h"
 #include "exec.h"
 #include "time.h"
 #include "resource.h"
 #else
 #include <machine/fperr.h>
+#include <machine/seg.h>
 #include <sys/dir.h>
 #include <sys/exec.h>
 #include <sys/time.h>
@@ -22,9 +24,13 @@
 
 /*
  * data that doesn't need to be referenced while the process is swapped.
- * The user block is USIZE*64 bytes long; resides at virtual kernel loc
- * 0140000; contains the system stack (and possibly network stack) per
+ * The user block is USIZE*64 bytes long; contains the system stack per
  * user; is cross referenced with the proc structure for the same process.
+ *
+ * 286: the PDP-11 kept the running process's user block at kernel virtual
+ * address 0140000 by repointing a segmentation register. The port's `u' is
+ * at a fixed offset in the shared data segment; how it comes to hold the
+ * running process's block is the context switch's business.
  */
 #define	MAXCOMLEN	MAXNAMLEN	/* <= MAXNAMLEN, >= sizeof(ac_comm) */
 
@@ -32,9 +38,9 @@ struct	pcb {			/* fake pcb structure */
 	int	(*pcb_sigc)();	/* pointer to trampoline code in user space */
 };
 
+/* The software IEEE helpers use this contiguous per-process state range. */
 struct	fps {
-	short	u_fpsr;		/* FP status register */
-	double	u_fpregs[6];	/* FP registers */
+	short	u_fpsave[50];	/* fltstate through fltstate_end, 100 bytes */
 };
 
 struct user {
@@ -78,18 +84,14 @@ struct user {
 	size_t	u_ssize;		/* stack size (clicks) */
 	label_t	u_ssave;		/* label variable for swapping */
 	label_t	u_rsave;		/* save info when exchanging stacks */
-	short	u_uisa[16];		/* segmentation address prototypes */
-	short	u_uisd[16];		/* segmentation descriptor prototypes */
-	char	u_sep;			/* flag for I and D separation */
-	char	dummy1;			/* room for another char */
-					/* overlay information */
-	struct	u_ovd {			/* automatic overlay data */
-		short	uo_curov;	/* current overlay */
-		short	uo_ovbase;	/* base of overlay area, seg. */
-		u_short	uo_dbase;	/* start of data, clicks */
-		u_short	uo_ov_offst[NOVL+1];	/* overlay offsets in text */
-		short	uo_nseg;	/* number of overlay seg. regs. */
-	} u_ovdata;
+	/*
+	 * 286: the user code and data descriptor prototypes, which the
+	 * context switch copies into the descriptor table. They replace the
+	 * PDP-11's 16 page address and descriptor prototypes, its I and D
+	 * separation flag (a 286 process always has separate code and data)
+	 * and its overlay data (the port has no overlays).
+	 */
+	struct	segd u_segd[NUSEG];
 
 /* 1.3 - signal management */
 	int	(*u_signal[NSIG])();	/* disposition of signals */

@@ -24,6 +24,9 @@
 #include "quota.h"
 #endif
 
+/* 286 port: systm.h's, defined here (BUG-35). */
+int	mpid;			/* generic for unique process id's */
+
 /*
  * fork --
  *	fork system call
@@ -39,7 +42,12 @@ fork()
  */
 vfork()
 {
-	fork1(1);
+	/*
+	 * 286 port: vfork lends the child the parent's core, which the PDP-11
+	 * did by handing over its page registers; a 286 process's core is a
+	 * segment it keeps (vm286.c), so vfork is fork.
+	 */
+	fork1(0);
 }
 
 fork1(isvfork)
@@ -70,7 +78,11 @@ fork1(isvfork)
 		goto out;
 	}
 	p1 = u.u_procp;
-	if (newproc(isvfork)) {
+	if ((a = newproc(isvfork)) < 0) {	/* 286 port: no core */
+		u.u_error = ENOMEM;
+		goto out;
+	}
+	if (a) {
 		u.u_r.r_val1 = p1->p_pid;
 #ifndef pdp11
 		u.u_r.r_val2 = 1;  /* child */
@@ -106,6 +118,21 @@ newproc(isvfork)
 	struct file *fp;
 	int a1, s;
 	memaddr a[3];
+
+	/*
+	 * 286 port: the core first - the child's u area and, if the parent
+	 * has one, its data segment (machine/machparam.h) - so that when there
+	 * is none nothing else has been done; fork fails with ENOMEM, where
+	 * the PDP-11 swapped the parent out to make the child.
+	 */
+	if ((a[2] = malloc(coremap, USIZE)) == NULL)
+		return (-1);
+	a[0] = 0;
+	if (u.u_procp->p_daddr &&
+	    (a[0] = malloc(coremap, DSEG_CLICKS)) == NULL) {
+		mfree(coremap, USIZE, a[2]);
+		return (-1);
+	}
 
 	/*
 	 * First, just locate a slot for a process
@@ -235,82 +262,28 @@ again:
 	rpp->p_ssize = rip->p_ssize;
 	rpp->p_daddr = rip->p_daddr;
 	rpp->p_saddr = rip->p_saddr;
-	a1 = rip->p_addr;
-	if (isvfork)
-		a[2] = malloc(coremap,USIZE);
-	else
-		a[2] = malloc3(coremap, rip->p_dsize, rip->p_ssize, USIZE, a);
 
 	/*
 	 * Partially simulate the environment of the new process so that
 	 * when it is actually created (by copying) it will look right.
+	 *
+	 * 286 port: the u area that is copied is the live one in the data
+	 * segment, not the parent's home at p_addr, which is only up to date
+	 * while the parent is switched out (vm286.c).
 	 */
 	u.u_procp = rpp;
-
-	/*
-	 * If there is not enough core for the new process, swap out the
-	 * current process to generate the copy.
-	 */
-	if (a[2] == NULL) {
-		rip->p_stat = SIDL;
-		rpp->p_addr = a1;
-		rpp->p_stat = SRUN;
-		swapout(rpp, X_DONTFREE, X_OLDSIZE, X_OLDSIZE);
-		rip->p_stat = SRUN;
-		u.u_procp = rip;
+	rpp->p_addr = a[2];
+	usave(rpp->p_addr, curstack());
+	u.u_procp = rip;
+	if (a[0]) {
+		rpp->p_daddr = a[0];
+		rpp->p_saddr = a[0] + DSEG_CLICKS - rpp->p_ssize;
+		dscopy(rip, a[0]);
 	}
-	else {
-		/*
-		 * There is core, so just copy.
-		 */
-		rpp->p_addr = a[2];
-		copy(a1, rpp->p_addr, USIZE);
-		u.u_procp = rip;
-		if (isvfork == 0) {
-			rpp->p_daddr = a[0];
-			copy(rip->p_daddr, rpp->p_daddr, rpp->p_dsize);
-			rpp->p_saddr = a[1];
-			copy(rip->p_saddr, rpp->p_saddr, rpp->p_ssize);
-		}
-		s = splhigh();
-		rpp->p_stat = SRUN;
-		setrq(rpp);
-		splx(s);
-	}
+	s = splhigh();
+	rpp->p_stat = SRUN;
+	setrq(rpp);
+	splx(s);
 	rpp->p_flag |= SSWAP;
-	if (isvfork) {
-		/*
-		 *  Set the parent's sizes to 0, since the child now
-		 *  has the data and stack.
-		 *  (If we had to swap, just free parent resources.)
-		 *  Then wait for the child to finish with it.
-		 */
-		if (a[2] == NULL) {
-			mfree(coremap,rip->p_dsize,rip->p_daddr);
-			mfree(coremap,rip->p_ssize,rip->p_saddr);
-		}
-		rip->p_dsize = 0;
-		rip->p_ssize = 0;
-		rip->p_textp = NULL;
-		rpp->p_flag |= SVFORK;
-		rip->p_flag |= SVFPRNT;
-		while (rpp->p_flag & SVFORK)
-			sleep((caddr_t)rpp,PSWP+1);
-		if ((rpp->p_flag & SLOAD) == 0)
-			panic("newproc vfork");
-		u.u_dsize = rip->p_dsize = rpp->p_dsize;
-		rip->p_daddr = rpp->p_daddr;
-		rpp->p_dsize = 0;
-		u.u_ssize = rip->p_ssize = rpp->p_ssize;
-		rip->p_saddr = rpp->p_saddr;
-		rpp->p_ssize = 0;
-		rip->p_textp = rpp->p_textp;
-		rpp->p_textp = NULL;
-		rpp->p_flag |= SVFDONE;
-		wakeup((caddr_t)rip);
-		/* must do estabur if dsize/ssize are different */
-		estabur(u.u_tsize,u.u_dsize,u.u_ssize,u.u_sep,RO);
-		rip->p_flag &= ~SVFPRNT;
-	}
 	return(0);
 }

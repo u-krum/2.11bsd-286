@@ -224,7 +224,7 @@ dkcksum(lp)
 dkoverlapchk(openmask, dev, label, name)
 	int	openmask;
 	dev_t	dev;
-	memaddr	label;
+	caddr_t	label;
 	char	*name;
 	{
 	int	unit = dkunit(dev);
@@ -232,12 +232,11 @@ dkoverlapchk(openmask, dev, label, name)
 	int	partmask = 1 << part;
 	int	i;
 	daddr_t	start, end;
-	register struct disklabel *lp = (struct disklabel *)SEG5;
+	register struct disklabel *lp = (struct disklabel *)label;
 	register struct partition *pp;
 
 	if	((openmask & partmask) == 0 && part != RAWPART)
 		{
-		mapseg5(label, LABELDESC);
 		pp = &lp->d_partitions[part];
 		start = pp->p_offset;
 		end = pp->p_offset + pp->p_size;
@@ -252,7 +251,6 @@ dkoverlapchk(openmask, dev, label, name)
 					"%s%d%c: overlaps open part (%c)\n",
 					name, unit, part + 'a', i + 'a');
 			}
-		normalseg5();
 		}
 	return(0);
 	}
@@ -280,9 +278,7 @@ ioctldisklabel(dev, cmd, data, flag, disk, strat)
  * Copy in mapped out label to the local copy on the stack.  We're in the
  * high kernel at this point so saving the mapping is not necessary.
 */
-	mapseg5(disk->dk_label, LABELDESC);
-	bcopy((struct disklabel *)SEG5, lp, sizeof (*lp));
-	normalseg5();
+	bcopy(disk->dk_label, (caddr_t)lp, sizeof (*lp));
 
 	switch	(cmd)
 		{
@@ -322,9 +318,8 @@ ioctldisklabel(dev, cmd, data, flag, disk, strat)
 */
 			if	(error == 0)
 				{
-				mapseg5(disk->dk_label, LABELDESC);
-				bcopy(lp,(struct disklabel *)SEG5,sizeof (*lp));
-				normalseg5();
+				bcopy((caddr_t)lp, disk->dk_label,
+					sizeof (*lp));
 				bcopy(&lp->d_partitions, &disk->dk_parts, 
 					sizeof (lp->d_partitions));
 				}
@@ -341,9 +336,7 @@ ioctldisklabel(dev, cmd, data, flag, disk, strat)
  * Copy to external label.  Ah - need to also update the kernel resident
  * partition tables!
 */
-			mapseg5(disk->dk_label, LABELDESC);
-			bcopy(lp,(struct disklabel *)SEG5,sizeof (*lp));
-			normalseg5();
+			bcopy((caddr_t)lp, disk->dk_label, sizeof (*lp));
 			bcopy(&lp->d_partitions, &disk->dk_parts, 
 				sizeof (lp->d_partitions));
 

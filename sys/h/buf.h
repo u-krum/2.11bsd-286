@@ -45,7 +45,7 @@ struct buf
 	u_short	b_bcount;		/* transfer count */
 #define	b_active b_bcount		/* driver queue head: drive active */
 	char	b_error;		/* returned after I/O */
-	char	b_xmem;			/* high order core address */
+	long	b_phys;			/* 286: physical byte address for B_PHYS */
 	dev_t	b_dev;			/* major+minor device name */
 	union {
 	    caddr_t b_addr;		/* low order core address */
@@ -74,7 +74,6 @@ struct buf
 
 #define	bawrite(bp)	{(bp)->b_flags |= B_ASYNC; bwrite(bp);}
 #define	bfree(bp)	(bp)->b_bcount = 0
-#define	bftopaddr(bp)	((u_int)(bp)->b_un.b_addr >> 6 | (bp)->b_xmem << 10)
 
 #if defined(KERNEL) && !defined(SUPERVISOR)
 #define	BUFHSZ	16	/* must be power of 2 */
@@ -101,7 +100,6 @@ struct	buf *breada();
 #define	B_ERROR		0x00004		/* transaction aborted */
 #define	B_BUSY		0x00008		/* not on av_forw/back list */
 #define	B_PHYS		0x00010		/* physical IO */
-#define	B_MAP		0x00020		/* alloc UNIBUS */
 #define	B_WANTED 	0x00040		/* issue wakeup when BUSY goes off */
 #define	B_AGE		0x00080		/* delayed write for correct aging */
 #define	B_ASYNC		0x00100		/* don't wait for I/O completion */
@@ -110,7 +108,6 @@ struct	buf *breada();
 #define	B_INVAL		0x00800		/* does not contain valid info */
 #define	B_BAD		0x01000		/* bad block revectoring in progress */
 #define	B_LOCKED	0x02000		/* locked in core (not reusable) */
-#define	B_UBAREMAP	0x04000		/* addr UNIBUS virtual, not physical */
 #define	B_RAMREMAP	0x08000		/* remapped into ramdisk */
 
 /*

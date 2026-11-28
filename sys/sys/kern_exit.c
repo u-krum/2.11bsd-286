@@ -86,13 +86,13 @@ exit(rv)
 	 * for the current process: have to run a bit longer
 	 * using the slots which are about to be freed...
 	 */
-	if (p->p_flag & SVFORK)
-		endvfork();
-	else {
-		xfree();
-		mfree(coremap, p->p_dsize, p->p_daddr);
-		mfree(coremap, p->p_ssize, p->p_saddr);
-	}
+	/*
+	 * 286 port: no vfork (kern_fork.c), and the data and stack are one
+	 * segment of core (vm286.c). The u area is still the one in the data
+	 * segment until swtch(), which knows not to save an exiting process's.
+	 */
+	xfree();
+	dsfree(p);
 	mfree(coremap, USIZE, p->p_addr);
 
 	if (p->p_pid == 1)

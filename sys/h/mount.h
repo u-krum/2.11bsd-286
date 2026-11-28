@@ -55,7 +55,7 @@ struct	mount
 #define	m_flags	m_filsys.fs_flags
 	struct	inode *m_inodp;	/* pointer to mounted on inode */
 	struct	inode *m_qinod; /* QUOTA: pointer to quota file */
-	memaddr	m_extern;	/* click address of mount table extension */
+	struct	xmount *m_extern;	/* mount table extension */
 };
 
 struct	xmount
@@ -66,7 +66,11 @@ struct	xmount
 					*/
 	};
 
-#define	XMOUNTDESC	(((btoc(sizeof (struct xmount)) - 1) << 8) | RW)
+/*
+ * 286: the extensions are in the shared data segment, where m_extern points.
+ * The PDP-11 kept them in core outside the kernel's address space and mapped
+ * them through kernel segment 5 with XMOUNTDESC.
+ */
 
 /*
  * Mount flags.

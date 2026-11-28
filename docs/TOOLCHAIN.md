@@ -44,9 +44,13 @@ real inputs the port uses:
 | `cc/lib286/test/fptest.py` | every floating-point helper in `float.s`, on generated cases | the host's IEEE arithmetic |
 | `cc/tests286/run.sh` | what each test program prints and its exit status | what the same program did on a PDP-11 |
 | `tools/kernsweep.py` | a kernel tree's sources through `cpp`, `c0`, `c1` and `as` | that they compile at all: a measure, not a test |
+| `sys`'s `make test` | the kernel booted in QEMU from a root `tools/mkfs211.py` makes of `user/`'s programs | what `user/init.c` and `user/systest.c` say they saw: exec, fork, wait, pipes, signals, preemption, and a clean halt |
+
+`tools/kaddr.py` names the kernel function a code address is in, from
+`ld`'s map; the kernel's trap report and its stack dumps give addresses.
 
 `cc/tests286/run.sh` runs the programs in QEMU through `tools/run286`.
-Besides the nine written by hand there are the operator tests, `o_*`,
+Besides the ten written by hand there are the operator tests, `o_*`,
 which `cc/tests286/genops.py` generates: every operator, every type
 from `char` to `double`, every operand shape from a constant to a
 pointer computed at run time and a call's result, and the value used,
@@ -56,7 +60,7 @@ when the tests run; what the PDP-11 printed for them is kept in
 the wrong thing, shows up there rather than in the kernel.
 With `AS` and `LD` set to `cc/as/as` and `cc/ld/ld` it builds them with
 the port's own tools instead of nasm and GNU ld; `make -C cc test` does
-both, so the same nine programs are built two independent ways and must
+both, so the same ten programs are built two independent ways and must
 print the same thing.
 
 Two differences are expected and masked rather than chased:
@@ -71,7 +75,9 @@ Two differences are expected and masked rather than chased:
 
 `tools/run286/run286.py --as cc/as/as --ld cc/ld/ld` assembles `boot.asm`
 and `rt.asm` with the port's tools too, which is the check that they can
-build the loader's own code.
+build the loader's own code. `--image` boots a B286EXE through
+`imageboot.asm` and `imageload.asm`; those two files are checked byte for
+byte with both assemblers as well.
 
 ## The kernel path
 
@@ -79,19 +85,22 @@ User programs are one code segment and one data segment, which is what
 `ld -f flat` writes and what `tools/run286` boots. The kernel is the
 middle model of `docs/ABI.md` section 1: several code segments, one data
 segment, only `CS` ever changing. That needs two things that are not
-built yet:
+built at the cross-toolchain level:
 
 1. **The segment recipe** is in `ld -T` already: `module kernel/ufs.o 1`
    puts a module's code in code segment 1, and the image format numbers
-   the segments. A call that would cross a segment is refused with
-   "crosses a segment without a stub", and a function's address taken
-   across one with "takes the address of ... in another code segment",
-   rather than mislinked.
+   the segments. A direct call across a boundary is redirected to a
+   linker-generated thunk. A function address, data function-pointer
+   table, jump, or branch that cannot fit the ABI is refused rather than
+   mislinked.
 2. **The stub pair** the earlier port designed
    (`old-bsd-port/docs/PORT.md` section 3.1.3): a near thunk in the
    caller's segment and a far entry in the callee's, generated from the
-   segment recipe and the calls the linker sees.
+   segment recipe and the calls the linker sees. The thunk and entry keep
+   the ordinary near C frame, while `ld -m` reports each segment's
+   generated code and the image carries linker-defined shadow-frame
+   symbols for context switching.
 
-Until then the kernel builds only as far as it fits in 64K of code, which
-is exactly what the earlier port's `make size` was measuring when it
-found 42.7K free.
+The remaining kernel work is the actual ported tree and machine layer;
+the toolchain and its two-segment QEMU boot path now exercise the bridge
+before that larger input exists.

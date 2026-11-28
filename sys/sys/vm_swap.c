@@ -118,27 +118,9 @@ swapout(p, freecore, odata, ostack)
 		if (freecore == X_FREECORE)
 			mfree(coremap, ostack, p->p_saddr);
 	}
-	/*
-	 * Increment u_ru.ru_nswap for process being tossed out of core.
-	 * We can be called to swap out a process other than the current
-	 * process, so we have to map in the victim's u structure briefly.
-	 * Note, savekdsa6 *must* be a static, because we remove the stack
-	 * in the next instruction.  The splclock is to prevent the clock
-	 * from coming in and doing accounting for the wrong process, plus
-	 * we don't want to come through here twice.  Why are we doing
-	 * this, anyway?
-	 */
-	{
-		static u_short savekdsa6;
-		int s;
-
-		s = splclock();
-		savekdsa6 = *KDSA6;
-		*KDSA6 = p->p_addr;
+	/* A 286 u area is copied by uswitch(); never point segment 6 at it. */
+	if (p == u.u_procp)
 		u.u_ru.ru_nswap++;
-		*KDSA6 = savekdsa6;
-		splx(s);
-	}
 	swap(a[2], p->p_addr, USIZE, B_WRITE);
 	if (freecore == X_FREECORE)
 		mfree(coremap, USIZE, p->p_addr);

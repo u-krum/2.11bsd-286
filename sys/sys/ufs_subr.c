@@ -18,6 +18,9 @@
 #include "kernel.h"
 #include "systm.h"
 
+/* 286 port: systm.h's, defined here (BUG-35). */
+int	updlock;		/* lock for sync */
+
 /*
  * Go through the mount table looking for filesystems which have been modified.
  * For each "dirty" filesystem call 'ufs_sync' to flush changed inodes, data

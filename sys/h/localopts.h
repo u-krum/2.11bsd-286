@@ -4,6 +4,8 @@
  * It contains a list the kernel options not prepended to the Makefile
  * as -Dxxxx commands to the compiler.  MAXMEM was moved to param.h leaving
  * only EXTERNALITIMES to be placed in localopts.h
+ *
+ * 286: there is no configuration script, and EXTERNALITIMES is not an
+ * option. It kept the inode times in a table mapped through PDP-11 kernel
+ * segment 5; the port keeps them in the inode (see sys/inode.h).
  */
-
-#define EXTERNALITIMES 1

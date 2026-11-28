@@ -146,12 +146,11 @@ mount_updname(fs, on, from, lenon, lenfrom)
 	bzero(fs->fs_fsmnt, sizeof (fs->fs_fsmnt));
 	bcopy(on, fs->fs_fsmnt, sizeof (fs->fs_fsmnt) - 1);
 	mp = (struct mount *)((int)fs - offsetof(struct mount, m_filsys));
-	xmp = (struct xmount *)SEG5;
-	mapseg5(mp->m_extern, XMOUNTDESC);
+	/* 286 port: the extension is in the data segment (mount.h). */
+	xmp = mp->m_extern;
 	bzero(xmp, sizeof (struct xmount));
 	bcopy(on, xmp->xm_mnton, lenon);
 	bcopy(from, xmp->xm_mntfrom, lenfrom);
-	normalseg5();
 	}
 
 /* this routine has races if running twice */

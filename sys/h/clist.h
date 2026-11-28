@@ -14,14 +14,11 @@ struct cblock {
 	char	c_info[CBSIZE];
 };
 #if defined(KERNEL) && !defined(SUPERVISOR)
-#ifdef UCB_CLIST
-extern struct cblock *cfree;
-extern memaddr clststrt;
-extern u_int clstdesc;		/* PDR for clist segment when mapped */
-				/* virt. addr. of clists (0120000 - 0140000) */
-#else
+/*
+ * 286: the clists are in the shared data segment. The PDP-11's UCB_CLIST
+ * moved them out and mapped them through kernel segment 5.
+ */
 extern struct cblock cfree[];
-#endif
 int	nclist;
 struct	cblock *cfreelist;
 int	cfreecount;

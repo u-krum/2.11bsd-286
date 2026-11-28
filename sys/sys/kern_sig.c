@@ -469,7 +469,7 @@ issignal(p)
 
 		switch ((int)u.u_signal[sig]) {
 
-		case SIG_DFL:
+		case (int)SIG_DFL:	/* 286 port: a case label is an int */
 			/*
 			 * Don't take default actions on system processes.
 			 */
@@ -512,7 +512,7 @@ issignal(p)
 				return(sig);
 			/*NOTREACHED*/
 
-		case SIG_IGN:
+		case (int)SIG_IGN:	/* 286 port: see above */
 			/*
 			 * Masking above should prevent us
 			 * ever trying to take action on a held
@@ -629,7 +629,8 @@ core()
 	*/
 	if	(u.u_acflag & ASUGID && !suser())
 		return(0);
-	if (ctob(USIZE+u.u_dsize+u.u_ssize) >=
+	/* 286 port: in long - a 286 u area and data segment pass 32K */
+	if (ctob((long)USIZE+u.u_dsize+u.u_ssize) >=
 	    u.u_rlimit[RLIMIT_CORE].rlim_cur)
 		return (0);
 	if (u.u_procp->p_textp && access(u.u_procp->p_textp->x_iptr, IREAD))
@@ -665,7 +666,7 @@ core()
 	if (u.u_error)
 		goto out;
 
-	estabur((u_int)0, u.u_dsize, u.u_ssize, 0, RO);
+	/* 286 port: the data segment is always addressable; no estabur() */
 	u.u_error = rdwri(UIO_WRITE, ip, 0, ctob(u.u_dsize), (off_t)ctob(USIZE),
 			UIO_USERSPACE, IO_UNIT, (int *)0);
 	if (u.u_error)

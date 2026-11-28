@@ -267,28 +267,32 @@ struct partinfo {
  * Disk-specific ioctls.
  */
 		/* get and set disklabel; DIOCGPART used internally */
-#define DIOCGDINFO	_IOR(d, 101, struct disklabel)	/* get */
-#define DIOCSDINFO	_IOW(d, 102, struct disklabel)	/* set */
-#define DIOCWDINFO	_IOW(d, 103, struct disklabel)	/* set, update disk */
-#define DIOCGPART	_IOW(d, 104, struct partinfo)	/* get partition */
+#define DIOCGDINFO	_IOR('d', 101, struct disklabel)	/* get */
+#define DIOCSDINFO	_IOW('d', 102, struct disklabel)	/* set */
+#define DIOCWDINFO	_IOW('d', 103, struct disklabel)	/* set, update disk */
+#define DIOCGPART	_IOW('d', 104, struct partinfo)	/* get partition */
 
 /* do format operation, read or write */
-#define DIOCRFORMAT	_IOWR(d, 105, struct format_op)
-#define DIOCWFORMAT	_IOWR(d, 106, struct format_op)
+#define DIOCRFORMAT	_IOWR('d', 105, struct format_op)
+#define DIOCWFORMAT	_IOWR('d', 106, struct format_op)
 
-#define DIOCSSTEP	_IOW(d, 107, int)	/* set step rate */
-#define DIOCSRETRIES	_IOW(d, 108, int)	/* set # of retries */
-#define DIOCWLABEL	_IOW(d, 109, int)	/* write en/disable label */
+#define DIOCSSTEP	_IOW('d', 107, int)	/* set step rate */
+#define DIOCSRETRIES	_IOW('d', 108, int)	/* set # of retries */
+#define DIOCWLABEL	_IOW('d', 109, int)	/* write en/disable label */
 
-#define DIOCSBAD	_IOW(d, 110, struct dkbad)	/* set kernel dkbad */
+#define DIOCSBAD	_IOW('d', 110, struct dkbad)	/* set kernel dkbad */
 
 #ifndef	KERNEL
 struct disklabel *getdiskbyname();
 #endif
 
 #if	defined(KERNEL) && !defined(SUPERVISOR)
-memaddr	disklabelalloc();
-#define	LABELDESC	(((btoc(sizeof (struct disklabel)) - 1) << 8) | RW)
+/*
+ * 286: labels are in the shared data segment. The PDP-11 allocated them in
+ * core as click addresses and mapped them through kernel segment 5 with
+ * LABELDESC.
+ */
+struct disklabel *disklabelalloc();
 #endif
 
 #endif	/* !_SYS_DISKLABEL_H_ */

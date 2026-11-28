@@ -14,9 +14,14 @@
 #include "dk.h"
 #include "systm.h"
 #include "map.h"
-#include "uba.h"
 #include "trace.h"
-#include "ram.h"
+
+/* 286 port: systm.h's, defined here (BUG-35). */
+daddr_t	rablock;		/* block to be read ahead */
+/*
+ * 286 port: no uba.h, as there is no Unibus, and no ram.h, the configured
+ * count of RAM disks, as the port has none.
+ */
 
 /*
  * Read in (if necessary) the block and return a buffer pointer.
@@ -329,16 +334,18 @@ loop:
 		goto loop;
 	}
 	if(bp->b_flags & (B_RAMREMAP|B_PHYS)) {
-		register memaddr paddr;	/* click address of real buffer */
-		extern memaddr bpaddr;
+		extern caddr_t bpaddr;
 
 #ifdef DIAGNOSTIC
 		if ((bp < &buf[0]) || (bp >= &buf[nbuf]))
 			panic("getnewbuf: RAMREMAP bp addr");
 #endif
-		paddr = bpaddr + btoc(DEV_BSIZE) * (bp - buf);
-		bp->b_un.b_addr = (caddr_t)(paddr << 6);
-		bp->b_xmem = (paddr >> 10) & 077;
+		/*
+		 * 286 port: the buffers are in the data segment, MAXBSIZE
+		 * apart from bpaddr (init_main.c), so the buffer's own
+		 * address is a pointer, not a click address and b_xmem.
+		 */
+		bp->b_un.b_addr = bpaddr + MAXBSIZE * (bp - buf);
 	}
 	trace(TR_BRELSE);
 	bp->b_flags = B_BUSY;
@@ -373,8 +380,7 @@ biodone(bp)
 
 	if (bp->b_flags & B_DONE)
 		panic("dup biodone");
-	if (bp->b_flags & (B_MAP|B_UBAREMAP))
-		mapfree(bp);
+	/* 286 port: no Unibus map registers to free (B_MAP, B_UBAREMAP). */
 	bp->b_flags |= B_DONE;
 	if (bp->b_flags&B_ASYNC)
 		brelse(bp);

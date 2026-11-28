@@ -62,7 +62,7 @@ statfs1(mp, sbp)
 	{
 	struct	statfs	sfs;
 	register struct	statfs	*sfsp;
-	struct	xmount	*xmp = (struct xmount *)SEG5;
+	struct	xmount	*xmp = mp->m_extern;	/* 286 port: mount.h */
 	struct	fs	*fs = &mp->m_filsys;
 
 	sfsp = &sfs;
@@ -75,10 +75,8 @@ statfs1(mp, sbp)
 	sfsp->f_files = (fs->fs_isize - 2) * INOPB;
 	sfsp->f_ffree = fs->fs_tinode;
 
-	mapseg5(mp->m_extern, XMOUNTDESC);
 	bcopy(xmp->xm_mnton, sfsp->f_mntonname, MNAMELEN);
 	bcopy(xmp->xm_mntfrom, sfsp->f_mntfromname, MNAMELEN);
-	normalseg5();
 	sfsp->f_flags = mp->m_flags & MNT_VISFLAGMASK;
 	return(copyout(sfsp, sbp, sizeof (struct statfs)));
 	}

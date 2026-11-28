@@ -18,6 +18,16 @@
 #include "systm.h"
 
 /*
+ * 286 port: kernel.h and callout.h declare these, and smlrl has no common
+ * symbols to define them where a header is included (BUG-35); they are
+ * defined here, by the clock that keeps them.
+ */
+struct	timeval time, boottime;
+int	lbolt;			/* awoken once a second */
+int	adjdelta;
+struct	callout *callfree, calltodo;
+
+/*
  * The hz hardware interval timer.
  * We update the events relating to real time.
  * Also gather statistics.

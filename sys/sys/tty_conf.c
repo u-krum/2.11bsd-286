@@ -7,7 +7,7 @@
  */
 
 #include "param.h"
-#include "../pdp/seg.h"
+#include "../machine/seg.h"	/* 286 port: was ../pdp/seg.h */
 
 #include "file.h"
 #include "ioctl.h"

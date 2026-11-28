@@ -116,7 +116,7 @@ procxmt()
 		i = (int)ipc.ip_addr;
 		if (i<0 || i >= ctob(USIZE))
 			goto error;
-		ipc.ip_data = ((physadr)&u)->r[i/sizeof(int)];
+		ipc.ip_data = ((int *)&u)[i/sizeof(int)];	/* 286 port */
 		break;
 
 	/* write user I */
@@ -130,10 +130,12 @@ procxmt()
 				goto error;
 			xp->x_flag |= XTRC;
 		}
-		estabur(u.u_tsize, u.u_dsize, u.u_ssize, u.u_sep, RW);
+		/*
+		 * 286 port: the kernel writes text through SEL_UIDATA
+		 * (vm286.c), so there is no read-only mapping to lift.
+		 */
 		i = suiword((caddr_t)ipc.ip_addr, 0);
 		suiword((caddr_t)ipc.ip_addr, ipc.ip_data);
-		estabur(u.u_tsize, u.u_dsize, u.u_ssize, u.u_sep, RO);
 		if (i<0)
 			goto error;
 		if (xp)
@@ -150,8 +152,11 @@ procxmt()
 	/* write u */
 	case PT_WRITE_U:
 		i = (int)ipc.ip_addr;
-		p = (int *)&((physadr)&u)->r[i/sizeof(int)];
-		if (p >= (int *)&u.u_fps && p < (int *)&u.u_fps.u_fpregs[6])
+		/* 286 port: the u area as words; the FP area is the 287's */
+		if (i < 0 || i >= sizeof (struct user))
+			goto error;
+		p = &((int *)&u)[i/sizeof(int)];
+		if (p >= (int *)&u.u_fps && p < (int *)(&u.u_fps + 1))
 			goto ok;
 		for (i=0; i<8; i++)
 			if (p == &u.u_ar0[regloc[i]])
@@ -161,12 +166,7 @@ procxmt()
 			ipc.ip_data &= ~PSL_USERCLR;	/* priority 0 */
 			goto ok;
 		}
-		if ((p == (int *)&u.u_ovdata.uo_curov) && ((ipc.ip_data >= 0) &&
-		    (ipc.ip_data <= NOVL) && u.u_ovdata.uo_ovbase)) {
-			u.u_ovdata.uo_curov = ipc.ip_data;
-			choverlay(RW);
-			break;
-		}
+		/* 286 port: no overlays to switch */
 		goto error;
 
 	ok:

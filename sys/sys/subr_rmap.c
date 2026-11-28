@@ -170,9 +170,14 @@ mfree(mp, size, addr)
 		return;
 	}
 
-	/* doesn't abut.  Make a new entry and check for map overflow. */
+	/*
+	 * doesn't abut.  Make a new entry and check for map overflow.
+	 * 286 port: m_limit is one past the map's last slot (conf/param.c,
+	 * kern_sysctl.c), and the shift below writes the slot ++bp names,
+	 * so that slot must be inside the map: >=, not > (BUG-38).
+	 */
 	for (start = bp; bp->m_size; ++bp);
-	if (++bp > mp->m_limit)
+	if (++bp >= mp->m_limit)
 		/*
 		 * too many segments; if this happens, the correct fix
 		 * is to make the map bigger; you can't afford to lose
