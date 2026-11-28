@@ -168,6 +168,16 @@ cr100:
 %a,n
 	call	A1
 
+/*
+ * (*p)(): F* leaves the pointer, less any constant part, in R; the
+ * function is where it points, as upstream's jsr pc,#1(R).
+ */
+%n*,n
+	F*
+	Q
+	lea	bx,#1
+	call	bx
+
 %n,n
 	F
 	call	R
