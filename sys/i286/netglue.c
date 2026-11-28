@@ -14,7 +14,7 @@
 #include "../net/netisr.h"
 
 int	netisr;			/* scheduling bits for network */
-int	netoff;			/* the network is not there */
+extern	int netoff;		/* the network is not there (init_main.c) */
 static	int netbusy;		/* netsoft() is running */
 
 /*
@@ -39,6 +39,7 @@ netattach()
 	ifinit();
 	domaininit();
 	splx(s);
+	netoff = 0;
 }
 
 /*

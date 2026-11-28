@@ -118,7 +118,7 @@ m_expand(canwait)
 
 	for (tries = 0;; ) {
 #if defined(pdp11) || defined(i286)
-		if (mfree)
+		if (mbfree)
 			return (1);
 #else
 		if (m_clalloc(1, MPG_MBUFS, canwait))
@@ -192,7 +192,7 @@ m_more(canwait, type)
 		if (canwait == M_WAIT) {
 			mbstat.m_wait++;
 			m_want++;
-			SLEEP((caddr_t)&mfree, PZERO - 1);
+			SLEEP((caddr_t)&mbfree, PZERO - 1);
 		} else {
 			mbstat.m_drops++;
 			return (NULL);

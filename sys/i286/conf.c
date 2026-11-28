@@ -3,7 +3,8 @@
  * port has. Block: 0 the floppies (fd.c), 1 the IDE disk (hd.c). Character:
  * 0 the console, 1 memory, 2 the controlling terminal, 3 and 4 the raw
  * devices of the IDE disk and the floppies, 5 the kernel's logs
- * (subr_log.c), 6 /dev/fd (kern_descrip.c).
+ * (subr_log.c), 6 /dev/fd (kern_descrip.c), 7 and 8 the pseudo-terminals'
+ * master and slave sides (tty_pty.c).
  */
 
 #include "param.h"
@@ -13,6 +14,27 @@
 #include "tty.h"
 #include "inode.h"
 #include "stat.h"
+#include "pty.h"
+
+#if NPTY > 0
+int	ptsopen(), ptsclose(), ptsread(), ptswrite(), ptsstop();
+int	ptcopen(), ptcclose(), ptcread(), ptcwrite(), ptyioctl();
+int	ptcselect();
+extern	struct tty pt_tty[];
+#else
+#define	ptsopen		nodev
+#define	ptsclose	nodev
+#define	ptsread		nodev
+#define	ptswrite	nodev
+#define	ptsstop		nodev
+#define	ptcopen		nodev
+#define	ptcclose	nodev
+#define	ptcread		nodev
+#define	ptcwrite	nodev
+#define	ptyioctl	nodev
+#define	ptcselect	nodev
+#define	pt_tty		((struct tty *)0)
+#endif
 
 extern	struct tty cons[];
 int	nulldev(), nodev(), seltrue(), ttselect();
@@ -63,6 +85,14 @@ struct cdevsw cdevsw[] = {
 	fdopen,		nodev,		nodev,		nodev,
 	nodev,		nodev,		0,		nodev,
 	nodev,
+/* 7 ptc */
+	ptcopen,	ptcclose,	ptcread,	ptcwrite,
+	ptyioctl,	nulldev,	pt_tty,		ptcselect,
+	nulldev,
+/* 8 pts */
+	ptsopen,	ptsclose,	ptsread,	ptswrite,
+	ptyioctl,	ptsstop,	pt_tty,		ttselect,
+	nulldev,
 };
 int	nchrdev = sizeof(cdevsw) / sizeof(cdevsw[0]);
 

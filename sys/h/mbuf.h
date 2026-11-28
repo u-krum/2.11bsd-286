@@ -109,8 +109,14 @@ struct mbuf {
 #define	MPULL_EXTRA	32
 
 #ifdef i286
-/* there are no priority levels to see in the saved flags */
-#define	MWAITFLAG(ms, i)	(i)
+/*
+ * There are no priority levels to see in the saved flags, but nothing
+ * here runs while the network's own code is in the middle of anything
+ * (one level, locore.asm), so a request that cannot wait may always have
+ * the protocols drained: tcp_drain() gives up the connections in
+ * TIME_WAIT, which hold four mbufs each.
+ */
+#define	MWAITFLAG(ms, i)	((i) == M_DONTWAIT ? M_DONTWAITLONG : (i))
 #else
 #define	MWAITFLAG(ms, i) \
 	((((ms&0340) <= 0100) && (i==M_DONTWAIT)) ? M_DONTWAITLONG : i)
@@ -118,10 +124,10 @@ struct mbuf {
 
 #define	MGET(m, i, t) \
 	{ int ms = splimp(); \
-	  if ((m)=mfree) \
+	  if ((m)=mbfree) \
 		{ if ((m)->m_type != MT_FREE) panic("mget"); (m)->m_type = t; \
 		  mbstat.m_mtypes[MT_FREE]--; mbstat.m_mtypes[t]++; \
-		  mfree = (m)->m_next; (m)->m_next = 0; \
+		  mbfree = (m)->m_next; (m)->m_next = 0; \
 		  (m)->m_off = MMINOFF; } \
 	  else \
 		(m) = m_more(MWAITFLAG(ms, i), t); \
@@ -174,12 +180,12 @@ struct mbuf {
 		(n) = MTOCL(m); \
 		MCLFREE(n); \
 	  } \
-	  (n) = (m)->m_next; (m)->m_next = mfree; \
-	  (m)->m_off = 0; (m)->m_act = 0; mfree = (m); \
+	  (n) = (m)->m_next; (m)->m_next = mbfree; \
+	  (m)->m_off = 0; (m)->m_act = 0; mbfree = (m); \
 	  splx(ms); \
 	  if (m_want) { \
 		  m_want = 0; \
-		  WAKEUP((caddr_t)&mfree); \
+		  WAKEUP((caddr_t)&mbfree); \
 	  } \
 	}
 
@@ -201,7 +207,11 @@ struct mbstat {
 extern	struct	mbuf *mbutl;		/* virtual address of net free mem */
 struct	mbstat mbstat;
 int	nmbclusters;
-struct	mbuf *mfree, *mclfree;
+/*
+ * 286: upstream's mfree, which in one kernel is the core map's mfree()
+ * too; the PDP-11's network had a name space of its own.
+ */
+struct	mbuf *mbfree, *mclfree;
 char	mclrefcnt[NMBCLUSTERS + 1];
 int	m_want;
 struct	mbuf *m_get(),*m_getclr(),*m_free(),*m_more(),*m_copy(),*m_pullup();
