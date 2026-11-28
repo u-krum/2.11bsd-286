@@ -397,7 +397,6 @@ fdstrategy(bp)
 {
 	int unit, sector, error;
 	u_int asked, left;
-	register char *p;
 	register int s;
 	long pa;
 
@@ -417,25 +416,16 @@ fdstrategy(bp)
 	if (s == 0)
 		goto done;
 	sector = bp->b_blkno;
-	p = bp->b_un.b_addr;
-	pa = bp->b_phys;
+	pa = bp->b_phys;	/* every buffer's data is outside (seg.h) */
+	bunmap(bp);
 	error = 0;
 	for (left = bp->b_bcount; left != 0; left -= 512) {
-		if (!(bp->b_flags & B_READ)) {
-			if (bp->b_flags & B_PHYS)
-				kcopyin(pa, (caddr_t)fd_dma, 512);
-			else
-				bcopy((caddr_t)p, (caddr_t)fd_dma, 512);
-		}
+		if (!(bp->b_flags & B_READ))
+			kcopyin(pa, (caddr_t)fd_dma, 512);
 		if (error = fdio(unit, sector, bp->b_flags & B_READ))
 			break;
-		if (bp->b_flags & B_READ) {
-			if (bp->b_flags & B_PHYS)
-				kcopyout((caddr_t)fd_dma, pa, 512);
-			else
-				bcopy((caddr_t)fd_dma, (caddr_t)p, 512);
-		}
-		p += 512;
+		if (bp->b_flags & B_READ)
+			kcopyout((caddr_t)fd_dma, pa, 512);
 		pa += 512;
 		sector++;
 	}

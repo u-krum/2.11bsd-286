@@ -171,23 +171,19 @@ hdstrategy(bp)
 	if (s == 0)
 		goto done;
 	lba = hd_dk.dk_parts[dkpart(bp->b_dev)].p_offset + bp->b_blkno;
-	p = bp->b_un.b_addr;
-	pa = bp->b_phys;
+	p = hd_sector;
+	pa = bp->b_phys;	/* every buffer's data is outside (seg.h) */
+	bunmap(bp);
 	for (left = bp->b_bcount; left != 0; left -= 512) {
-		if (bp->b_flags & B_PHYS)
-			p = hd_sector;
 		if (bp->b_flags & B_READ) {
 			if (!ata_read(lba, p))
 				break;
-			if (bp->b_flags & B_PHYS)
-				kcopyout((caddr_t)p, pa, 512);
+			kcopyout((caddr_t)p, pa, 512);
 		} else {
-			if (bp->b_flags & B_PHYS)
-				kcopyin(pa, (caddr_t)p, 512);
+			kcopyin(pa, (caddr_t)p, 512);
 			if (!ata_write(lba, p))
 				break;
 		}
-		p += 512;
 		pa += 512;
 		lba++;
 	}

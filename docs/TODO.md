@@ -366,6 +366,9 @@ Smaller C. Each step is a boot test.
   `ufs_namei.c`). The changes PORT.md §4 step 2 lists (segment 5 gone:
   the name cache and buffers are in the data segment; `mapin()` takes an
   address) still apply. Gate: the version line, then `no root device`.
+  (Since changed for the buffers, to make room in the data segment: their
+  data is outside it, mapped one at a time into a window, and `NBUF` is
+  32; `sys/i286/seg.h`.)
 - [x] **4.2 The segment layout.** By now the kernel will not fit one code
   segment. Use PORT.md §3.1.4–3.1.5: segment 0 the machine layer and the
   hot, much-called code; segment 1 the file system; others along

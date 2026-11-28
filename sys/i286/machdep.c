@@ -35,15 +35,16 @@ char	regloc[] = { R0, R1, R2, R3, R4, R5, R6, R7, RPS };
 
 /*
  * What the PDP-11 mapped in from outside its 64K kernel data, the 286
- * has in its data segment: the buffers (binit()), the name cache and the
- * mount table's extensions.
+ * has in its data segment, the name cache and the mount table's extensions;
+ * all but the buffers' data, which is outside here too (seg.h).
  */
-#define	NBUFMAX		12		/* conf/I286's NBUF, at most */
-static char buffer_pool[NBUFMAX * MAXBSIZE];
 #define	NNAMECACHE	64
 static struct namecache name_cache[NNAMECACHE];
 static struct xmount mount_ext[NMOUNT];
-extern caddr_t bpaddr;
+
+static char bufwin[MAXBSIZE];		/* the buffer window */
+static struct buf *winbp;		/* whose data is in it */
+int	winheld;			/* and it is mapped in */
 
 /* The core outside the kernel: conventional memory above it, and up to
  * 4MB of extended memory, the most a click address reaches. */
@@ -94,9 +95,8 @@ startup()
 	inodeNINODE = inode + ninode;
 	fileNFILE = file + nfile;
 
-	if (nbuf > NBUFMAX)
-		panic("nbuf");
-	bpaddr = (caddr_t)buffer_pool;
+	if ((bufclick = malloc(coremap, (size_t)(nbuf * btoc(MAXBSIZE)))) == 0)
+		panic("buffers");
 	namecache = name_cache;
 	nchsize = NNAMECACHE;
 	if (nchsize > ninode * 11 / 10)
@@ -497,8 +497,77 @@ cpu_sysctl(name, namelen, oldp, oldlenp, newp, newlen)
 clrbuf(bp)
 	register struct buf *bp;
 {
-	bzero(bp->b_un.b_addr, MAXBSIZE);
+	if (winbp == bp)
+		bzero(bufwin, MAXBSIZE);
+	else
+		clear((memaddr)(bp->b_phys >> 6), (u_int)btoc(MAXBSIZE));
 	bp->b_resid = 0;
+}
+
+/* ----------------------------------------- the buffer window (seg.h) */
+
+/* What the window holds goes home, and the window is free. */
+static
+winflush()
+{
+	if (winbp) {
+		kcopyout(bufwin, winbp->b_phys, MAXBSIZE);
+		winbp = 0;
+	}
+}
+
+caddr_t
+bufmapin(bp)
+	register struct buf *bp;
+{
+	if (winheld && winbp != bp) {
+		winheld = 0;
+		panic("mapin");
+	}
+	if (winbp != bp) {
+		winflush();
+		kcopyin(bp->b_phys, bufwin, MAXBSIZE);
+		winbp = bp;
+	}
+	winheld = 1;
+	return (bufwin);
+}
+
+/*
+ * I/O on bp is about to start, or its data is wanted at home: the window
+ * gives it up, writing it back first unless it is to be read over.
+ */
+bunmap(bp)
+	register struct buf *bp;
+{
+	if (winbp != bp)
+		return;
+	if (bp->b_flags & B_READ)
+		winbp = 0;
+	else
+		winflush();
+	winheld = 0;
+}
+
+/* bp is to hold something else: the window forgets it. */
+bufdrop(bp)
+	struct buf *bp;
+{
+	if (winbp == bp) {
+		winbp = 0;
+		winheld = 0;
+	}
+}
+
+/* One buffer's data to another's, neither of them mapped. */
+bufcopy(from, to)
+	register struct buf *from, *to;
+{
+	if (winbp == from)
+		winflush();
+	bufdrop(to);
+	copy((memaddr)(from->b_phys >> 6), (memaddr)(to->b_phys >> 6),
+	    (u_int)btoc(MAXBSIZE));
 }
 
 noop()

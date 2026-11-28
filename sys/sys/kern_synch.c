@@ -124,6 +124,12 @@ tsleep(ident, priority, timo)
 	int	sig, catch = priority & PCATCH;
 	void	endtsleep();
 
+	/* 286 port: the buffer window is not saved over a switch (seg.h) */
+	if	(winheld)
+		{
+		winheld = 0;
+		panic("sleep mapped");
+		}
 	s = splhigh();
 	if	(panicstr)
 		{

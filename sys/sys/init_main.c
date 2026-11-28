@@ -297,11 +297,11 @@ bhinit()
 }
 
 /*
- * 286 port: the buffers are in the data segment (sys/i286/machdep.c), so
- * this is their address there; the PDP-11 kept a physical click address
- * and mapped each buffer in through kernel segment 5 (b_xmem).
+ * 286 port: the click address of the buffers' data, outside the data
+ * segment (sys/i286/seg.h); b_phys holds each one's physical address, as
+ * the PDP-11's b_xmem and b_addr did.
  */
-caddr_t	bpaddr;
+memaddr	bufclick;
 /*
  * Initialize the buffer I/O system by freeing
  * all buffers and setting all device buffer lists to empty.
@@ -311,16 +311,14 @@ binit()
 {
 	register struct buf *bp;
 	register int i;
-	caddr_t paddr;		/* 286 port: a data segment address */
 
 	for (bp = bfreelist; bp < &bfreelist[BQUEUES]; bp++)
 		bp->b_forw = bp->b_back = bp->av_forw = bp->av_back = bp;
-	paddr = bpaddr;
-	for (i = 0; i < nbuf; i++, paddr += MAXBSIZE) {
+	for (i = 0; i < nbuf; i++) {
 		bp = &buf[i];
 		bp->b_dev = NODEV;
 		bp->b_bcount = 0;
-		bp->b_un.b_addr = paddr;
+		bp->b_phys = bufhome(bp);
 		binshash(bp, &bfreelist[BQ_AGE]);
 		bp->b_flags = B_BUSY|B_INVAL;
 		brelse(bp);

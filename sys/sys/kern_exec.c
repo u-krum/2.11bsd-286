@@ -248,10 +248,10 @@ execve()
 					break;
 				}
 				if (nc)
-					kcopyout(bp->b_un.b_addr,
+					kcopyout(mapin(bp),
 					    ARGPA(nc / ARGBLK - 1), ARGBLK);
 				cc = ARGBLK;
-				cp = bp->b_un.b_addr;
+				cp = mapin(bp);
 			}
 			if (sharg) {
 				error = copystr(sharg, cp, (unsigned)cc, &len);
@@ -272,7 +272,8 @@ execve()
 	}
 	/* the last, partly filled, block */
 	if (nc)
-		kcopyout(bp->b_un.b_addr, ARGPA((nc - 1) / ARGBLK), ARGBLK);
+		kcopyout(mapin(bp), ARGPA((nc - 1) / ARGBLK), ARGBLK);
+	mapout(bp);		/* getxfile() may sleep, and reads blocks */
 	nc = (nc + NBPW-1) & ~(NBPW-1);
 	getxfile(ip, &exdata.ex_exec, nc + (na+4)*NBPW, uid, gid);
 	if (u.u_error)
@@ -301,9 +302,8 @@ execve()
 		do {
 			if (cc <= 0) {
 				cc = ARGBLK;
-				kcopyin(ARGPA(nc / ARGBLK), bp->b_un.b_addr,
-				    ARGBLK);
-				cp = bp->b_un.b_addr;
+				cp = mapin(bp);
+				kcopyin(ARGPA(nc / ARGBLK), cp, ARGBLK);
 			}
 			error = copyoutstr(cp, (caddr_t)ucp, (unsigned)cc,
 			    &len);
@@ -315,6 +315,7 @@ execve()
 		if (error == EFAULT)
 			panic("exec: EFAULT");
 	}
+	mapout(bp);
 	(void) suword((caddr_t)ap, 0);
 	(void) suword((caddr_t)(-NBPW), 0);
 	execsigs(u.u_procp);

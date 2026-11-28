@@ -46,10 +46,9 @@ MAXUSERS	4			# 2.11BSD GENERIC ships 4. Each user costs
 					# swap map; 2.11BSD's own sizing was
 					# for a 4MB PDP-11. Raise when
 					# phase 1 can show it is safe.
-NBUF		12			# buffers. GENERIC has 32, but the 1K
-					# buffers are in the 64K data segment
-					# (startup(), machdep.c), and 12 is what
-					# leaves room in it; docs/PORT.md 3.3.
+NBUF		32			# buffers, as GENERIC has. Their data is
+					# outside the 64K data segment, reached
+					# through a window in it (i286/seg.h).
 
 # Where the kernel is loaded from. /boot passes this in; the machine layer's
 # stage 1 (bsd/sys/i286/boot286.asm) loads the kernel to 0x10000 and hands the

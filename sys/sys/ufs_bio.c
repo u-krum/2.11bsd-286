@@ -7,6 +7,7 @@
  */
 
 #include "param.h"
+#include "../machine/seg.h"
 #include "buf.h"
 #include "user.h"
 #include "conf.h"
@@ -333,19 +334,14 @@ loop:
 		bawrite(bp);
 		goto loop;
 	}
+	bufdrop(bp);		/* 286 port: its old contents are gone */
 	if(bp->b_flags & (B_RAMREMAP|B_PHYS)) {
-		extern caddr_t bpaddr;
-
 #ifdef DIAGNOSTIC
 		if ((bp < &buf[0]) || (bp >= &buf[nbuf]))
 			panic("getnewbuf: RAMREMAP bp addr");
 #endif
-		/*
-		 * 286 port: the buffers are in the data segment, MAXBSIZE
-		 * apart from bpaddr (init_main.c), so the buffer's own
-		 * address is a pointer, not a click address and b_xmem.
-		 */
-		bp->b_un.b_addr = bpaddr + MAXBSIZE * (bp - buf);
+		/* 286 port: b_phys, not b_xmem and b_addr (seg.h) */
+		bp->b_phys = bufhome(bp);
 	}
 	trace(TR_BRELSE);
 	bp->b_flags = B_BUSY;

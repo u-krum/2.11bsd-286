@@ -640,9 +640,8 @@ indirtrunc(ip, bn, lastbn, level, aflags)
 			return;
 		}
 		cpy = geteblk();
-		/* 286 port: both buffers are in the data segment, so this is
-		 * a bcopy, not a copy() of clicks of physical memory. */
-		bcopy(bp->b_un.b_addr, cpy->b_un.b_addr, DEV_BSIZE);
+		/* 286 port: upstream's copy() of clicks (sys/i286/seg.h) */
+		bufcopy(bp, cpy);
 		bap = (daddr_t *)mapin(bp);
 		bzero((caddr_t)&bap[last + 1],
 		    (u_int)(NINDIR - (last + 1)) * sizeof(daddr_t));

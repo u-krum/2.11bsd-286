@@ -8,7 +8,7 @@
  * which repointed kernel segment 5 at data outside the 64K kernel address
  * space. The port has neither: its kernel data is one shared data segment
  * (docs/PORT.md 3.3), and what the PDP-11 mapped through segment 5 lives in
- * it. What a 286 process has in place of its page registers is a pair of
+ * it, but for the buffers' data, copied through a window (below). What a 286 process has in place of its page registers is a pair of
  * descriptors, one for its code and one for its data and stack, and one
  * more for each further code segment of a program that has them
  * (docs/MEDIUM.md); the user structure holds them as prototypes, and the context switch copies them
@@ -41,13 +41,26 @@ struct segd {
 #define	segclicks(n)	(((u_int)(n) >> 6) + (((u_int)(n) & 63) != 0))
 
 /*
- * The buffers are in the data segment (init_main.c, binit()), so a buffer is
- * always addressable: mapin() is its address and mapout() does nothing. The
- * PDP-11 mapped the buffer in through kernel segment 5 and back out again.
+ * The buffers' data is outside the data segment, MAXBSIZE bytes each from
+ * click bufclick (startup(), machdep.c), and a buffer's b_phys is where.
+ * As on the PDP-11, which mapped one buffer at a time through kernel
+ * segment 5, a buffer's data is reached only between mapin() and
+ * mapout(): mapin() copies it into the one window in the data segment,
+ * and returns that. The copy stays there after mapout(), and goes home
+ * when the window is wanted for another buffer or the buffer's I/O starts
+ * (bunmap()).
+ *
+ * So, as the PDP-11's code already had it, one buffer is mapped at a time,
+ * and nothing sleeps with one mapped; both are checked (winheld).
  * The cast is upstream's: trsingle() (ufs_inode.c) passes a buf as caddr_t.
  */
-#define	mapin(bp)	(((struct buf *)(bp))->b_un.b_addr)
-#define	mapout(bp)
+extern	memaddr	bufclick;
+extern	int	winheld;
+caddr_t	bufmapin();
+#define	mapin(bp)	bufmapin((struct buf *)(bp))
+#define	mapout(bp)	(winheld = 0)
+#define	bufhome(bp) \
+	(ctob((long)bufclick) + (long)MAXBSIZE * (long)((bp) - buf))
 
 /*
  * An interrupt routine on the PDP-11 saved the kernel's mapping of segments
