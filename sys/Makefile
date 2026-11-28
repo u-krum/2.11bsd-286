@@ -6,6 +6,8 @@ C0 = $(ROOT)/cc/c0/c0
 C1 = $(ROOT)/cc/c1/c1
 AS = $(ROOT)/cc/as/as
 LD = $(ROOT)/cc/ld/ld
+# The kernel is compiled again when its compiler changes.
+TOOLS = $(CPP) $(C0) $(C1) $(AS)
 GEN = build/gen/param.c build/gen/ioconf.c build/gen/fd.h \
 	build/gen/hd.h build/gen/bk.h build/gen/ingres.h \
 	build/gen/pty.h build/gen/sl.h build/gen/tb.h
@@ -65,10 +67,10 @@ build/gen/vers.c: conf/I286 tools/newvers.sh tools/confread.sh
 build/i286:
 	@mkdir -p $@
 
-build/i286/locore.o: i286/locore.asm | build/i286
+build/i286/locore.o: i286/locore.asm $(AS) | build/i286
 	$(AS) -o $@ i286/locore.asm
 
-build/i286/%.o: i286/%.c $(GEN) $(HEADERS) build/include | build/i286
+build/i286/%.o: i286/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | build/i286
 	$(CPP) -P -DKERNEL -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
 		$< build/i286/$*.i
 	$(C0) build/i286/$*.i build/i286/$*.1 build/i286/$*.2
@@ -80,12 +82,12 @@ build/I286.recipe: Makefile
 	@printf 'segment 0 code\nsegment 1 code\n' > $@
 	@for o in $(SEG1); do echo "module build/sys/$$o.o 1" >> $@; done
 
-build/long.o: $(ROOT)/cc/lib286/long.s
+build/long.o: $(ROOT)/cc/lib286/long.s $(AS)
 	$(AS) -o $@ $<
 
 # The kernel: B286EXE, code segments 0 and 1 and the data segment, with
 # the loader's selectors (-S); each segment must fit in 64K.
-$(KERNEL): $(MACHINE_OBJS) $(KERNEL_OBJS) build/long.o build/I286.recipe
+$(KERNEL): $(MACHINE_OBJS) $(KERNEL_OBJS) build/long.o build/I286.recipe $(LD)
 	$(LD) -T build/I286.recipe -f image -S 0x18 -l 0x10000 \
 		-e _start -o $@ -m build/I286.map \
 		$(MACHINE_OBJS) $(KERNEL_OBJS) build/long.o
@@ -98,14 +100,14 @@ objects: $(KERNEL_OBJS)
 build/sys:
 	@mkdir -p $@
 
-build/sys/%.o: sys/%.c $(GEN) $(HEADERS) build/include | build/sys
+build/sys/%.o: sys/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | build/sys
 	$(CPP) -P -DKERNEL -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
 		$< build/sys/$*.i
 	$(C0) build/sys/$*.i build/sys/$*.1 build/sys/$*.2
 	$(C1) build/sys/$*.1 build/sys/$*.2 build/sys/$*.s
 	$(AS) -o $@ build/sys/$*.s
 
-build/gen/%.o: build/gen/%.c $(GEN) $(HEADERS) build/include
+build/gen/%.o: build/gen/%.c $(GEN) $(HEADERS) $(TOOLS) build/include
 	$(CPP) -P -DKERNEL -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
 		$< $(@:.o=.i)
 	$(C0) $(@:.o=.i) $(@:.o=.1) $(@:.o=.2)
