@@ -36,7 +36,8 @@ digit(c)
 	return(c>='0' && c <= '9');
 }
 error(s,p,d)
-	{
+	/* what fills s's format may be pointers, wider than a host's int */
+	char *s, *p, *d; {
 	fprintf(errorf,"\"%s\", line %d: (Error) ",
 		fptr > 0 ? sargv[fptr] : "<stdin>", yyline);
 	fprintf(errorf,s,p,d);
@@ -56,7 +57,8 @@ error(s,p,d)
 	}
 
 warning(s,p,d)
-	{
+	/* what fills s's format may be pointers, wider than a host's int */
+	char *s, *p, *d; {
 	fprintf(errorf,"\"%s\", line %d: (Warning) ",
 		fptr > 0 ? sargv[fptr] : "<stdin>", yyline);
 	fprintf(errorf,s,p,d);
@@ -421,16 +423,46 @@ mn2(a,d,c)
 		if(nullstr[d] && nullstr[c])nullstr[tptr] = TRUE;
 		parent[d] = parent[c] = tptr;
 		break;
-	case RSCON:
-		parent[d] = tptr;
-		nullstr[tptr] = nullstr[d];
-		break;
 # ifdef DEBUG
 	default:
 		warning("bad switch mn2 %d %d",a,d);
 		break;
 # endif
 		}
+	if(tptr > treesize)
+		error("Parse tree too big %s",(treesize == TREESIZE?"\nTry using %e num":""));
+	return(tptr++);
+	}
+/*
+ * A character class's leaf, and the node that limits d to the start
+ * conditions listed in p.  Their strings are pointers, which an int such
+ * as left[] or right[] cannot hold where pointers are wider (the build's
+ * host), so they are in cclp[].
+ */
+mnscon(d,p)
+  int d;
+  char *p;
+	{
+	name[tptr] = RSCON;
+	left[tptr] = d;
+	right[tptr] = 0;
+	cclp[tptr] = p;
+	parent[tptr] = 0;
+	parent[d] = tptr;
+	nullstr[tptr] = nullstr[d];
+	if(tptr > treesize)
+		error("Parse tree too big %s",(treesize == TREESIZE?"\nTry using %e num":""));
+	return(tptr++);
+	}
+mnccl(a,p)
+  int a;
+  char *p;
+	{
+	name[tptr] = a;
+	left[tptr] = 0;
+	cclp[tptr] = p;
+	parent[tptr] = 0;
+	nullstr[tptr] = slength(p) == 0;
 	if(tptr > treesize)
 		error("Parse tree too big %s",(treesize == TREESIZE?"\nTry using %e num":""));
 	return(tptr++);
@@ -443,10 +475,6 @@ mn1(a,d)
 	parent[tptr] = 0;
 	nullstr[tptr] = 0;
 	switch(a){
-	case RCCL:
-	case RNCCL:
-		if(slength(d) == 0) nullstr[tptr] = TRUE;
-		break;
 	case STAR:
 	case QUEST:
 		nullstr[tptr] = TRUE;
@@ -523,11 +551,15 @@ dupl(n)
 	switch(i){
 	case RNULLS:
 		return(mn0(i));
-	case RCCL: case RNCCL: case FINAL: case S1FINAL: case S2FINAL:
+	case RCCL: case RNCCL:
+		return(mnccl(i,cclp[n]));
+	case FINAL: case S1FINAL: case S2FINAL:
 		return(mn1(i,left[n]));
 	case STAR: case QUEST: case PLUS: case CARAT:
 		return(mn1(i,dupl(left[n])));
-	case RSTR: case RSCON:
+	case RSCON:
+		return(mnscon(dupl(left[n]),cclp[n]));
+	case RSTR:
 		return(mn2(i,dupl(left[n]),right[n]));
 	case BAR: case RNEWE: case RCAT: case DIV:
 		return(mn2(i,dupl(left[n]),dupl(right[n])));
@@ -678,7 +710,7 @@ treedump()
 				printf("new %d %d",left[t],right[t]);
 				break;
 			case RSCON:
-				p = right[t];
+				p = cclp[t];
 				printf("start %s",sname[*p++-1]);
 				while(*p)
 					printf(", %s",sname[*p++-1]);

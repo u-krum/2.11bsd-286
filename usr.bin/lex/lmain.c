@@ -19,6 +19,7 @@ main(argc,argv)
 	signal(SIGBUS,buserr);
 	signal(SIGSEGV,segviol);
 # endif
+	errorf = stdout;
 	while (argc > 1 && argv[1][0] == '-' ){
 		i = 0;
 		while(argv[1][++i]){

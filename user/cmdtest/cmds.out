@@ -46,3 +46,46 @@ o
 n
 extracted
 n
+1 4 ann 34.5
+2 4 bob 5
+3 4 cid 100.25
+4 0  0
+5 4 dee 13
+143 4 35.75
+ann |   31|   3.50|1f
+cid |  100|   0.25|64
+x9
+Z
+
+q_1
+ob 10 2
+id 0 1
+4 ann x9 [ann 31 3.5 x9]
+4 bob yy [bob 7 -2 yy]
+4 cid Z [cid 100 0.25 Z]
+0   []
+4 dee q_1 [dee 5 8 q_1]
+3 4
+0 1
+annbobciddee
+x9 3.5 31 ann 
+yy 
+Z 0.25 100 cid 
+
+q_1 8 5 dee 
+ann 62 3.5 x9
+cid 200 0.25 Z
+135 5 7
+1.41421 2.30259 7.38906 7 1 .666667
+3.e+05-1500--4.25;
+gt cid
+lt dee
+ann
+bob
+cid
+
+dee
+5
+awk: syntax error near line 1
+awk: illegal statement near line 1
+st 2

@@ -148,6 +148,7 @@ main(argc, argv)
 	trace(argv[0]);
 	sysctls();
 	logs(argv[0]);
+	formats();
 	chdir("/");
 	call("rmdir", rmdir(dir));
 	printf("-- end\n");

@@ -14,7 +14,8 @@ This file says what was changed and why, by class.
 | `lib/libc/` | `lib/libc` | libc: `gen`, `stdio`, `stdlib`, `string`, the three `compat-*` directories, and `pdp/` for reference |
 | `lib/libc/i286/` | (new) | the 286's part of libc, in place of `pdp/` |
 | `bin/`, `sbin/`, `ucb/`, `usr.bin/`, `usr.sbin/`, `libexec/` | the same | the programs the port builds |
-| `usr.lib/` | `usr.lib/libutil`, `liberrlst` | `login()` and `logwtmp()`; `sys_errlist[]` for mkerrlst |
+| `usr.lib/` | `usr.lib/libutil`, `liberrlst`, `libtermlib`, `libcurses`, `libom` | `login()` and `logwtmp()`; `sys_errlist[]` for mkerrlst; termcap, curses, and libm (`libom`) |
+| `usr.bin/yacc`, `usr.bin/lex` | the same | built for the host, to make the sources of `expr`, `make` and `awk` |
 | `etc/` | `etc` | `/etc`, adapted to the 286 |
 
 `include/` is the installed headers and not the source tree's
@@ -49,7 +50,10 @@ What upstream has in PDP-11 assembly, written again:
 - `stdio/doprnt.c`: printf's engine, in C (upstream's is
   `pdp/stdio/doprnt.s`): upstream's conversions, with `D O X U` the long
   forms (2.11BSD's `%X` is long hex), and the flags and `*` widths;
-  floating point always, through `ecvt`/`fcvt`.
+  floating point always, through `ecvt`, `fcvt` and, for `%g`, `gcvt`:
+  as on the PDP-11, a half is `.5` and 300000 is `3.e+05` (with `#`,
+  which the PDP-11 did not have, `%g` is C's).  `ktest` compares the
+  conversions with the PDP-11's.
 
 The `long` and floating-point helpers (`cc/lib286`) are members of
 `libc.a`, as `pdp/crt` was.
@@ -95,6 +99,11 @@ expands, and which `stty` and the kernel's `tty_pty.c` rely on.
 cron), and it builds the password data base the first time it runs
 (below). `rc.local` starts nothing; `fstab` names `hd0a`; `motd` says
 what this is.
+
+**A host's pointers in an int.**  `lex` runs on the build's host, whose
+pointers are wider than its ints.  Its parser's values are made `long`
+(`YYSTYPE`), the strings its tree kept in `left[]` and `right[]` are in
+`cclp[]`, and `error()` and `warning()` declare their arguments.
 
 ## The root file system
 

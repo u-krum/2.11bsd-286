@@ -118,13 +118,13 @@ r:	CHAR
 			}
 		else
 			p = psave;
-		$$ = mn1(RCCL,p);
+		$$ = mnccl(RCCL,p);
 		cclinter(1);
 		}
 	| CCL
-	={	$$ = mn1(RCCL,$1); }
+	={	$$ = mnccl(RCCL,$1); }
 	| NCCL
-	={	$$ = mn1(RNCCL,$1); }
+	={	$$ = mnccl(RNCCL,$1); }
 	| r '*'
 	={	$$ = mn1(STAR,$1); }
 	| r '+'
@@ -194,7 +194,7 @@ r:	CHAR
 			}
 		}
 	| SCON r
-	={	$$ = mn2(RSCON,$2,$1); }
+	={	$$ = mnscon($2,$1); }
 	| '^' r
 	={	$$ = mn1(CARAT,$2); }
 	| r '$'
@@ -248,10 +248,11 @@ yylex(){
 						cfree(p,i,1);
 						name = myalloc(treesize,sizeof(*name));
 						left = myalloc(treesize,sizeof(*left));
+						cclp = (char **) myalloc(treesize,sizeof(*cclp));
 						right = myalloc(treesize,sizeof(*right));
 						nullstr = myalloc(treesize,sizeof(*nullstr));
 						parent = myalloc(treesize,sizeof(*parent));
-						if(name == 0 || left == 0 || right == 0 || parent == 0 || nullstr == 0)
+						if(name == 0 || left == 0 || right == 0 || parent == 0 || nullstr == 0 || cclp == 0)
 							error("Too little core for parse tree");
 						return(freturn(DELIM));
 					case 'p': case 'P':	/* has overridden number of positions */

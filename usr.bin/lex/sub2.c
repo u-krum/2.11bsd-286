@@ -26,7 +26,7 @@ cfoll(v)
 			else if(i == RCCL || i == RNCCL){	/* compress ccl list */
 				for(j=1; j<NCH;j++)
 					symbol[j] = (i==RNCCL);
-				p = left[v];
+				p = cclp[v];
 				while(*p)
 					symbol[*p++] = (i == RCCL);
 				p = pcptr;
@@ -40,7 +40,7 @@ cfoll(v)
 				*pcptr++ = 0;
 				if(pcptr > pchar + pchlen)
 					error("Too many packed character classes");
-				left[v] = p;
+				cclp[v] = p;
 				name[v] = RCCL;	/* RNCCL eliminated */
 # ifdef DEBUG
 				if(debug && *p){
@@ -173,7 +173,7 @@ first(v)	/* calculate set of positions with v as root which can be active initia
 			break;
 		case RSCON:
 			i = stnum/2 +1;
-			p = right[v];
+			p = cclp[v];
 			while(*p)
 				if(*p++ == i){
 					first(left[v]);
@@ -241,7 +241,7 @@ cgoto(){
 			else switch(name[curpos]){
 			case RCCL:
 				tryit = TRUE;
-				q = left[curpos];
+				q = cclp[curpos];
 				while(*q){
 					for(j=1;j<NCH;j++)
 						if(cindex[j] == *q)
@@ -326,7 +326,7 @@ nextstate(s,c)
 		j = name[curpos];
 		if(j < NCH && j == c
 		|| j == RSTR && c == right[curpos]
-		|| j == RCCL && member(c,left[curpos])){
+		|| j == RCCL && member(c,cclp[curpos])){
 			f = foll[curpos];
 			number = *f;
 			newpos = f+1;

@@ -112,6 +112,7 @@ extern int pres;	/* present input character */
 extern int peek;	/* next input character */
 extern int *name;
 extern int *left;
+extern char **cclp;	/* an RCCL or RNCCL node's class string */
 extern int *right;
 extern int *parent;
 extern char *nullstr;

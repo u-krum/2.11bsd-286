@@ -182,8 +182,23 @@ $(LIBCURSES): $(CUOBJS)
 	rm -f $@
 	$(AR) rcS $@ $(CUOBJS)
 
+# libm, which upstream's usr.lib makes a link to libom.
+LIBOM = asin atan hypot jn j0 j1 pow gamma log sin sqrt tan tanh sinh \
+	erf exp floor
+LIBM = $(B)/lib/libm.a
+MOBJS = $(LIBOM:%=$(B)/libom/%.o)
+
+$(B)/libom/%.o: $(ROOT)/usr.lib/libom/%.c $(INC)/.made $(DRIVER)
+	@mkdir -p $(dir $@)
+	$(CC) -c -o $@ $<
+
+$(LIBM): $(MOBJS)
+	@mkdir -p $(dir $@)
+	rm -f $@
+	$(AR) rcS $@ $(MOBJS)
+
 # Every library a program may name with -l.
-LIBS = $(LIBUTIL) $(LIBERRLST) $(LIBTERMCAP) $(LIBCURSES)
+LIBS = $(LIBUTIL) $(LIBERRLST) $(LIBTERMCAP) $(LIBCURSES) $(LIBM)
 
 $(CRT0): $(M)/csu/crt0.s
 	@mkdir -p $(dir $@)
@@ -217,6 +232,52 @@ $(ROOT)/user/$(B)/gen/%.c: $(ROOT)/bin/%.y $(YACC)
 	cd $(B)/gen/$*.tmp && $(abspath $(YACC)) $(abspath $<)
 	mv $(B)/gen/$*.tmp/y.tab.c $@
 	rmdir $(B)/gen/$*.tmp
+
+# Upstream's lex, built for the host as yacc is; its drivers are read
+# where they are.  Its grammar passes pointers through yacc's values.
+LEX = $(B)/host/lex
+LEXDIR = $(ROOT)/usr.bin/lex
+
+$(B)/host/lex.d/y.tab.c: $(LEXDIR)/parser.y $(LEXDIR)/ldefs.c $(YACC)
+	@mkdir -p $(dir $@)
+	cd $(dir $@) && $(abspath $(YACC)) $(abspath $<)
+
+$(LEX): $(wildcard $(LEXDIR)/*.c) $(B)/host/lex.d/y.tab.c
+	@mkdir -p $(dir $@)
+	$(HOSTCC) $(HOSTCFLAGS) -Dunix '-Dcfree(a,b,c)=0' -DYYSTYPE=long -fno-builtin \
+		-I$(LEXDIR) \
+		-DNCFORM='"$(abspath $(LEXDIR))/ncform"' \
+		-DNRFORM='"$(abspath $(LEXDIR))/nrform"' \
+		-o $@ $(LEXDIR)/lmain.c $(LEXDIR)/sub1.c $(LEXDIR)/sub2.c \
+		$(LEXDIR)/header.c $(B)/host/lex.d/y.tab.c
+
+# awk, as its Makefile makes it: the grammar's token numbers are awk.h,
+# the scanner is lex's, and proc, run here on the host, writes the table
+# of procedures. token.c, which upstream edits from awk.h, is as it was.
+AWK = $(ROOT)/bin/awk
+AG = $(B)/gen/awk.d
+AWKGEN = $(ROOT)/user/$(B)/gen
+
+$(AG)/awk.h: $(AWK)/awk.g.y $(YACC)
+	@mkdir -p $(AG)
+	cd $(AG) && $(abspath $(YACC)) -d $(abspath $<)
+	cp $(AG)/y.tab.h $@
+
+$(AWKGEN)/awk.g.c: $(AG)/awk.h
+	cp $(AG)/y.tab.c $@
+
+$(AWKGEN)/awk.lx.c: $(AWK)/awk.lx.l $(LEX) $(wildcard $(LEXDIR)/n?form)
+	@mkdir -p $(B)/gen
+	$(LEX) -t $< > $@.tmp
+	mv $@.tmp $@
+
+$(AG)/proc: $(AWK)/proc.c $(AWK)/token.c $(AG)/awk.h
+	$(HOSTCC) $(HOSTCFLAGS) -I$(AG) -I$(AWK) -o $@ $(AWK)/proc.c \
+		$(AWK)/token.c
+
+$(AWKGEN)/proctab.c: $(AG)/proc
+	$(AG)/proc > $@.tmp
+	mv $@.tmp $@
 
 # Each program is NAME:DIR:SOURCES[:LIBS], installed at DIR/NAME on the
 # root; SOURCES are relative to the top of the tree, LIBS are -lname.
@@ -268,9 +329,10 @@ PROGS = \
 	ar:bin:bin/ar/append.c,bin/ar/ar.c,bin/ar/archive.c,bin/ar/contents.c,bin/ar/delete.c,bin/ar/extract.c,bin/ar/misc.c,bin/ar/move.c,bin/ar/print.c,bin/ar/replace.c,bin/ar/strmode.c \
 	disklabel:sbin:bin/disklabel/disklabel.c:-lutil \
 	newfs:sbin:sbin/newfs/newfs.c mkfs:sbin:sbin/mkfs/mkfs.c \
+	awk:bin:user/build/gen/awk.g.c,user/build/gen/awk.lx.c,user/build/gen/proctab.c,bin/awk/b.c,bin/awk/main.c,bin/awk/token.c,bin/awk/tran.c,bin/awk/lib.c,bin/awk/run.c,bin/awk/parse.c,bin/awk/freeze.c:-lm \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
-	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c
+	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c,user/ktest/formats.c
 
 pname = $(word 1,$(subst :, ,$(1)))
 pdir = $(word 2,$(subst :, ,$(1)))
@@ -285,6 +347,7 @@ programs: $(PROGPATHS)
 CFLAGS_diff = '-DDIFF="/bin/diff"' '-DDIFFH="/usr/libexec/diffh"' \
 	'-DPR="/bin/pr"'
 CFLAGS_make = -I$(ROOT)/bin/make -I$(ROOT)/bin/ar
+CFLAGS_awk = -I$(AG) -I$(AWK)
 
 # A program's objects are build/obj/NAME/*.o; each source is compiled
 # with -I its own directory, as upstream's Makefiles did by running cc
@@ -300,6 +363,10 @@ $(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o)): $(ROOT)/$(s) $(INC)/.made $(DR
 )
 endef
 $(foreach p,$(PROGS),$(eval $(call prog,$(p))))
+
+# awk's objects need the token numbers before any is compiled.
+$(patsubst %,$(B)/obj/awk/%.o,awk.g awk.lx proctab b main token tran lib \
+	run parse freeze): $(AG)/awk.h
 
 # ------------------------------------------------------------ the root
 

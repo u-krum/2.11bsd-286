@@ -16,14 +16,16 @@
  *
  * Floating point is always here (the PDP-11 chose between this and a
  * stub by whether the program used floating point at all; docs/ABI.md
- * section 8 says why the 286 cannot tell), through ecvt and fcvt.
+ * section 8 says why the 286 cannot tell), through ecvt, fcvt and gcvt.
+ * %g is gcvt's, as the PDP-11's was: .5 for a half, and 3.e+05; with the
+ * # flag, which it did not have, it is C's.
  */
 
 #include <stdio.h>
 
 #define	BUF	352		/* a %f of the largest double, and more */
 
-char	*ecvt(), *fcvt();
+char	*ecvt(), *fcvt(), *gcvt();
 
 static	char	digs[] = "0123456789abcdef";
 
@@ -227,6 +229,19 @@ fltfmt(buf, d, c, prec, alt, prefix)
 	int decpt, sign, x, i, gfmt;
 
 	gfmt = c == 'g' || c == 'G';
+	if (gfmt && !alt) {
+		gcvt(d, prec == 0 ? 1 : prec, buf);
+		*prefix = "";
+		if (buf[0] == '-') {
+			*prefix = "-";
+			for (p = buf; p[0] = p[1]; p++)
+				;
+		}
+		for (p = buf; *p; p++)
+			if (c == 'G' && *p == 'e')
+				*p = 'E';
+		return (p - buf);
+	}
 	if (gfmt) {
 		if (prec == 0)
 			prec = 1;
@@ -266,16 +281,6 @@ fltfmt(buf, d, c, prec, alt, prefix)
 			*p++ = '.';
 		for (i = 0; i < prec; i++)
 			*p++ = *s ? *s++ : '0';
-	}
-	if (gfmt && !alt) {
-		for (s = buf; s < p && *s != '.'; s++)
-			;
-		if (s < p) {
-			while (p[-1] == '0')
-				p--;
-			if (p[-1] == '.')
-				p--;
-		}
 	}
 	if (c == 'e' || c == 'E') {
 		x = d == 0 ? 0 : decpt - 1;

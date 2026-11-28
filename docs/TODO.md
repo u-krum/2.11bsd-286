@@ -469,7 +469,8 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   `disklabel`, `newfs`, `mkfs`, and a second file system on `hd0d`.
   `user/cmdtest` compares `diff`, `make` and `ar` with the PDP-11.
   `ps`, `w` and `dmesg`, with `nlist` and the kernel on the root.
-  Left: `awk` (it needs upstream's `lex` for the host), `csh`, `vi`.
+  `awk`, with upstream's `lex` built for the host and `libm` (`libom`);
+  `user/cmdtest` compares it with the PDP-11's.  Left: `csh`, `vi`.
 - [x] **5.6 The floating-point state across a signal**: the a.out
   header's seventh word is `fltstate`'s address, and `sendsig` and
   `sigreturn` save and restore it (ABI §8; `user/systest.c`'s
