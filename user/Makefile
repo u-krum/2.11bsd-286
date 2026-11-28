@@ -14,6 +14,10 @@
 # No built-in rules: with them, a stale host tool in DRIVER would be
 # "made" here, with the 286's compiler.
 MAKEFLAGS += -r
+# macOS's make 3.81 takes that too late; cancelling the rules does it.
+.SUFFIXES:
+%: %.c
+%: %.o
 
 ROOT = ..
 TOP = $(abspath $(ROOT))
@@ -201,8 +205,24 @@ $(LIBM): $(MOBJS)
 	rm -f $@
 	$(AR) rcS $@ $(MOBJS)
 
+# libl, upstream's usr.lib/libln, which lex's scanners link with.  Its
+# reject.c does not compile without a scanner's definitions and is left
+# out; nothing here uses REJECT.
+LIBL_SRCS = allprint main yyless yywrap
+LIBL = $(B)/lib/libl.a
+LOBJS = $(LIBL_SRCS:%=$(B)/libln/%.o)
+
+$(B)/libln/%.o: $(ROOT)/usr.lib/libln/%.c $(INC)/.made $(DRIVER)
+	@mkdir -p $(dir $@)
+	$(CC) -c -o $@ $<
+
+$(LIBL): $(LOBJS)
+	@mkdir -p $(dir $@)
+	rm -f $@
+	$(AR) rcS $@ $(LOBJS)
+
 # Every library a program may name with -l.
-LIBS = $(LIBUTIL) $(LIBERRLST) $(LIBTERMCAP) $(LIBCURSES) $(LIBM)
+LIBS = $(LIBUTIL) $(LIBERRLST) $(LIBTERMCAP) $(LIBCURSES) $(LIBM) $(LIBL)
 
 $(CRT0): $(M)/csu/crt0.s
 	@mkdir -p $(dir $@)
@@ -378,6 +398,8 @@ PROGS = \
 	mseg:bin:user/mseg/main.c,user/mseg/mseg1.c,user/mseg/mseg2.c \
 	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c,user/ktest/formats.c
 
+include games.mk
+
 pname = $(word 1,$(subst :, ,$(1)))
 pdir = $(word 2,$(subst :, ,$(1)))
 psrcs = $(subst $(comma), ,$(word 3,$(subst :, ,$(1))))
@@ -457,9 +479,12 @@ $(B)/devproto: $(ROOT)/tools/protodev.py $(INC)/.made $(LIBC) $(CRT0) $(LIBS)
 	python3 -I $(ROOT)/tools/protodev.py $(abspath $(B)) > $@.tmp
 	mv $@.tmp $@
 
-proto.build: proto $(PROGPATHS) $(R)/etc/syserrlst $(CCTEST) $(CCPROG) $(B)/devproto
+proto.build: proto proto.games $(PROGPATHS) $(R)/etc/syserrlst $(CCTEST) \
+		$(CCPROG) $(B)/devproto $(GAMEDATA)
 	sed 's|@R@|$(abspath $(R))|g; s|@E@|$(TOP)/etc|g' proto > $@
 	cat $(B)/devproto >> $@
+	sed 's|@R@|$(abspath $(R))|g; s|@B@|$(abspath $(B))|g; s|@T@|$(TOP)|g' \
+		proto.games >> $@
 
 clean:
 	rm -rf $(B) proto.build

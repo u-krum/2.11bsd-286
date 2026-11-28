@@ -7,6 +7,9 @@ static char sccsid[] = "	init.c	4.1	82/05/11	";
 
 int blklin = TRUE;
 int setup  = 0;
+#ifdef i286
+char tmptext[] = "/tmp/advXXXXXX";
+#endif
 
 int setbit[16] = {1,2,4,010,020,040,0100,0200,0400,01000,02000,04000,
 		  010000,020000,040000,0100000};
@@ -15,10 +18,29 @@ int setbit[16] = {1,2,4,010,020,040,0100,0200,0400,01000,02000,04000,
 init(command)                           /* everything for 1st time run  */
 char *command;                          /* command we were called with  */
 {       int stat,adfd;
+#ifdef i286
+	mktemp(tmptext);
+#endif
 	rdata();                        /* read data from orig. file    */
 	linkdata();
 	poof();
 	setup=1;                        /* indicate that data is in     */
+#ifdef i286
+	/*
+	 * Upstream's build runs this once, to save itself with the data
+	 * read in and the messages after it.  Here the game is installed
+	 * as compiled: play on, with the messages in the temporary file,
+	 * from its start (filesize is 0).  A saved game is still such an
+	 * image.
+	 */
+	close(datfd);
+	if ((datfd=open(TMPFILE,0))<0)
+	{       printf("Cannot open %s\n",TMPFILE);
+		exit(1);
+	}
+	unlink(TMPFILE);
+	return;
+#endif
 	if (confirm("got the data.  save as \"advent\"? "))
 	{       if (save(command,"advent")<0)   /* save core image      */
 		{       printf("Save failed\n");

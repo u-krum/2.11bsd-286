@@ -190,7 +190,7 @@
 #define MAXCUMBER	10
 
 struct room {
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 	unsigned name;
 #else
 	char *name;
@@ -204,7 +204,7 @@ struct room {
 #define access	link[5]
 #define down	link[6]
 #define flyhere	link[7]
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 	unsigned desc;
 #else
 	char *desc;
@@ -216,7 +216,7 @@ struct room nightfile[];
 struct room *location;
 
 	/* object characteristics */
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 unsigned objdes[NUMOFOBJECTS];
 #else
 char *objdes[NUMOFOBJECTS];

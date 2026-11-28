@@ -9,6 +9,9 @@
 
 #include <sgtty.h>
 
+/* declared: the 286 returns a long's low word where an int is taken, which
+   may be negative; the PDP-11 returned the high word */
+long random();
 #define rnum(r)	(random()%r)
 #define D0	dice[0]
 #define D1	dice[1]

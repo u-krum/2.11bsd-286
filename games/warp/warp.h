@@ -124,14 +124,14 @@ EXT char amb[YSIZE][XSIZE];
 #define BITSPERBYTE 8
 #define LBUFLEN 512	/* line buffer length */
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #   define CBUFLEN 256	/* command buffer length */
 #   define PUSHSIZE 128
 #else
 #   define CBUFLEN 512	/* command buffer length */
 #   define PUSHSIZE 256
 #endif
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #   define MAXFILENAME 128
 #else
 #   define MAXFILENAME 512

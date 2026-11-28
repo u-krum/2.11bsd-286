@@ -493,6 +493,9 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   What building the rest of the system there still needs: `make`'s rules
   for it, `yacc`, `lex` and the other tools the build runs on the host,
   and the sources on a disk.
+- [x] **5.8 The games**: upstream's `games/` on the root, except the PDP-11
+  assembly ones and `hunt` (docs/USERLAND.md, "The games").  All start;
+  they have not been played through.
 
 ### What the userland taught, for what comes next
 

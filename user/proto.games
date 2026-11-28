@@ -1,0 +1,132 @@
+# The games on the root: /usr/games, with the owners and modes their
+# Makefiles install them with.  @R@ is the build's root tree, @B@ the
+# build directory, @T@ the top of the tree.
+/usr/games		d 755 3 20
+# daemon, whom the setuid games run as: rogue makes its score lock here
+/usr/games/lib		d 755 1 20
+/usr/games/lib/phantasia d 755 3 20
+/usr/games/arithmetic f 755 3 20 @R@/usr/games/arithmetic
+/usr/games/banner f 755 3 20 @R@/usr/games/banner
+/usr/games/bcd f 755 3 20 @R@/usr/games/bcd
+/usr/games/cfscores f 755 3 20 @R@/usr/games/cfscores
+/usr/games/factor f 755 3 20 @R@/usr/games/factor
+/usr/games/fish f 755 3 20 @R@/usr/games/fish
+/usr/games/morse f 755 3 20 @R@/usr/games/morse
+/usr/games/number f 755 3 20 @R@/usr/games/number
+/usr/games/ppt f 755 3 20 @R@/usr/games/ppt
+/usr/games/wump f 755 3 20 @R@/usr/games/wump
+/usr/games/canfield f 755 3 20 @R@/usr/games/canfield
+/usr/games/rain f 755 3 20 @R@/usr/games/rain
+/usr/games/worm f 755 3 20 @R@/usr/games/worm
+/usr/games/worms f 755 3 20 @R@/usr/games/worms
+/usr/games/primes f 755 3 20 @R@/usr/games/primes
+/usr/games/adventure f 755 3 20 @R@/usr/games/adventure
+/usr/games/atc f 4755 1 20 @R@/usr/games/atc
+/usr/games/backgammon f 755 3 20 @R@/usr/games/backgammon
+/usr/games/teachgammon f 755 3 20 @R@/usr/games/teachgammon
+/usr/games/battlestar f 755 3 20 @R@/usr/games/battlestar
+/usr/games/boggle f 755 3 20 @R@/usr/games/boggle
+/usr/games/btlgammon f 755 3 20 @R@/usr/games/btlgammon
+/usr/games/cribbage f 755 3 20 @R@/usr/games/cribbage
+/usr/games/fortune f 4711 1 20 @R@/usr/games/fortune
+/usr/games/hack f 4711 1 20 @R@/usr/games/hack
+/usr/games/hangman f 755 3 20 @R@/usr/games/hangman
+/usr/games/mille f 755 3 20 @R@/usr/games/mille
+/usr/games/monop f 755 3 20 @R@/usr/games/monop
+/usr/games/lib/phantasia/phantasia f 4711 1 20 @R@/usr/games/lib/phantasia/phantasia
+/usr/games/lib/phantasia/setfiles f 755 3 20 @R@/usr/games/lib/phantasia/setfiles
+/usr/games/quiz f 755 3 20 @R@/usr/games/quiz
+/usr/games/robots f 4711 1 20 @R@/usr/games/robots
+/usr/games/rogue f 4755 1 20 @R@/usr/games/rogue
+/usr/games/sail f 4755 1 20 @R@/usr/games/sail
+/usr/games/snake f 4755 1 20 @R@/usr/games/snake
+/usr/games/snscore f 755 3 20 @R@/usr/games/snscore
+/usr/games/lib/busy f 755 3 20 @R@/usr/games/lib/busy
+/usr/games/trek f 755 3 20 @R@/usr/games/trek
+/usr/games/warp f 4711 1 20 @R@/usr/games/warp
+/usr/games/lib/words1 f 755 3 20 @R@/usr/games/lib/words1
+/usr/games/phantasia l 755 3 20 lib/phantasia/phantasia
+/usr/games/wargames f 755 3 20 @T@/games/wargames.sh
+/usr/games/words f 755 3 20 @T@/games/words/words.sh
+/usr/dict d 755 3 20
+/usr/dict/words f 444 3 20 @T@/share/dict/words
+/usr/games/lib/glorkz f 444 3 20 @T@/games/adventure/glorkz
+/usr/games/lib/atc d 755 1 20
+/usr/games/lib/atc/ATC_scores f 644 1 20 /dev/null
+/usr/games/lib/atc/Game_List f 444 1 20 @T@/games/atc/games/Game_List
+/usr/games/lib/atc/Killer f 444 1 20 @T@/games/atc/games/Killer
+/usr/games/lib/atc/crossover f 444 1 20 @T@/games/atc/games/crossover
+/usr/games/lib/atc/default f 444 1 20 @T@/games/atc/games/default
+/usr/games/lib/atc/easy f 444 1 20 @T@/games/atc/games/easy
+/usr/games/lib/atc/game_2 f 444 1 20 @T@/games/atc/games/game_2
+/usr/games/lib/backrules f 644 3 20 @T@/games/btlgammon/backrules
+/usr/games/lib/battle_strings f 644 3 20 @B@/gen/battlestar/battle_strings
+/usr/games/lib/battlestar.log f 666 1 20 /dev/null
+/usr/games/lib/bogdict f 644 3 20 @T@/games/lib/bogdict
+/usr/games/lib/cards.pck f 644 3 20 @B@/gamedata/cards.pck
+/usr/games/lib/cfscores f 666 3 20 /dev/null
+/usr/games/lib/crib.instr f 644 3 20 @T@/games/lib/crib.instr
+/usr/games/lib/criblog f 666 3 20 /dev/null
+/usr/games/lib/fortunes.dat f 600 1 20 @B@/gamedata/fortunes.dat
+/usr/games/lib/hackdir d 700 1 20
+/usr/games/lib/hackdir/data f 644 1 20 @T@/games/hack/data
+/usr/games/lib/hackdir/help f 644 1 20 @T@/games/hack/help
+/usr/games/lib/hackdir/hh f 644 1 20 @T@/games/hack/hh
+/usr/games/lib/hackdir/rumors f 644 1 20 @T@/games/hack/rumors
+/usr/games/lib/hackdir/perm f 644 1 20 /dev/null
+/usr/games/lib/hackdir/record f 644 1 20 /dev/null
+/usr/games/lib/phantasia/monsters f 644 1 20 @T@/games/phantasia/monsters
+/usr/games/lib/phantasia/phant.help f 644 1 20 @T@/games/lib/phant.help
+/usr/games/lib/quiz.k d 755 3 20
+/usr/games/lib/quiz.k/africa f 444 3 20 @T@/games/quiz/quiz.k/africa
+/usr/games/lib/quiz.k/america f 444 3 20 @T@/games/quiz/quiz.k/america
+/usr/games/lib/quiz.k/areas f 444 3 20 @T@/games/quiz/quiz.k/areas
+/usr/games/lib/quiz.k/arith f 444 3 20 @T@/games/quiz/quiz.k/arith
+/usr/games/lib/quiz.k/asia f 444 3 20 @T@/games/quiz/quiz.k/asia
+/usr/games/lib/quiz.k/babies f 444 3 20 @T@/games/quiz/quiz.k/babies
+/usr/games/lib/quiz.k/bard f 444 3 20 @T@/games/quiz/quiz.k/bard
+/usr/games/lib/quiz.k/chinese f 444 3 20 @T@/games/quiz/quiz.k/chinese
+/usr/games/lib/quiz.k/collectives f 444 3 20 @T@/games/quiz/quiz.k/collectives
+/usr/games/lib/quiz.k/ed f 444 3 20 @T@/games/quiz/quiz.k/ed
+/usr/games/lib/quiz.k/elements f 444 3 20 @T@/games/quiz/quiz.k/elements
+/usr/games/lib/quiz.k/europe f 444 3 20 @T@/games/quiz/quiz.k/europe
+/usr/games/lib/quiz.k/greek f 444 3 20 @T@/games/quiz/quiz.k/greek
+/usr/games/lib/quiz.k/inca f 444 3 20 @T@/games/quiz/quiz.k/inca
+/usr/games/lib/quiz.k/index f 444 3 20 @T@/games/quiz/quiz.k/index
+/usr/games/lib/quiz.k/latin f 444 3 20 @T@/games/quiz/quiz.k/latin
+/usr/games/lib/quiz.k/locomotive f 444 3 20 @T@/games/quiz/quiz.k/locomotive
+/usr/games/lib/quiz.k/midearth f 444 3 20 @T@/games/quiz/quiz.k/midearth
+/usr/games/lib/quiz.k/morse f 444 3 20 @T@/games/quiz/quiz.k/morse
+/usr/games/lib/quiz.k/murders f 444 3 20 @T@/games/quiz/quiz.k/murders
+/usr/games/lib/quiz.k/poetry f 444 3 20 @T@/games/quiz/quiz.k/poetry
+/usr/games/lib/quiz.k/posneg f 444 3 20 @T@/games/quiz/quiz.k/posneg
+/usr/games/lib/quiz.k/pres f 444 3 20 @T@/games/quiz/quiz.k/pres
+/usr/games/lib/quiz.k/province f 444 3 20 @T@/games/quiz/quiz.k/province
+/usr/games/lib/quiz.k/seq-easy f 444 3 20 @T@/games/quiz/quiz.k/seq-easy
+/usr/games/lib/quiz.k/seq-hard f 444 3 20 @T@/games/quiz/quiz.k/seq-hard
+/usr/games/lib/quiz.k/sexes f 444 3 20 @T@/games/quiz/quiz.k/sexes
+/usr/games/lib/quiz.k/sov f 444 3 20 @T@/games/quiz/quiz.k/sov
+/usr/games/lib/quiz.k/spell f 444 3 20 @T@/games/quiz/quiz.k/spell
+/usr/games/lib/quiz.k/state f 444 3 20 @T@/games/quiz/quiz.k/state
+/usr/games/lib/quiz.k/trek f 444 3 20 @T@/games/quiz/quiz.k/trek
+/usr/games/lib/quiz.k/ucc f 444 3 20 @T@/games/quiz/quiz.k/ucc
+/usr/games/lib/robots_roll f 644 1 20 /dev/null
+/usr/games/lib/rogue.scores f 644 1 20 /dev/null
+/usr/games/lib/saillog f 644 1 20 /dev/null
+/usr/games/lib/snakerawscores f 644 1 20 /dev/null
+/usr/games/lib/warp d 755 1 20
+/usr/games/lib/warp/smap.0 f 444 3 20 @B@/gamedata/smap.0
+/usr/games/lib/warp/smap.1 f 444 3 20 @B@/gamedata/smap.1
+/usr/games/lib/warp/smap.2 f 444 3 20 @B@/gamedata/smap.2
+/usr/games/lib/warp/smap.3 f 444 3 20 @B@/gamedata/smap.3
+/usr/games/lib/warp/smap.4 f 444 3 20 @B@/gamedata/smap.4
+/usr/games/lib/warp/smap.5 f 444 3 20 @B@/gamedata/smap.5
+/usr/games/lib/warp/smap.6 f 444 3 20 @B@/gamedata/smap.6
+/usr/games/lib/warp/smap.7 f 444 3 20 @B@/gamedata/smap.7
+/usr/games/lib/warp/warp.doc f 444 3 20 @T@/games/warp/warp.doc
+/usr/games/lib/warp/warp.news f 444 3 20 @T@/games/warp/warp.news
+/usr/games/lib/warp/save.blurfl f 644 1 20 /dev/null
+/usr/games/lib/warp/warp.log f 644 1 20 /dev/null
+/usr/games/lib/warp/warp.top f 644 1 20 /dev/null
+/usr/games/lib/warp/warp.funtop f 644 1 20 /dev/null
+/usr/games/lib/warp/warp.lowtop f 644 1 20 /dev/null

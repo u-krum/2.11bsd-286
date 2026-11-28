@@ -10,7 +10,7 @@ static char sccsid[] = "@(#)room.c	1.3 4/24/85";
 
 #include "externs.h"
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #include <sys/file.h>
 #include <sys/types.h>
 

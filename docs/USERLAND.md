@@ -217,6 +217,47 @@ what is above the break as the process's own: exec clears the whole
 segment, `sbrk` does not clear what it adds, and `fork` copies the whole
 segment (`sys/sys/kern_mman.c`, `sys/i286/vm286.c`).
 
+## The games
+
+2.11BSD's `games/` is on the root at `/usr/games`, built from source by
+`user/games.mk`; `user/proto.games` gives the files the owners and modes
+upstream's Makefiles install them with.  Not built: `games/pdp` (`bj`,
+`factor`, `moo`, `primes`, `ttt`, `chess` and `zork`, PDP-11 assembly;
+`factor` and `primes` are the C ones) and `hunt` (it needs the network).
+
+Each game was started on the 286, and many played a little.  None has been
+played through.
+
+- **Data.**  `fortunes.dat` and `cards.pck` hold longs, so the PDP-11's do
+  not serve: `tools/gamedata.py` writes them as `strfile` and `initdeck`
+  would here.  `battle_strings` comes from battlestar's `mkstr` (the same
+  bytes as the distribution's) and warp's maps from its `sm`.  The rest is
+  the source tree's, or imported from the distribution's `/usr`
+  (`games/lib`, `share/dict/words`).
+- **Large programs.**  `battlestar`, `hack`, `phantasia`, `rogue`,
+  `sail`, `trek` and `warp` have several code segments, with recipes in
+  `user/games/`.
+- **adventure** upstream runs once at build time to save itself with its
+  data read in.  Here it reads `glorkz` at each start.
+- **phantasia**'s data files are made by its `setfiles`, which `/etc/rc`
+  runs on the first multi-user boot.
+- **rogue** wants a login name (`getlogin`), so it refuses the
+  single-user shell.
+- **Owners.**  `/usr/games/lib` belongs to daemon, whom the setuid games
+  run as, so that rogue can make its score lock there.  Upstream's `dm`
+  is not used.
+- **`#ifdef pdp11` that means 16 bits** now also says `i286` in the games,
+  as in libc.
+- **`long` as `int`.**  An undeclared function returning `long` gives the
+  286 the low word, where the PDP-11 gave the high.  `random()` is never
+  negative in its high word and may be in its low, which made canfield
+  shuffle outside its deck; it is declared where used.  canfield and
+  cfscores also passed an `int` offset to `lseek` and printed longs with
+  `%d`.
+- **A game's own `start()`** collided with crt0's `_start`, which is C's
+  name for it.  crt0's entry is now `start`, which `ld` takes by default
+  for `-f aout`.
+
 ## What 2.11BSD does that may surprise
 
 - `umount` of a named file system exits 1 when it succeeds: upstream's

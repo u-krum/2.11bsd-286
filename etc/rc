@@ -51,6 +51,12 @@ rm -f /etc/nologin
 		echo clearing /tmp 		>/dev/console 2>&1
 (cd /tmp; find . ! -name . ! -name lost+found ! -name quotas -exec rm -r {} \; )
 
+# phantasia's data files, which upstream's make install has setfiles write
+if [ -x /usr/games/lib/phantasia/setfiles -a ! -f /usr/games/lib/phantasia/characs ]; then
+	/usr/games/lib/phantasia/setfiles >/dev/null 2>&1
+	chown daemon /usr/games/lib/phantasia/[cegmlv]*
+fi
+
 			echo -n standard daemons:	>/dev/console 2>&1
 update;		echo -n ' update'		>/dev/console 2>&1
 			echo '.'			>/dev/console 2>&1

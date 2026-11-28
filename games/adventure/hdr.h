@@ -41,8 +41,15 @@ struct hashtab                          /* hash table for vocabulary    */
 	char *atab;                     /* pointer to actual string     */
 } voc[HTSIZE];
 
+#ifdef i286
+/* installed as the compiled program: it reads the messages at each start */
+#define DATFILE "/usr/games/lib/glorkz" /* all the original msgs        */
+#define TMPFILE tmptext                 /* just the text msgs           */
+extern char tmptext[];
+#else
 #define DATFILE "glorkz"                /* all the original msgs        */
 #define TMPFILE "tmp.foo.baz"           /* just the text msgs           */
+#endif
 
 
 struct text

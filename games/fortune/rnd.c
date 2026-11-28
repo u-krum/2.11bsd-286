@@ -2,6 +2,10 @@
  * code for when the good (berkeley) random number generator is around
  */
 
+/* declared: the 286 returns a long's low word where an int is taken, which
+   may be negative; the PDP-11 returned the high word */
+long random();
+
 rnd(num)
 {
 	return (random() % num);

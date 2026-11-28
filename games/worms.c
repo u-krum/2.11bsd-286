@@ -356,7 +356,7 @@ char c;
     putchar(c);
 }
 float ranf() {
-#if defined(BSD) && !defined(pdp11)
+#if defined(BSD) && !defined(pdp11) && !defined(i286)
     return((float)rand()/2147483647.);
 #else
     return((float)rand()/32767.);
