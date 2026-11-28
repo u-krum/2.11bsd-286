@@ -456,7 +456,7 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
 - [x] **5.4 A userland to use**: the Bourne shell, init, getty, login,
   mkpasswd, fsck, update and the everyday commands, on a root
   `user/Makefile` makes; single-user and multi-user, as 2.11BSD comes up.
-- [ ] **5.5 More of the userland**, each as a verbatim import and a port
+- [x] **5.5 More of the userland**, each as a verbatim import and a port
   commit, added to `user/Makefile` and `user/proto`: termcap and
   curses (`usr.lib/libtermlib`, `libcurses`), then `more`, `vi` (`ucb/ex`,
   overlaid on the PDP-11, so it may need splitting or a diet), `csh`;
@@ -469,21 +469,19 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   `disklabel`, `newfs`, `mkfs`, and a second file system on `hd0d`.
   `user/cmdtest` compares `diff`, `make` and `ar` with the PDP-11.
   `ps`, `w` and `dmesg`, with `nlist` and the kernel on the root.
-  `awk`, with upstream's `lex` built for the host and `libm` (`libom`);
-  `user/cmdtest` compares it with the PDP-11's, and `csh`, in two code
-  segments.  Left: `vi`.
-  Both need more code than a program has here (one 64K code segment,
-  ABI §1): linked in a trial, `csh` is about 85K and `ex` about 93K.
-  The PDP-11 overlays them; here they wait for 5.7.
+  `awk`, with upstream's `lex` built for the host and `libm` (`libom`).
+  `csh` and `vi` (`ex`), which have more than 64K of code and are linked
+  in two code segments (5.7).  `user/cmdtest` compares `awk` and `csh`
+  with the PDP-11's.
 - [x] **5.6 The floating-point state across a signal**: the a.out
   header's seventh word is `fltstate`'s address, and `sendsig` and
   `sigreturn` save and restore it (ABI §8; `user/systest.c`'s
   `fltsignals`, which fails without it).
-- [ ] **5.7 The middle model for programs** (docs/MEDIUM.md): several
+- [x] **5.7 The middle model for programs** (docs/MEDIUM.md): several
   code segments, one data segment, by the kernel's linker stubs.  In
   order: smaller stubs and a deeper shadow stack in `ld`; `ld -f aout`
   with segments; the kernel; libc's `setjmp` and a boot test program
-  (`user/mseg`); then `csh` and `vi`.  All but `vi` is done.
+  (`user/mseg`); then `csh` and `vi`.  Done.
 - [ ] **5.3 The tools themselves on the 286**: cpp, c0, c1, as and ld
   are host-built K&R C so that they can be built by this compiler; build
   them for the 286 and run them there. The goal of the project is a

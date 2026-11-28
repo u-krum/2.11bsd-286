@@ -1,6 +1,6 @@
 # The middle model for user programs
 
-Built, and `csh` runs on it; `vi` is next.  Chosen 2026-11-28: user programs get several
+Built, with `csh` and `vi` on it.  Chosen 2026-11-28: user programs get several
 code segments and keep one data segment.  `csh` and `vi` need it; both
 have more than 64K of code and much less than 64K of data.
 
@@ -134,6 +134,7 @@ under load.
 4. libc `setjmp`; `user/mseg`, a program of three segments in the boot
    test: calls and pointers across, recursion, `longjmp`, signals,
    `fork`, a second copy sharing the text.  Done.
-5. `csh`, then `vi`, each with its recipe and tests.
+5. `csh`, then `vi`, each with its recipe and tests.  Done: `csh` is
+   linked in two segments of about 44K, `ex` in 49K and 45K.
 
 Not covered: running `ld` on the 286 (TODO 5.3).

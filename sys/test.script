@@ -36,6 +36,25 @@
 > mseg
 ? mseg: all passed\n# $
 
+# ex and vi, in two code segments: a line-mode edit with an undo, then a
+# screen edit (change a line, delete one, add one) on a vt100.
+> cd /tmp; (echo one; echo two; echo three) > f
+? # $
+> (echo '1,$s/o/0/g'; echo '$a'; echo four; echo .; echo u; echo wq) | ex - f; cat f
+? 0ne\ntw0\nthree\n# $
+> TERM=vt100; export TERM; vi f
+? three
+< ccfirst line
+^ [
+< jdd
+< Go  last
+^ [
+< :wq
+^ M
+? 3 lines, 24 characters(.|\n)*# $
+> cat f; rm f; cd /
+? first line\nthree\n  last\n# $
+
 # The shell: variables, arithmetic through expr, a loop, command
 # substitution, here documents, case and test.
 > x=3; while [ $x -gt 0 ]; do echo -n "$x "; x=`expr $x - 1`; done; echo end

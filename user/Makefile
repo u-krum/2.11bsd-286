@@ -289,6 +289,29 @@ $(ROOT)/user/$(B)/gen/cpy.c: $(ROOT)/cc/cpp/cpy.y $(YACC)
 	cd $(B)/gen/cpy.d && $(abspath $(YACC)) $(abspath $<)
 	mv $(B)/gen/cpy.d/y.tab.c $@
 
+# ex (vi), as its Makefile makes it: mkstr, built for the host, takes the
+# error messages out of the sources into exstrings, which ex reads, and
+# leaves their places there in the copies that are compiled.
+MKSTR = $(B)/host/mkstr
+$(MKSTR): $(ROOT)/ucb/mkstr.c
+	@mkdir -p $(dir $@)
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $<
+
+EXSRC = ex ex_addr ex_cmds ex_cmds2 ex_cmdsub ex_data ex_extern \
+	ex_get ex_io ex_put ex_re ex_set ex_subr ex_tagio \
+	ex_temp ex_tty ex_unix ex_v ex_vadj ex_vget ex_vmain \
+	ex_voper ex_vops ex_vops2 ex_vops3 ex_vput ex_vwind printf
+EXGEN = $(ROOT)/user/$(B)/gen/ex
+$(EXGEN)/.made: $(MKSTR) $(EXSRC:%=$(ROOT)/ucb/ex/%.c)
+	@mkdir -p $(B)/gen/ex/x
+	cd $(B)/gen/ex && for f in $(EXSRC); do \
+		ln -sf $(TOP)/ucb/ex/$$f.c $$f.c; done
+	cd $(B)/gen/ex && \
+		$(abspath $(MKSTR)) exstrings x/ $(EXSRC:%=%.c)
+	@touch $@
+
+$(EXSRC:%=$(EXGEN)/x/%.c): $(EXGEN)/.made ;
+
 # Each program is NAME:DIR:SOURCES[:LIBS], installed at DIR/NAME on the
 # root; SOURCES are relative to the top of the tree, LIBS are -lname.
 PROGS = \
@@ -346,6 +369,9 @@ PROGS = \
 	as:bin:cc/as/as.c,cc/as/ins.c,cc/as/obj.c \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
+	ex:usr/ucb:user/build/gen/ex/x/ex.c,user/build/gen/ex/x/ex_addr.c,user/build/gen/ex/x/ex_cmds.c,user/build/gen/ex/x/ex_cmds2.c,user/build/gen/ex/x/ex_cmdsub.c,user/build/gen/ex/x/ex_data.c,user/build/gen/ex/x/ex_extern.c,user/build/gen/ex/x/ex_get.c,user/build/gen/ex/x/ex_io.c,user/build/gen/ex/x/ex_put.c,user/build/gen/ex/x/ex_re.c,user/build/gen/ex/x/ex_set.c,user/build/gen/ex/x/ex_subr.c,user/build/gen/ex/x/ex_tagio.c,user/build/gen/ex/x/ex_temp.c,user/build/gen/ex/x/ex_tty.c,user/build/gen/ex/x/ex_unix.c,user/build/gen/ex/x/ex_v.c,user/build/gen/ex/x/ex_vadj.c,user/build/gen/ex/x/ex_vget.c,user/build/gen/ex/x/ex_vmain.c,user/build/gen/ex/x/ex_voper.c,user/build/gen/ex/x/ex_vops.c,user/build/gen/ex/x/ex_vops2.c,user/build/gen/ex/x/ex_vops3.c,user/build/gen/ex/x/ex_vput.c,user/build/gen/ex/x/ex_vwind.c,user/build/gen/ex/x/printf.c:-ltermcap \
+	exrecover:usr/sbin:ucb/ex/exrecover.c,ucb/ex/ex_extern.c \
+	expreserve:usr/sbin:ucb/ex/expreserve.c \
 	csh:bin:bin/csh/alloc11.c,bin/csh/doprnt286.c,bin/csh/printf.c,bin/csh/sh.c,bin/csh/sh.char.c,bin/csh/sh.dir.c,bin/csh/sh.dol.c,bin/csh/sh.err.c,bin/csh/sh.exec.c,bin/csh/sh.exec2.c,bin/csh/sh.exp.c,bin/csh/sh.file.c,bin/csh/sh.func.c,bin/csh/sh.glob.c,bin/csh/sh.hist.c,bin/csh/sh.init.c,bin/csh/sh.lex.c,bin/csh/sh.misc.c,bin/csh/sh.parse.c,bin/csh/sh.print.c,bin/csh/sh.proc.c,bin/csh/sh.sem.c,bin/csh/sh.set.c,bin/csh/sh.time.c \
 	mseg:bin:user/mseg/main.c,user/mseg/mseg1.c,user/mseg/mseg2.c \
 	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c,user/ktest/formats.c
@@ -371,6 +397,11 @@ CFLAGS_c1 = -I$(ROOT)/cc/c1
 # places its modules (docs/MEDIUM.md).
 LDFLAGS_mseg = -T $(ROOT)/user/mseg/recipe
 $(R)/bin/mseg: mseg/recipe
+CFLAGS_ex = -I$(ROOT)/ucb/ex -DTABS=8 -DLISPCODE -DCHDIR -DFASTTAG
+CFLAGS_exrecover = $(CFLAGS_ex)
+CFLAGS_expreserve = $(CFLAGS_ex)
+LDFLAGS_ex = -T $(ROOT)/user/ex.recipe
+$(R)/usr/ucb/ex: ex.recipe
 CFLAGS_csh = -DTELL -DFILEC
 LDFLAGS_csh = -T $(ROOT)/user/csh.recipe
 $(R)/bin/csh: csh.recipe

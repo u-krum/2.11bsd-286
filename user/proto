@@ -204,6 +204,14 @@
 /usr/ucb/unexpand    f 755 3 20 @R@/usr/ucb/unexpand
 /usr/ucb/wc          f 755 3 20 @R@/usr/ucb/wc
 /usr/ucb/more        f 755 3 20 @R@/usr/ucb/more
+/usr/ucb/ex          f 755 3 20 @R@/usr/ucb/ex
+/usr/ucb/vi          h /usr/ucb/ex
+/usr/ucb/view        h /usr/ucb/ex
+/usr/ucb/edit        h /usr/ucb/ex
+/usr/share/misc/exstrings f 444 3 20 @E@/../user/build/gen/ex/exstrings
+/usr/sbin/exrecover  f 4755 0 0 @R@/usr/sbin/exrecover
+/usr/sbin/expreserve f 4755 0 0 @R@/usr/sbin/expreserve
+/usr/preserve        d 755 0 0
 /usr/ucb/page        h /usr/ucb/more
 /usr/ucb/yes         f 755 3 20 @R@/usr/ucb/yes
 /.profile		f 644 0 0 @E@/root/dot.profile

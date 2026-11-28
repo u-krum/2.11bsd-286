@@ -120,6 +120,13 @@ turned the same way (`bin/csh/doprnt286.c`).  It is built with `-DTELL
 -DFILEC`, not `-DVFORK`: the 286's vfork is fork, and csh built for vfork
 counts on the parent seeing what the child did.
 
+**ex and vi** need two code segments too (`user/ex.recipe`).  They are
+built as upstream builds them, with `mkstr`, run on the host, taking the
+error messages into `/usr/share/misc/exstrings`; the options are
+upstream's without `-DVFORK`.  There is no `mail`, so `:preserve` saves
+the file in `/usr/preserve` and then says it failed, when `expreserve`
+cannot tell the user; `ex -r` recovers it.
+
 ## The root file system
 
 `user/proto` lists it: the directories, `/dev`, `/etc`, every program, and
