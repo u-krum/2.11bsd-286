@@ -89,3 +89,32 @@ dee
 awk: syntax error near line 1
 awk: illegal statement near line 1
 st 2
+csh exit 5
+3 two three one two
+43
+44
+1 3 4 end
+a alpha
+c beta c
+other gamma.tar
+/usr/src/bin/csh sh.c /usr/src/bin/csh/sh c
+a.y b.y c.z ac bc a.y b.y
+2
+yy
+2
+hello there friend
+home is 1 args 0
+ok
+dir
+status 3
+/tmp/cmds/g
+/tmp/cmds
+there
+match
+Hi
+[1] pid
+[1]    Done                 ( echo back > bg )
+back
+80
+nosuch: Command not found.
+st 1

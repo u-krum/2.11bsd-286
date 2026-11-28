@@ -334,7 +334,7 @@ short	gflag;				/* After tglob -> is globbing needed? */
  * A reasonable limit on number of arguments would seem to be
  * the maximum number of characters in an arg list / 6.
  */
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define	GAVSIZ	NCARGS / 12
 #else
 #define	GAVSIZ	NCARGS / 6

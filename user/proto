@@ -115,6 +115,7 @@
 /bin/cat             f 755 3 20 @R@/bin/cat
 /bin/chgrp           f 755 3 20 @R@/bin/chgrp
 /bin/chmod           f 755 3 20 @R@/bin/chmod
+/bin/csh             f 755 3 20 @R@/bin/csh
 /bin/cmp             f 755 3 20 @R@/bin/cmp
 /bin/cp              f 755 3 20 @R@/bin/cp
 /bin/date            f 755 3 20 @R@/bin/date

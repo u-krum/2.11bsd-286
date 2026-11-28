@@ -1,6 +1,6 @@
 # The middle model for user programs
 
-Built, except for `csh` and `vi` themselves.  Chosen 2026-11-28: user programs get several
+Built, and `csh` runs on it; `vi` is next.  Chosen 2026-11-28: user programs get several
 code segments and keep one data segment.  `csh` and `vi` need it; both
 have more than 64K of code and much less than 64K of data.
 

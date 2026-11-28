@@ -470,7 +470,8 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   `user/cmdtest` compares `diff`, `make` and `ar` with the PDP-11.
   `ps`, `w` and `dmesg`, with `nlist` and the kernel on the root.
   `awk`, with upstream's `lex` built for the host and `libm` (`libom`);
-  `user/cmdtest` compares it with the PDP-11's.  Left: `csh`, `vi`.
+  `user/cmdtest` compares it with the PDP-11's, and `csh`, in two code
+  segments.  Left: `vi`.
   Both need more code than a program has here (one 64K code segment,
   ABI §1): linked in a trial, `csh` is about 85K and `ex` about 93K.
   The PDP-11 overlays them; here they wait for 5.7.
@@ -482,7 +483,7 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   code segments, one data segment, by the kernel's linker stubs.  In
   order: smaller stubs and a deeper shadow stack in `ld`; `ld -f aout`
   with segments; the kernel; libc's `setjmp` and a boot test program
-  (`user/mseg`); then `csh` and `vi`.  All but the last two are done.
+  (`user/mseg`); then `csh` and `vi`.  All but `vi` is done.
 - [ ] **5.3 The tools themselves on the 286**: cpp, c0, c1, as and ld
   are host-built K&R C so that they can be built by this compiler; build
   them for the 286 and run them there. The goal of the project is a

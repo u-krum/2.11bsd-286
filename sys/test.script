@@ -18,10 +18,10 @@
 > cmp /tmp/k.out /usr/share/ktest.out && echo ktest agrees; rm /tmp/k.out
 ? \nktest agrees\n# $
 
-# diff, make, ar and awk, line for line what they printed on the PDP-11
+# diff, make, ar, awk and csh, line for line what they printed on the PDP-11
 # (user/cmdtest/mkexpect.sh).
 > sh /usr/share/cmds.sh > /tmp/c.out 2>&1; cat /tmp/c.out
-? \nst 2\n# $
+? \nst 1\n# $
 > cmp /tmp/c.out /usr/share/cmds.out && echo commands agree; rm /tmp/c.out
 ? \ncommands agree\n# $
 

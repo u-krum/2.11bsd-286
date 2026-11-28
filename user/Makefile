@@ -346,6 +346,7 @@ PROGS = \
 	as:bin:cc/as/as.c,cc/as/ins.c,cc/as/obj.c \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
+	csh:bin:bin/csh/alloc11.c,bin/csh/doprnt286.c,bin/csh/printf.c,bin/csh/sh.c,bin/csh/sh.char.c,bin/csh/sh.dir.c,bin/csh/sh.dol.c,bin/csh/sh.err.c,bin/csh/sh.exec.c,bin/csh/sh.exec2.c,bin/csh/sh.exp.c,bin/csh/sh.file.c,bin/csh/sh.func.c,bin/csh/sh.glob.c,bin/csh/sh.hist.c,bin/csh/sh.init.c,bin/csh/sh.lex.c,bin/csh/sh.misc.c,bin/csh/sh.parse.c,bin/csh/sh.print.c,bin/csh/sh.proc.c,bin/csh/sh.sem.c,bin/csh/sh.set.c,bin/csh/sh.time.c \
 	mseg:bin:user/mseg/main.c,user/mseg/mseg1.c,user/mseg/mseg2.c \
 	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c,user/ktest/formats.c
 
@@ -370,6 +371,9 @@ CFLAGS_c1 = -I$(ROOT)/cc/c1
 # places its modules (docs/MEDIUM.md).
 LDFLAGS_mseg = -T $(ROOT)/user/mseg/recipe
 $(R)/bin/mseg: mseg/recipe
+CFLAGS_csh = -DTELL -DFILEC
+LDFLAGS_csh = -T $(ROOT)/user/csh.recipe
+$(R)/bin/csh: csh.recipe
 
 # A program's objects are build/obj/NAME/*.o; each source is compiled
 # with -I its own directory, as upstream's Makefiles did by running cc

@@ -1,6 +1,6 @@
 # cmds.sh - commands whose output the boot test compares, line for line,
 # with what the same commands printed on the PDP-11 (mkexpect.sh): diff,
-# make, ar and awk.  Only sh's own echo: the reference system has no /usr.
+# make, ar, awk and csh.  Only sh's own echo: the reference system has no /usr.
 mkdir /tmp/cmds; cd /tmp/cmds
 (echo a; echo b; echo c) > o; (echo a; echo B; echo c; echo d) > n
 diff o n; echo st $?
@@ -41,4 +41,65 @@ awk '{ if ($2 < $3) print "lt", $1; else if ($1 > "bz") print "gt", $1 }' d
 echo '{ print $1 > "p.out" } END { print NR > "p.out" }' > p.awk
 awk -f p.awk d; cat p.out
 awk '{ print' d; echo st $?
+# csh: its language, in a script of its own
+cat > t.csh <<'EOF'
+set a = (one two three)
+echo $#a $a[2] $a[$#a] "$a[1-2]"
+@ n = 6 * 7 + 1
+echo $n; @ n++; echo $n
+set i = 0
+while ($i < 4)
+	@ i++
+	if ($i == 2) continue
+	echo -n "$i "
+end
+echo end
+foreach f (alpha beta.c gamma.tar)
+	switch ($f)
+	case *.c:
+		echo c $f:r $f:e
+		breaksw
+	case a*:
+		echo a $f
+		breaksw
+	default:
+		echo other $f
+	endsw
+end
+set p = /usr/src/bin/csh/sh.c
+echo $p:h $p:t $p:r $p:e
+mkdir g; cd g; echo x > b.y; echo yy > a.y; echo z > c.z
+echo *.y ?.z {a,b}c [a-b].*
+set w = `cat *.y | sed -n '$='`
+echo $w
+cat a.y b.y | grep y > out; cat out
+echo more >> out; sed -n '$=' < out
+cd ..
+alias hi 'echo hello \!*'
+hi there friend
+cat << END
+home is $?home args $#argv
+END
+setenv MARK ok
+sh -c 'echo $MARK'
+test -d g && echo dir || echo nodir
+sh -c 'exit 3'; echo status $status
+(cd g; pwd); pwd
+if (-e g/out && ! -z g/out) echo there
+set x = abc
+if ($x =~ a*c) echo match
+echo hi | cat | cat | sed 's/h/H/'
+( echo back > bg ) &
+wait
+cat bg
+goto done
+echo skipped
+done:
+exit 5
+EOF
+/bin/csh -f t.csh > c.out; echo csh exit $?
+# the background job is announced with its process id
+sed 's/^\(\[1\]\) [0-9]*$/\1 pid/' c.out
+/bin/csh -fc 'set q = 5; @ q = $q * 16; echo $q; nosuch'
+echo st $?
 cd /; rm -r /tmp/cmds

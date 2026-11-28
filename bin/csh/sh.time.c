@@ -89,7 +89,7 @@ prusage(r0, r1, e, b)
 	long ms =
 	    (e->tv_sec-b->tv_sec)*100 + (e->tv_usec-b->tv_usec)/10000;
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 	cp = "%Uu %Ss %E %P %I+%Oio %Vov %Wsw";
 #else
 	cp = "%Uu %Ss %E %P %X+%Dk %I+%Oio %Fpf+%Ww";
@@ -117,7 +117,7 @@ prusage(r0, r1, e, b)
 		printf("%d%%", (int) (t*100 / ((ms ? ms : 1))));
 		break;
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 	case 'V':
 		printf("%ld", r1->ru_ovly - r0->ru_ovly);
 		break;

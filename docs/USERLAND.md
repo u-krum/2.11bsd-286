@@ -112,6 +112,14 @@ there: `0xffff` and `0x8000` are negative `int`s, so beside a `long` they
 need an `L`; and 2.11BSD's `tolower()` changes whatever it is given, not
 only capitals.
 
+**csh** needs two code segments (docs/MEDIUM.md): `user/csh.recipe`
+places its modules, and `tools/ldplace.py` makes such a recipe again when
+the program outgrows it.  Its `_doprnt`, which upstream has in assembly
+(`doprnt11.s`) to write through the shell's `putchar()`, is libc's C one
+turned the same way (`bin/csh/doprnt286.c`).  It is built with `-DTELL
+-DFILEC`, not `-DVFORK`: the 286's vfork is fork, and csh built for vfork
+counts on the parent seeing what the child did.
+
 ## The root file system
 
 `user/proto` lists it: the directories, `/dev`, `/etc`, every program, and
