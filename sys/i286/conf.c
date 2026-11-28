@@ -85,7 +85,11 @@ isdisk(dev, type)
 	return (0);
 }
 
-/* The block device of a raw one, and back: 3 and 1, 4 and 0. */
+/*
+ * The block device of a raw one: 3 and 1, 4 and 0.  The other way,
+ * blktochr() answers with the raw device's major number alone, as
+ * upstream's does: its callers index cdevsw with it.
+ */
 chrtoblk(dev)
 	register dev_t dev;
 {
@@ -103,9 +107,9 @@ blktochr(dev)
 {
 	switch (major(dev)) {
 	case 0:
-		return (makedev(4, minor(dev)));
+		return (4);
 	case 1:
-		return (makedev(3, minor(dev)));
+		return (3);
 	}
 	return (NODEV);
 }
