@@ -71,6 +71,14 @@ A signal handler may interrupt a stub: a level is claimed before it is
 filled and released after it is emptied, so a handler's own crossings use
 higher ones.
 
+**Segments stop short of 64K.**  `ld` allows 65535 bytes, but `ldplace.py`
+places at most 0xf000.  `phantasia`, linked with segments of 64316 and
+64328 bytes, hung at its first call: QEMU's log shows the instruction
+fetched exactly 64K below the thunk it was in, at offset 0xf7f3 of
+segment 1, whose base is not on a page boundary.  The same program in three
+segments runs.  This is taken to be the emulator's; it has not been
+reduced to a small case or tried on other hardware.
+
 ## The executable
 
 Upstream's overlaid format, 0431, which the port dropped from

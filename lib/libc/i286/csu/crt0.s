@@ -8,9 +8,9 @@
 	cpu	286
 	bits	16
 	section	.text
-	global	_start
+	global	start
 	extern	_main, _exit, _strrchr
-_start:
+start:				; no _: that would be C's start()
 	mov	bx,sp
 	mov	ax,[bx]			; argc
 	lea	cx,[bx+2]		; argv

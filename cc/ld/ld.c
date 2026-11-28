@@ -149,7 +149,9 @@ static int verbose;
 static char *outname = "a.out";
 static char *mapname;
 static char *recipe;
-static char *entryname = "_start";
+/* by default start for a program (crt0's: _start would be C's start()),
+   and _start for a flat image or the kernel's */
+static char *entryname;
 static char *reloclog;
 static char *format = "image";
 static long loadbase;
@@ -2087,6 +2089,8 @@ char **argv;
 		else
 			argv[ninput++] = argv[i];
 	}
+	if (entryname == NULL)
+		entryname = strcmp(format, "aout") ? "_start" : "start";
 	sizeinputs(argv, ninput);
 	/* a link with segments to cross wants its tables before the rest */
 	if (recipe != NULL)

@@ -21,6 +21,10 @@ import subprocess
 import sys
 import tempfile
 
+# What a segment may hold here: not the format's 65535.  QEMU has been seen
+# to fetch from 64K below when execution passes about 0xf500 in a code
+# segment that does not start on a page boundary (docs/MEDIUM.md).
+MOST = 0xf000
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LD = os.path.join(TOP, 'cc', 'ld', 'ld')
 
@@ -123,7 +127,7 @@ def main():
         if os.path.exists(mapfile):
             os.unlink(mapfile)
         # flat output does not check the sizes, so an overfull try has a map
-        subprocess.run([LD, '-f', 'flat', '-T', trial, '-e', '_start',
+        subprocess.run([LD, '-f', 'flat', '-T', trial, '-e', 'start',
                         '-o', os.path.join(work, 'out'), '-m', mapfile]
                        + files, capture_output=True)
         if not os.path.exists(mapfile):
@@ -134,7 +138,7 @@ def main():
 
     def cost(z):
         z = z + [0] * (nseg - len(z))
-        return (sum(max(0, n - 0xffff) for n in z), max(z), sum(z))
+        return (sum(max(0, n - MOST) for n in z), max(z), sum(z))
 
     random.seed(1)
     best = [1] * len(free)
