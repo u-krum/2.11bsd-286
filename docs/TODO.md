@@ -472,14 +472,17 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   `awk`, with upstream's `lex` built for the host and `libm` (`libom`);
   `user/cmdtest` compares it with the PDP-11's.  Left: `csh`, `vi`.
   Both need more code than a program has here (one 64K code segment,
-  ABI §1): linked in a trial, `csh` is about 84K and `ex` about 91K.
-  The PDP-11 overlays them.  Either user programs get several code
-  segments (the kernel's middle model: `ld`'s thunks, and an `a.out` and
-  `exec` that carry the segments), or they are left out.  Not decided.
+  ABI §1): linked in a trial, `csh` is about 85K and `ex` about 93K.
+  The PDP-11 overlays them; here they wait for 5.7.
 - [x] **5.6 The floating-point state across a signal**: the a.out
   header's seventh word is `fltstate`'s address, and `sendsig` and
   `sigreturn` save and restore it (ABI §8; `user/systest.c`'s
   `fltsignals`, which fails without it).
+- [ ] **5.7 The middle model for programs** (docs/MEDIUM.md): several
+  code segments, one data segment, by the kernel's linker stubs.  In
+  order: smaller stubs and a deeper shadow stack in `ld`; `ld -f aout`
+  with segments; the kernel; libc's `setjmp` and a boot test program;
+  then `csh` and `vi`.
 - [ ] **5.3 The tools themselves on the 286**: cpp, c0, c1, as and ld
   are host-built K&R C so that they can be built by this compiler; build
   them for the 286 and run them there. The goal of the project is a

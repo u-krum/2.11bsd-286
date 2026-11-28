@@ -18,7 +18,8 @@ Decided 2026-11-27. The three choices that were open, and what was chosen:
 - **User programs: small model, separate code and data.** One code segment
   of up to 64K and one data segment of up to 64K, like 2.11BSD's `cc -i` on a
   PDP-11 with separate I and D space. `SS = DS = ES` always, so the address of
-  an automatic is an ordinary data pointer.
+  an automatic is an ordinary data pointer.  Programs with more code are to
+  have the kernel's middle model (docs/MEDIUM.md; not yet built).
 - **The kernel: middle model, without the compiler knowing.** Several code
   segments share the one data segment, and only `CS` ever changes. The
   compiler emits near calls only; a call that crosses a segment goes through
