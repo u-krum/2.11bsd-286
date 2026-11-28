@@ -7,6 +7,8 @@
  * It prints "systest: ok" if every part did what it should.  It writes
  * the swap partition, which nothing else uses, and rewrites the label.
  *
+ * Floating point in a signal handler, interrupting floating point.
+ *
  * Also what ktest cannot compare with the PDP-11: how long a timeout
  * takes, what adjtime says is left, profiling, writing a traced
  * process's text, and continuing it outside its text.
@@ -404,6 +406,89 @@ since(a, b)
 }
 
 /*
+ * A handler that does floating point, interrupting floating point: the
+ * helpers have one copy of their state in the program, which the kernel
+ * saves around the handler.  A child sends a hundred signals, waking on
+ * the clock to do it (2.11BSD's interval timers count whole seconds), so
+ * that many arrive in the middle of a helper, and every pass of the sum
+ * must come out the same as the first, which nothing interrupted.
+ */
+double	hsum;
+int	ticks;
+
+onfp(sig)
+{
+	double x;
+	long l;
+	register int i;
+
+	x = ticks + 3;
+	for (i = 0; i < 5; i++)
+		x = x * 7.0 / 3.0 - i;
+	l = x;
+	i = l % 100;
+	if (x > 1.0)
+		hsum += i;
+	ticks++;
+}
+
+double
+series()
+{
+	double sum, x;
+	long l;
+	register int i;
+
+	sum = 0.0;
+	for (i = 1; i <= 100; i++) {
+		x = i;
+		sum += x * x / (x + 1.0);
+		l = sum;
+		x = l;
+		if (sum < x || sum - x >= 1.0)
+			sum = -1.0e10;
+	}
+	return (sum);
+}
+
+fltsignals()
+{
+	struct sigaction sa;
+	struct timeval tv;
+	int pid;
+	double first;
+	register int good;
+
+	first = series();
+	sa.sa_handler = onfp;
+	sa.sa_mask = 0;
+	sa.sa_flags = 0;
+	sigaction(SIGUSR1, &sa, (struct sigaction *)0);
+	if ((pid = fork()) == 0) {
+		for (;;) {
+			tv.tv_sec = 0;
+			tv.tv_usec = 1000L;
+			select(0, (char *)0, (char *)0, (char *)0, &tv);
+			kill(getppid(), SIGUSR1);
+		}
+	}
+	good = 1;
+	/*
+	 * No system call in the loop: a signal is then delivered as the
+	 * clock interrupts the sum.  If none came, this would not end.
+	 */
+	while (ticks < 100)
+		if (series() != first)
+			good = 0;
+	kill(pid, SIGKILL);
+	reap(pid);
+	sa.sa_handler = (int (*)())0;
+	sigaction(SIGUSR1, &sa, (struct sigaction *)0);
+	check("a handler's floating point leaves the program's alone",
+	    good && first > 4950.0 && first < 4960.0);
+}
+
+/*
  * A timeout of 300ms takes that long, wherever in the second it starts:
  * the clock's part of a second, in microseconds, does not fit an int.
  */
@@ -525,6 +610,7 @@ main(argc, argv)
 		preempt();
 		pipes();
 		signals();
+		fltsignals();
 		timeouts();
 		profiling();
 		tracing();

@@ -16,7 +16,7 @@ TOP = $(abspath $(ROOT))
 B = build
 # Everything is rebuilt when the compiler or any header changes.
 DRIVER = $(ROOT)/cc/cc286 $(ROOT)/cc/cpp/cpp $(ROOT)/cc/c0/c0 \
-	$(ROOT)/cc/c1/c1 $(ROOT)/cc/as/as
+	$(ROOT)/cc/c1/c1 $(ROOT)/cc/as/as $(ROOT)/cc/ld/ld
 CC = LIB286=$(abspath $(B)) $(TOP)/cc/cc286
 AS = $(ROOT)/cc/as/as
 AR = ar

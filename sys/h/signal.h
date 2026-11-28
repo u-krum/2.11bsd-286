@@ -85,7 +85,7 @@ struct	sigaltstack {
 	int	ss_size;		/* signal stack length */
 	int	ss_flags;		/* SA_DISABLE and/or SA_ONSTACK */
 };
-#define	MINSIGSTKSZ	128			/* minimum allowable stack */
+#define	MINSIGSTKSZ	256			/* minimum allowable stack */
 #define	SIGSTKSZ	(MINSIGSTKSZ + 384)	/* recommended stack size */
 
 /*
@@ -135,6 +135,7 @@ struct	sigcontext {
 	int	sc_ax;			/* ax to restore */
 	int	sc_ip;			/* ip to restore */
 	int	sc_flags;		/* flags to restore */
+	char	*sc_fpstate;		/* floating-point state, or 0 */
 };
 
 /*

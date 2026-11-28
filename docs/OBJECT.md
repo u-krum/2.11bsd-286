@@ -251,10 +251,16 @@ identically with nasm and this project's `as`.
 `-f aout` writes a 2.11BSD separate I&D executable, the 0411 format the
 kernel's `exec` reads (`sys/h/exec.h`): the 16-byte header of eight
 words (magic `0411`, text size, data size, bss size, symbol size 0, entry,
-unused, and flag 1, no relocation), then the text, then the initialized
+the data address of the floating-point helpers' state or 0, and flag 1, no
+relocation), then the text, then the initialized
 data, each padded to an even size. It is for the user model, one code
 and one data segment; the data starts at offset 0 of its segment, as on
 the PDP-11, and the program's text at offset 0 of its own.
+
+The seventh word, unused on the PDP-11, is `fltstate`'s address in a
+program that links `lib286/float.s`; the kernel saves the 100 bytes there
+around a signal handler (ABI.md §8).  `ld` refuses a link in which
+`fltstate_end` is not 100 bytes further on.
 
 `ld` defines the classic ends for a program that refers to them and does
 not define them itself: `_etext`, the end of code segment 0; `_edata`,

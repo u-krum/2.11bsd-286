@@ -509,6 +509,7 @@ getxfile(ip, ep, nargc, uid, gid)
 	u.u_svuid = u.u_uid;
 	u.u_svgid = u.u_groups[0];
 	u.u_acflag &= ~ASUGID;	/* start fresh setuid/gid priv use */
+	u.u_fpoff = ep->a_unused;	/* 286: for sendsig() */
 	u.u_tsize = ts;
 	u.u_dsize = ds;
 	u.u_ssize = ss;

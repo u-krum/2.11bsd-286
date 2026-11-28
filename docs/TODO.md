@@ -465,10 +465,10 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   `awk`, `make`, `diff`; `disklabel`, `newfs`, `mkfs`, and `mount` of
   a second file system (the floppy driver is there; nothing on the
   system makes a file system yet).
-- [ ] **5.6 The floating-point state across a signal** (ABI §8 says
-  the kernel saves the helpers' 100 bytes, `fltstate` to
-  `fltstate_end`, in the signal frame; `sendsig` does not yet). Needs
-  the a.out header to say where they are, or a fixed place.
+- [x] **5.6 The floating-point state across a signal**: the a.out
+  header's seventh word is `fltstate`'s address, and `sendsig` and
+  `sigreturn` save and restore it (ABI §8; `user/systest.c`'s
+  `fltsignals`, which fails without it).
 - [ ] **5.3 The tools themselves on the 286**: cpp, c0, c1, as and ld
   are host-built K&R C so that they can be built by this compiler; build
   them for the 286 and run them there. The goal of the project is a
@@ -476,6 +476,13 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
 
 ### What the userland taught, for what comes next
 
+- **The interval timers count whole seconds**, as upstream's do:
+  `setitimer` rounds any microseconds up to a second, so a test that
+  wants many signals sends them from another process.
+- **A pending signal is not delivered right after `swtch()`** on the way
+  back to user mode (upstream's `trap()` is the same): it waits for the
+  next trap.  A test that wants signals in the middle of a computation
+  keeps system calls out of its loop.
 - **`exit` does not end an interactive 2.11BSD shell**, on the PDP-11
   either (checked there): end of file does. The boot test leaves
   single-user with control-D.

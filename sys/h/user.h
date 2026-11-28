@@ -47,6 +47,7 @@ struct user {
 	struct	pcb u_pcb;
 	struct	fps u_fps;
 	short	u_fpsaved;		/* FP regs saved for this proc */
+	u_int	u_fpoff;		/* 286: the program's fltstate, or 0 */
 	struct	fperr u_fperr;		/* floating point error save */
 	struct	proc *u_procp;		/* pointer to proc structure */
 	int	*u_ar0;			/* address of users saved R0 */

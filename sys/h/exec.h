@@ -18,7 +18,7 @@ unsigned int	a_data;		/* size of initialized data */
 unsigned int	a_bss;		/* size of uninitialized data */
 unsigned int	a_syms;		/* size of symbol table */
 unsigned int	a_entry; 	/* entry point */
-unsigned int	a_unused;	/* not used */
+unsigned int	a_unused;	/* 286: fltstate's address, or 0 */
 unsigned int	a_flag; 	/* relocation info stripped */
 };
 

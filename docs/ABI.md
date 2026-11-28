@@ -322,13 +322,17 @@ still live, and the copy is the words already there.)
 ### Software floating-point state and signals
 
 The helpers' state from `fltstate` through `fltstate_end` is one
-100-byte contiguous BSS range in every linked user program. The
-executable header records its offset and size. Before delivering a signal
-handler, the kernel saves that user-data range in the process's signal
-frame; `sigreturn` restores it after validating the frame. This is a
-requirement, not a best-effort optimization: a handler may perform
-floating point while it interrupts a floating expression, a helper, or
-another helper call.
+100-byte contiguous BSS range in every program that links them.  The
+executable header's seventh word is its address, 0 without it (OBJECT.md
+§6), and `exec` keeps that in the u area.  Delivering a signal, `sendsig`
+copies the range to the top of the signal frame and sets the context's
+last member, `sc_fpstate`, to the copy's address; `sigreturn` copies it
+back from there.  This is a requirement, not a best-effort optimization:
+a handler may perform floating point while it interrupts a floating
+expression, a helper, or another helper call.  A program without the
+helpers gets a frame without the copy and `sc_fpstate` 0, and a context a
+program builds itself must set it, to 0 to leave the state alone.
+`MINSIGSTKSZ` is 256, so that the smallest signal stack holds the frame.
 
 `label_t`, `setjmp`, and `longjmp` do not save this range. A normal
 non-local jump deliberately leaves the helper state as it was at the

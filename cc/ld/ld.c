@@ -1199,8 +1199,34 @@ static void writeimage()
 }
 
 /*
+ * Where the floating-point helpers' state is in the data segment, for the
+ * header's seventh word: the kernel saves it around a signal handler
+ * (ABI.md section 8).  0 if the program has no helpers.
+ */
+#define	FLTSIZE	100		/* the kernel's struct fps */
+
+static unsigned fltoffset()
+{
+	struct gsym *a, *b;
+	unsigned lo, hi;
+
+	a = findg("fltstate");
+	b = findg("fltstate_end");
+	if (a == NULL || a->common || a->obj == NULL ||
+	    b == NULL || b->common || b->obj == NULL)
+		return 0;
+	lo = place[a->obj - objs][a->sec - 1] + a->val;
+	hi = place[b->obj - objs][b->sec - 1] + b->val;
+	if (hi - lo != FLTSIZE || lo == 0) {
+		error("fltstate is not where or what the kernel expects");
+		return 0;
+	}
+	return lo;
+}
+
+/*
  * A 2.11BSD separate I&D executable, 0411: the 16-byte header
- * (sys/h/exec.h: magic, text, data, bss, syms, entry, unused, flag,
+ * (sys/h/exec.h: magic, text, data, bss, syms, entry, fltstate, flag,
  * each a word), then the text, then the initialized data.  The user
  * model has one code segment and one data segment, and the data
  * starts at 0 in its segment as on the PDP-11.
@@ -1234,7 +1260,7 @@ static void writeaout()
 	g = findg(entryname);
 	if (g && !g->common && g->obj)
 		w[5] = place[g->obj - objs][g->sec - 1] + g->val;
-	w[6] = 0;
+	w[6] = fltoffset();
 	w[7] = 1;			/* no relocation information */
 	for (i = 0; i < 8; i++) {
 		fputc(w[i] & 0xff, f);

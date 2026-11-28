@@ -275,7 +275,7 @@ idle()
 /*
  * The FP-11's state at a switch. The 286 port's floating point is the
  * helpers' state in each program's own data segment (docs/ABI.md section
- * 8), so a switch has nothing to save.
+ * 8), so a switch has nothing to save; sendsig() saves it for a handler.
  */
 savfp(fp)
 	struct fps *fp;
@@ -293,6 +293,11 @@ restfp(fp)
  * in AX, and the process resumed at the trampoline its C library gave
  * sigaction (u_pcb.pcb_sigc), which calls the handler and then
  * sigreturn.
+ *
+ * The floating-point helpers' state is in the program's data, where
+ * u.u_fpoff says; it goes at the top of the frame, so the handler may
+ * use floating point (docs/ABI.md section 8). A program without the
+ * helpers gets the shorter frame.
  */
 sendsig(p, sig, mask)
 	int (*p)();
@@ -304,22 +309,27 @@ sendsig(p, sig, mask)
 		int	sf_code;
 		struct	sigcontext *sf_scp;
 		struct	sigcontext sf_sc;
+		struct	fps sf_fp;
 	};
 	struct sigframe sf;
 	register struct sigcontext *scp = &sf.sf_sc;
 	register int *regs;
 	int oonstack;
+	u_int len;
 	caddr_t n;
 
 	regs = u.u_ar0;
+	len = sizeof(sf);
+	if (u.u_fpoff == 0)
+		len -= sizeof(sf.sf_fp);
 	oonstack = u.u_sigstk.ss_flags & SA_ONSTACK;
 	if ((u.u_psflags & SAS_ALTSTACK) &&
 	    !(u.u_sigstk.ss_flags & SA_ONSTACK) &&
 	    (u.u_sigonstack & sigmask(sig))) {
-		n = u.u_sigstk.ss_base + u.u_sigstk.ss_size - sizeof(sf);
+		n = u.u_sigstk.ss_base + u.u_sigstk.ss_size - len;
 		u.u_sigstk.ss_flags |= SA_ONSTACK;
 	} else
-		n = (caddr_t)regs[RSP] - sizeof(sf);
+		n = (caddr_t)regs[RSP] - len;
 	if (!(u.u_sigstk.ss_flags & SA_ONSTACK) &&
 	    (u_int)n < (u_int)ctob(u.u_dsize)) {
 		/* the stack is gone: stop the process in its tracks */
@@ -345,7 +355,16 @@ sendsig(p, sig, mask)
 	scp->sc_ax = regs[RAX];
 	scp->sc_ip = regs[RIP];
 	scp->sc_flags = regs[RFL];
-	if (copyout((caddr_t)&sf, n, sizeof(sf))) {
+	scp->sc_fpstate = 0;
+	if (u.u_fpoff) {
+		scp->sc_fpstate = n + (sizeof(sf) - sizeof(sf.sf_fp));
+		if (copyin((caddr_t)u.u_fpoff, (caddr_t)&sf.sf_fp,
+		    sizeof(sf.sf_fp))) {
+			fatalsig(SIGILL);
+			return;
+		}
+	}
+	if (copyout((caddr_t)&sf, n, len)) {
 		fatalsig(SIGILL);
 		return;
 	}
@@ -365,6 +384,7 @@ sigreturn()
 		struct sigcontext *scp;
 	};
 	struct sigcontext sc;
+	struct fps fp;
 	register struct sigcontext *scp = &sc;
 	register int *regs = u.u_ar0;
 
@@ -375,6 +395,15 @@ sigreturn()
 	if ((scp->sc_flags & PSL_USERCLR) != 0) {
 		u.u_error = EINVAL;
 		return;
+	}
+	if (scp->sc_fpstate && u.u_fpoff) {
+		u.u_error = copyin((caddr_t)scp->sc_fpstate, (caddr_t)&fp,
+		    sizeof(fp));
+		if (u.u_error == 0)
+			u.u_error = copyout((caddr_t)&fp, (caddr_t)u.u_fpoff,
+			    sizeof(fp));
+		if (u.u_error)
+			return;
 	}
 	u.u_error = EJUSTRETURN;
 	if (scp->sc_onstack & SA_ONSTACK)
