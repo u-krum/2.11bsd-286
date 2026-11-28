@@ -206,6 +206,12 @@ $(YACC): $(wildcard $(YACCDIR)/y?.c) $(YACCDIR)/dextern $(YACCDIR)/files
 	$(HOSTCC) $(HOSTCFLAGS) -DPARSER='"$(abspath $(YACCDIR))/yaccpar"' \
 		-o $@ $(wildcard $(YACCDIR)/y?.c)
 
+# make's grammar, whose yacc output stays beside it in gram.d.
+$(ROOT)/user/$(B)/gen/gram.c: $(ROOT)/bin/make/gram.y $(YACC)
+	@mkdir -p $(B)/gen/gram.d
+	cd $(B)/gen/gram.d && $(abspath $(YACC)) $(abspath $<)
+	mv $(B)/gen/gram.d/y.tab.c $@
+
 $(ROOT)/user/$(B)/gen/%.c: $(ROOT)/bin/%.y $(YACC)
 	@mkdir -p $(B)/gen/$*.tmp
 	cd $(B)/gen/$*.tmp && $(abspath $(YACC)) $(abspath $<)
@@ -256,6 +262,12 @@ PROGS = \
 	uname:usr/bin:usr.bin/uname/uname.c id:usr/bin:usr.bin/id/id.c \
 	mkerrlst:usr/bin:usr.bin/mkerrlst/mkerrlst.c:-lerrlst \
 	getty:usr/libexec:libexec/getty/main.c,libexec/getty/init.c,libexec/getty/subr.c,libexec/getty/gettytab.c,libexec/getty/get_date.c \
+	diff:bin:bin/diff/diff.c,bin/diff/diffdir.c,bin/diff/diffreg.c \
+	diffh:usr/libexec:bin/diff/diffh.c \
+	make:bin:bin/make/ident.c,bin/make/main.c,bin/make/doname.c,bin/make/misc.c,bin/make/files.c,bin/make/dosys.c,user/build/gen/gram.c \
+	ar:bin:bin/ar/append.c,bin/ar/ar.c,bin/ar/archive.c,bin/ar/contents.c,bin/ar/delete.c,bin/ar/extract.c,bin/ar/misc.c,bin/ar/move.c,bin/ar/print.c,bin/ar/replace.c,bin/ar/strmode.c \
+	disklabel:sbin:bin/disklabel/disklabel.c:-lutil \
+	newfs:sbin:sbin/newfs/newfs.c mkfs:sbin:sbin/mkfs/mkfs.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
 	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c
 
@@ -268,6 +280,11 @@ PROGPATHS = $(foreach p,$(PROGS),$(R)/$(call pdir,$(p))/$(call pname,$(p)))
 
 programs: $(PROGPATHS)
 
+# What a program's upstream Makefile passed cc besides.
+CFLAGS_diff = '-DDIFF="/bin/diff"' '-DDIFFH="/usr/libexec/diffh"' \
+	'-DPR="/bin/pr"'
+CFLAGS_make = -I$(ROOT)/bin/make -I$(ROOT)/bin/ar
+
 # A program's objects are build/obj/NAME/*.o; each source is compiled
 # with -I its own directory, as upstream's Makefiles did by running cc
 # there.
@@ -278,7 +295,7 @@ $(R)/$(call pdir,$(1))/$(call pname,$(1)): $(foreach s,$(call psrcs,$(1)),$(B)/o
 $(foreach s,$(call psrcs,$(1)),
 $(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o)): $(ROOT)/$(s) $(INC)/.made $(DRIVER)
 	@mkdir -p $$(dir $$@)
-	$(CC) -I$(ROOT)/$(dir $(s)) -c -o $$@ $(ROOT)/$(s)
+	$(CC) -I$(ROOT)/$(dir $(s)) $$(CFLAGS_$(call pname,$(1))) -c -o $$@ $(ROOT)/$(s)
 )
 endef
 $(foreach p,$(PROGS),$(eval $(call prog,$(p))))

@@ -120,14 +120,15 @@ build/include:
 	@ln -s ../../h build/include/sys
 	@ln -s ../../i286 build/include/machine
 
-# The root file system (../user builds what goes in it), on an 8MB disk
-# whose label (../tools/disklabel.py) makes partition a the root, b swap
-# and c the whole of it. The root is made new when anything in it
+# The root file system (../user builds what goes in it), on a 12MB disk
+# whose label (../tools/disklabel.py) makes partition a the root, b swap,
+# c the whole of it and d room for another file system. The root is made new when anything in it
 # changes; the disk keeps what the system writes to it (make disk starts
 # it again).
-DISKSECTORS = 16384
+DISKSECTORS = 24576
 LABEL = python3 -I $(ROOT)/tools/disklabel.py
-PARTITIONS = a:8192:0:2.11BSD b:8192:8192:swap c:16384:0:unused
+PARTITIONS = a:8192:0:2.11BSD b:8192:8192:swap c:24576:0:unused \
+	d:8192:16384:2.11BSD
 MKDISK = dd if=/dev/zero of=$@ bs=512 count=$(DISKSECTORS) 2>/dev/null && \
 	dd if=$(ROOTFS) of=$@ conv=notrunc 2>/dev/null && \
 	$(LABEL) $@ $(PARTITIONS)

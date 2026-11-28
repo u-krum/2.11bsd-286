@@ -183,7 +183,7 @@ setupdir(cp)
 		done();
 	}
 	nitems = 0;
-#ifdef	pdp11
+#if defined(pdp11) || defined(i286)
 	while (readdir(dirp))
 		nitems++;
 	rewinddir(dirp);
@@ -210,7 +210,7 @@ setupdir(cp)
 			}
 			strcpy(ep->d_entry, rp->d_name);
 		}
-#ifndef	pdp11
+#if !defined(pdp11) && !defined(i286)
 		dp = (struct dir *)realloc((char *)dp,
 			(nitems + 1) * sizeof (struct dir));
 		if (dp == 0) {

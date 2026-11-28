@@ -133,7 +133,8 @@ In single-user, say `TERM=vt100; export TERM`.  `/bin/cursestest`
 |---|---|---|---|
 | `hd0a` | 1,0 | `rhd0a` 3,0 | the root, 4MB |
 | `hd0b` | 1,1 | `rhd0b` 3,1 | swap, 4MB (nothing swaps yet) |
-| `hd0c` | 1,2 | `rhd0c` 3,2 | the whole 8MB disk |
+| `hd0c` | 1,2 | `rhd0c` 3,2 | the whole 12MB disk |
+| `hd0d` | 1,3 | `rhd0d` 3,3 | 4MB for another file system (`newfs hd0d; mount /dev/hd0d /mnt`) |
 | `fd0a`, `fd1a` | 0,0 0,8 | `rfd0a`, `rfd1a` 4,0 4,8 | a 1.44MB floppy; fd0 holds the kernel's boot image |
 
 The IDE disk's partitions come from its 2.11BSD disk label, in sector 1
@@ -163,6 +164,8 @@ segment (`sys/sys/kern_mman.c`, `sys/i286/vm286.c`).
 
 ## What 2.11BSD does that may surprise
 
+- `umount` of a named file system exits 1 when it succeeds: upstream's
+  `main()` takes `umountfs()`'s 0 for failure.
 - Booted with no flags, init comes up single-user. Control-D (end of
   file) goes multi-user; `exit` does not end an interactive shell, here
   or on the PDP-11.

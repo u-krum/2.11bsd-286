@@ -22,7 +22,7 @@ typedef long int TIMETYPE;
 #define YES 1
 
 #define unequal strcmp
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define HASHSIZE 541
 #define NLEFTS 80
 #define NCHARS 500

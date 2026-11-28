@@ -5,7 +5,7 @@ usage: disklabel.py [--if-none] IMAGE PARTITION...
 
 Each PARTITION is  LETTER:SIZE:OFFSET:TYPE  with the size and offset in
 512-byte sectors and the type unused, swap or 2.11BSD:
-    disklabel.py hd.raw a:8192:0:2.11BSD b:8192:8192:swap c:16384:0:unused
+    disklabel.py hd.raw a:8192:0:2.11BSD b:8192:8192:swap c:24576:0:unused d:8192:16384:2.11BSD
 The label goes in sector 1, the second half of the boot block of the file
 system in partition a (sys/h/disklabel.h); nothing else is touched.
 --if-none leaves a disk that has a good label as it is.

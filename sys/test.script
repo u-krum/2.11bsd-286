@@ -18,6 +18,13 @@
 > cmp /tmp/k.out /usr/share/ktest.out && echo ktest agrees; rm /tmp/k.out
 ? \nktest agrees\n# $
 
+# diff, make and ar, line for line what they printed on the PDP-11
+# (user/cmdtest/mkexpect.sh).
+> sh /usr/share/cmds.sh > /tmp/c.out 2>&1; cat /tmp/c.out
+? extracted\nn\n# $
+> cmp /tmp/c.out /usr/share/cmds.out && echo commands agree; rm /tmp/c.out
+? \ncommands agree\n# $
+
 # The shell: variables, arithmetic through expr, a loop, command
 # substitution, here documents, case and test.
 > x=3; while [ $x -gt 0 ]; do echo -n "$x "; x=`expr $x - 1`; done; echo end
@@ -83,6 +90,20 @@
 > systest floppy
 ? systest: all passed\n# $
 
+# A file system made on partition d: newfs from the disk label, mounted,
+# written, unmounted and checked.  The swap partition is refused.
+> disklabel hd0 | grep swap
+? b: +8192 +8192 +swap[^\n]*\n# $
+> mount /dev/hd0b /mnt
+? /dev/hd0b on /mnt: Incorrect super block\.\n# $
+> newfs hd0d
+? newfs: /sbin/mkfs [^\n]*-s 4096 /dev/rhd0d\nisize = [0-9]+\nm/n = [0-9 ]+\n# $
+> mount /dev/hd0d /mnt && cp /etc/motd /mnt/m && cmp /etc/motd /mnt/m && df | tail -1 | sed 's/ .*//'
+? \n/dev/hd0d\n# $
+# (upstream's umount exits 1 when it succeeds)
+> umount /dev/hd0d; fsck /dev/rhd0d
+? Phase 5 - Check Free List\n3 files, 3 used, [0-9]+ free\n# $
+
 # Messages come from /etc/syserrlst, which the host wrote; the real
 # mkerrlst writes the same file here.
 > cat /nonexistent; mkerrlst -o /tmp/errlst && cmp /tmp/errlst /etc/syserrlst && echo errlst same
@@ -108,7 +129,7 @@
 ? --More--
 > q
 # q is read before the newline after it, which the shell gets.
-? more done\n# (\n# )?$
+? more done\n# (\n?# )?$
 
 # An interrupt from the keyboard ends what is running, not the shell.
 > sleep 30

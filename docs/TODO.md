@@ -465,7 +465,9 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   `awk`, `make`, `diff`; `disklabel`, `newfs`, `mkfs`, and `mount` of
   a second file system (the floppy driver is there; nothing on the
   system makes a file system yet).
-  Done so far: termcap, curses and `more`.
+  Done so far: termcap, curses and `more`; `diff`, `make`, `ar`;
+  `disklabel`, `newfs`, `mkfs`, and a second file system on `hd0d`.
+  `user/cmdtest` compares `diff`, `make` and `ar` with the PDP-11.
 - [x] **5.6 The floating-point state across a signal**: the a.out
   header's seventh word is `fltstate`'s address, and `sendsig` and
   `sigreturn` save and restore it (ABI §8; `user/systest.c`'s
@@ -477,6 +479,10 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
 
 ### What the userland taught, for what comes next
 
+- **`blktochr()` returns a major number**, unlike `chrtoblk()`, which
+  returns a device.  The port's returned a device, and every mount
+  called whatever lay that far past `cdevsw`; the root's happened to
+  survive it.  Only mounting a second file system showed it.
 - **The interval timers count whole seconds**, as upstream's do:
   `setitimer` rounds any microseconds up to a second, so a test that
   wants many signals sends them from another process.

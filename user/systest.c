@@ -262,13 +262,15 @@ disk()
 	check("DIOCGDINFO", ioctl(c, DIOCGDINFO, &lab) == 0);
 	check("which is the one on the disk",
 	    same((char *)&lab, rbuf, sizeof (lab)));
-	check("its partitions", lab.d_npartitions == 3 &&
+	check("its partitions", lab.d_npartitions == 4 &&
 	    lab.d_partitions[0].p_size == NSEC &&
 	    lab.d_partitions[0].p_offset == 0 &&
 	    lab.d_partitions[1].p_size == NSEC &&
 	    lab.d_partitions[1].p_offset == NSEC &&
 	    lab.d_partitions[1].p_fstype == FS_SWAP &&
-	    lab.d_partitions[2].p_size == 2 * NSEC);
+	    lab.d_partitions[2].p_size == 3 * NSEC &&
+	    lab.d_partitions[3].p_offset == 2 * NSEC &&
+	    lab.d_partitions[3].p_fstype == FS_V71K);
 
 	for (i = 0; i < sizeof (wbuf); i++)
 		wbuf[i] = i + i / 509;

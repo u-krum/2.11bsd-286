@@ -29,7 +29,7 @@ struct nameblock *p1, *p2;
 struct shblock *implcom, *explcom;
 register struct lineblock *lp;
 struct lineblock *lp1, *lp2;
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 /* temp and sourcename are mutually exclusive - save 254 bytes of stack by
  * reusing sourcename's buffer
 */
