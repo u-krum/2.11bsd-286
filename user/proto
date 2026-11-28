@@ -133,6 +133,7 @@
 /lib/c0              f 755 3 20 @R@/lib/c0
 /lib/c1              f 755 3 20 @R@/lib/c1
 /bin/as              f 755 3 20 @R@/bin/as
+/bin/ld              f 755 3 20 @R@/bin/ld
 /usr/share/cctest    d 755 3 20
 /usr/share/cctest/cc.c f 644 3 20 @E@/../user/cctest/cc.c
 /usr/share/cctest/cc.h f 644 3 20 @E@/../user/cctest/cc.h

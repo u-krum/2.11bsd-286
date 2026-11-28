@@ -366,6 +366,7 @@ PROGS = \
 	cpp:lib:cc/cpp/cpp.c,user/build/gen/cpy.c \
 	c0:lib:cc/c0/c00.c,cc/c0/c01.c,cc/c0/c02.c,cc/c0/c03.c,cc/c0/c04.c,cc/c0/c05.c \
 	c1:lib:cc/c1/c10.c,cc/c1/c11.c,cc/c1/c12.c,cc/c1/c13.c,cc/c1/table.c \
+	ld:bin:cc/ld/ld.c \
 	as:bin:cc/as/as.c,cc/as/ins.c,cc/as/obj.c \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
