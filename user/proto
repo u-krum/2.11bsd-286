@@ -8,6 +8,7 @@
 /dev			d 755 0 0
 /tmp			d 1777 0 0
 /mnt			d 755 0 0
+/lib			d 755 3 20
 /usr			d 755 0 0
 /usr/bin		d 755 3 20
 /usr/ucb		d 755 3 20
@@ -126,6 +127,14 @@
 /bin/cursestest      f 755 3 20 @R@/bin/cursestest
 /bin/ar              f 755 3 20 @R@/bin/ar
 /bin/awk             f 755 3 20 @R@/bin/awk
+# the compiler's passes
+/lib/cpp             f 755 3 20 @R@/lib/cpp
+/lib/c0              f 755 3 20 @R@/lib/c0
+/lib/c1              f 755 3 20 @R@/lib/c1
+/usr/share/cctest    d 755 3 20
+/usr/share/cctest/cc.c f 644 3 20 @E@/../user/cctest/cc.c
+/usr/share/cctest/cc.h f 644 3 20 @E@/../user/cctest/cc.h
+/usr/share/cctest/cc.s f 644 3 20 @E@/../user/build/cctest/cc.s
 /bin/diff            f 755 3 20 @R@/bin/diff
 /bin/make            f 755 3 20 @R@/bin/make
 /usr/libexec/diffh   f 755 3 20 @R@/usr/libexec/diffh

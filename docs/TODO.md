@@ -471,6 +471,11 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   `ps`, `w` and `dmesg`, with `nlist` and the kernel on the root.
   `awk`, with upstream's `lex` built for the host and `libm` (`libom`);
   `user/cmdtest` compares it with the PDP-11's.  Left: `csh`, `vi`.
+  Both need more code than a program has here (one 64K code segment,
+  ABI §1): linked in a trial, `csh` is about 84K and `ex` about 91K.
+  The PDP-11 overlays them.  Either user programs get several code
+  segments (the kernel's middle model: `ld`'s thunks, and an `a.out` and
+  `exec` that carry the segments), or they are left out.  Not decided.
 - [x] **5.6 The floating-point state across a signal**: the a.out
   header's seventh word is `fltstate`'s address, and `sendsig` and
   `sigreturn` save and restore it (ABI §8; `user/systest.c`'s
@@ -479,6 +484,18 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   are host-built K&R C so that they can be built by this compiler; build
   them for the 286 and run them there. The goal of the project is a
   2.11BSD that builds itself.
+  Done so far: `cpp`, `c0` and `c1` are on the root as `/lib/cpp`, `c0`
+  and `c1`, and write there what they write on the host
+  (`user/cctest`, in the boot test; ten larger sources compared by hand
+  had `c0` and `c1` agreeing on every one).  Left:
+  - `as` compiles but runs out of memory on any compiler output: it
+    holds the whole source, every line, the sections and the relocations
+    in memory.  It needs to keep them in files, as upstream's `as` did.
+    (`xmalloc()` also takes a `long` size into an `int`.)
+  - `ld` does not compile there (adjacent string literals), and holds
+    1024 object records and every segment in memory: the same.
+  - `cc`, the driver (`bin/cc`), and the headers and libraries on a
+    disk with room for them.
 
 ### What the userland taught, for what comes next
 

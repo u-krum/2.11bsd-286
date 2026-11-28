@@ -105,6 +105,9 @@ pointers are wider than its ints.  Its parser's values are made `long`
 (`YYSTYPE`), the strings its tree kept in `left[]` and `right[]` are in
 `cclp[]`, and `error()` and `warning()` declare their arguments.
 
+**The compiler on the 286.**  `cpp`'s tables are the PDP-11's sizes
+(`SBSIZE`): the host's 60000 leave no room for a stack.
+
 ## The root file system
 
 `user/proto` lists it: the directories, `/dev`, `/etc`, every program, and

@@ -11,6 +11,10 @@
 # ../lib/libc, ../bin, ../sbin, ../ucb, ../usr.bin, ../libexec, ../etc.
 # What the 286 adds or replaces is in ../lib/libc/i286.
 
+# No built-in rules: with them, a stale host tool in DRIVER would be
+# "made" here, with the 286's compiler.
+MAKEFLAGS += -r
+
 ROOT = ..
 TOP = $(abspath $(ROOT))
 B = build
@@ -279,6 +283,12 @@ $(AWKGEN)/proctab.c: $(AG)/proc
 	$(AG)/proc > $@.tmp
 	mv $@.tmp $@
 
+# cpp's grammar, for the cpp that runs on the 286.
+$(ROOT)/user/$(B)/gen/cpy.c: $(ROOT)/cc/cpp/cpy.y $(YACC)
+	@mkdir -p $(B)/gen/cpy.d
+	cd $(B)/gen/cpy.d && $(abspath $(YACC)) $(abspath $<)
+	mv $(B)/gen/cpy.d/y.tab.c $@
+
 # Each program is NAME:DIR:SOURCES[:LIBS], installed at DIR/NAME on the
 # root; SOURCES are relative to the top of the tree, LIBS are -lname.
 PROGS = \
@@ -330,6 +340,9 @@ PROGS = \
 	disklabel:sbin:bin/disklabel/disklabel.c:-lutil \
 	newfs:sbin:sbin/newfs/newfs.c mkfs:sbin:sbin/mkfs/mkfs.c \
 	awk:bin:user/build/gen/awk.g.c,user/build/gen/awk.lx.c,user/build/gen/proctab.c,bin/awk/b.c,bin/awk/main.c,bin/awk/token.c,bin/awk/tran.c,bin/awk/lib.c,bin/awk/run.c,bin/awk/parse.c,bin/awk/freeze.c:-lm \
+	cpp:lib:cc/cpp/cpp.c,user/build/gen/cpy.c \
+	c0:lib:cc/c0/c00.c,cc/c0/c01.c,cc/c0/c02.c,cc/c0/c03.c,cc/c0/c04.c,cc/c0/c05.c \
+	c1:lib:cc/c1/c10.c,cc/c1/c11.c,cc/c1/c12.c,cc/c1/c13.c,cc/c1/table.c \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
 	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c,user/ktest/formats.c
@@ -348,6 +361,8 @@ CFLAGS_diff = '-DDIFF="/bin/diff"' '-DDIFFH="/usr/libexec/diffh"' \
 	'-DPR="/bin/pr"'
 CFLAGS_make = -I$(ROOT)/bin/make -I$(ROOT)/bin/ar
 CFLAGS_awk = -I$(AG) -I$(AWK)
+CFLAGS_cpp = -Dunix=1 -DFLEXNAMES -I$(ROOT)/cc/cpp
+CFLAGS_c1 = -I$(ROOT)/cc/c1
 
 # A program's objects are build/obj/NAME/*.o; each source is compiled
 # with -I its own directory, as upstream's Makefiles did by running cc
@@ -375,7 +390,16 @@ $(R)/etc/syserrlst: $(ROOT)/usr.lib/liberrlst/errlst.c $(ROOT)/tools/mkerrlst.py
 	@mkdir -p $(dir $@)
 	python3 -I $(ROOT)/tools/mkerrlst.py $< $@
 
-proto.build: proto $(PROGPATHS) $(R)/etc/syserrlst
+# What the boot test compiles on the 286 (cctest/cc.c), as the host's
+# passes compile it.
+CCTEST = $(B)/cctest/cc.s
+$(CCTEST): cctest/cc.c cctest/cc.h $(DRIVER)
+	@mkdir -p $(dir $@)
+	cd cctest && $(abspath $(ROOT)/cc/cpp/cpp) -P cc.c $(abspath $(B))/cctest/cc.i
+	$(ROOT)/cc/c0/c0 $(B)/cctest/cc.i $(B)/cctest/t1 $(B)/cctest/t2
+	$(ROOT)/cc/c1/c1 $(B)/cctest/t1 $(B)/cctest/t2 $@
+
+proto.build: proto $(PROGPATHS) $(R)/etc/syserrlst $(CCTEST)
 	sed 's|@R@|$(abspath $(R))|g; s|@E@|$(TOP)/etc|g' proto > $@
 
 clean:
