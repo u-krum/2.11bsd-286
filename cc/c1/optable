@@ -250,10 +250,10 @@ cr80:
 	mov	A1,R
 	mov	A1+,R+
 
-%nl*,el
-%nl*,eul
-%nul*,el
-%nul*,eul
+%el*,el
+%el*,eul
+%eul*,el
+%eul*,eul
 	S
 	F1*
 	Q1
@@ -283,19 +283,19 @@ cr80:
 	mov	A1,R.
 	xor	R^,R^
 
-%nw*,e
+%ew*,e
 	S
 	F1*
 	Q1
 	mov	#1,R
 
-%nb*,e
+%eb*,e
 	S
 	F1*
 	Q1
 	mov	#1,R.
 
-%nub*,e
+%eub*,e
 	S
 	F1*
 	Q1
@@ -910,10 +910,10 @@ cr70:
 	mov	R,#1
 	mov	R+,#1+
 
-%nl*,el
-%nl*,eul
-%nul*,el
-%nul*,eul
+%el*,el
+%el*,eul
+%eul*,el
+%eul*,eul
 	S
 	F1*
 	Q1
@@ -943,7 +943,7 @@ cr70:
 	I	A1,R
 	mov	R,A1
 
-%nw*,e
+%ew*,e
 	S
 	F1*
 	Q1
@@ -963,7 +963,7 @@ cr70:
 	mov	R.,A1
 	Y
 
-%nb*,e
+%eb*,e
 	S
 	F1*
 	Q1
@@ -985,7 +985,7 @@ cr70:
 	mov	R.,A1
 	xor	R^,R^
 
-%nub*,e
+%eub*,e
 	S
 	F1*
 	Q1
@@ -1033,10 +1033,10 @@ cr77:
 	mov	R,#1
 	mov	R+,#1+
 
-%nl*,el
-%nl*,eul
-%nul*,el
-%nul*,eul
+%el*,el
+%el*,eul
+%eul*,el
+%eul*,eul
 	S
 	F1*
 	Q1
@@ -1062,7 +1062,7 @@ cr77:
 	I	A1,R
 	mov	R,A1
 
-%nw*,e
+%ew*,e
 	S
 	F1*
 	Q1
@@ -1082,7 +1082,7 @@ cr77:
 	mov	R.,A1
 	Y
 
-%nb*,e
+%eb*,e
 	S
 	F1*
 	Q1
@@ -1104,7 +1104,7 @@ cr77:
 	mov	R.,A1
 	xor	R^,R^
 
-%nub*,e
+%eub*,e
 	S
 	F1*
 	Q1
@@ -1600,15 +1600,15 @@ cr16:
 	and	A1,Z
 	or	A1,R.
 
-%nw*,e
+%ew*,e
 	S
 	F1*
 	Q1
 	and	#1,Z
 	or	#1,R
 
-%nb*,e
-%nub*,e
+%eb*,e
+%eub*,e
 	S
 	F1*
 	Q1
@@ -1985,10 +1985,10 @@ ci80:
 	mov	A1,R
 	mov	A1+,R+
 
-%nl*,el
-%nl*,eul
-%nul*,el
-%nul*,eul
+%el*,el
+%el*,eul
+%eul*,el
+%eul*,eul
 	S
 	F1*
 	Q1
@@ -2032,14 +2032,14 @@ ci80:
 	Q
 	mov	#1,A2
 
-%nw*,e
+%ew*,e
 	S
 	F1*
 	Q1
 	mov	#1,R
 
-%nb*,e
-%nub*,e
+%eb*,e
+%eub*,e
 	S
 	F1*
 	Q1
@@ -2146,10 +2146,10 @@ ci70:
 	I	#1,A2
 	V	#1+,0
 
-%nl*,el
-%nl*,eul
-%nul*,el
-%nul*,eul
+%el*,el
+%el*,eul
+%eul*,el
+%eul*,eul
 	S
 	F1*
 	Q1
@@ -2198,14 +2198,14 @@ ci70:
 	Q
 	I	#1,A2
 
-%nw*,e
+%ew*,e
 	S
 	F1*
 	Q1
 	I	#1,R
 
-%nb*,e
-%nub*,e
+%eb*,e
+%eub*,e
 	S
 	F1*
 	Q1
@@ -2280,7 +2280,7 @@ ci78:
 	Q
 	I	#1,A2
 
-%nw*,e
+%ew*,e
 	S
 	F1*
 	Q1
@@ -2321,15 +2321,15 @@ ci16:
 	and	A1,Z
 	or	A1,R.
 
-%nw*,e
+%ew*,e
 	S
 	F1*
 	Q1
 	and	#1,Z
 	or	#1,R
 
-%nb*,e
-%nub*,e
+%eb*,e
+%eub*,e
 	S
 	F1*
 	Q1

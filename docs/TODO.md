@@ -520,6 +520,9 @@ Real, smaller, and independent; take them when convenient.
   sum of unsigned longs as `long`. That is the oracle's behaviour and ours
   matches it, but it is surprising; document it in ABI §2, and look at
   whether c0's `unsigned long` handling has other such places.
+- [ ] **`&=` on a bit-field has no code.**  `b.a &= x` stops c1 with
+  "Unimplemented field operator" for any destination.  The PDP-11
+  compiles it; `genops.py`'s `o_cdst_bits` leaves it out until c1 does.
 - [ ] **NaN.** `float.s` has none: a NaN read is an infinity, and what
   IEEE would make a NaN is an infinity or zero (ABI §5). Fine for the
   kernel, which has no floating point; revisit for libc's `printf` and

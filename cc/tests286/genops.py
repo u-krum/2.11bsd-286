@@ -115,6 +115,9 @@ def rval(t, shape, role="r"):
 #   an unsigned long x / 1 and x % -7 tested, x at or above 2**31: false
 #	(the bug of /= and %= above); for the values the tests use both
 #	are x, so the PDP-11 tests x
+#   an unsigned char x++ and x--, the value wanted, where x is a member or
+#	an element found through a call: the wrong value, and x
+#	unchanged; ((x += 1) - 1)
 #   an unsigned long converted to or from a float or double: wrong
 #	values, and a division by zero when it is the divisor; the
 #	values the tests use fit in a long, so through (long)
@@ -229,8 +232,16 @@ def decls():
     for t, ct, lv, rv in TYPES:
         for r, v in (("l", lv), ("r", rv)):
             g.append("%s\n%sf_%s() { return (%s); }" % (ct, r, t, v))
+    # for destinations whose address takes a call to compute
+    for t, ct, lv, rv in TYPES:
+        g.append("%s *lpf_%s() { return (&lt_%s); }" % (ct, t, t))
+    g.append("struct\tall *lsf() { return (&ls0); }")
+    g.append("int\tkf1() { return (1); }")
+    g.append("struct\tbits { int b_i:5; unsigned b_u:7; } bits0;")
+    g.append("struct\tbits *bsf() { return (&bits0); }")
     g.append("")
     g.append("init()\n{")
+    g.append("\tbits0.b_i = 9; bits0.b_u = 100;")
     g.append("\tk0 = 0; k1 = 1; n17 = 17;")
     g.append("\tls = &ls0; rs = &rs0;")
     for t, ct, lv, rv in TYPES:
@@ -528,6 +539,106 @@ def gen_assign(g):
                 g.case("unary: " + e, ["pc(@N, %s);" % shown(e, st)])
 
 
+# a destination that cannot be reached without a call: the call leaves
+# nothing in the registers the other operand might be waiting in
+CALLDEST = {
+    "cmem": "lsf()->m_{t}",
+    "cstar": "*lpf_{t}()",
+    "cidx": "lv_{t}[kf1()]",
+    "cadd": "*(lpf_{t}() + k0)",
+}
+
+
+def gen_calldest(g):
+    for t in [x[0] for x in TYPES]:
+        g.start("o_cdst_" + t)
+        st = t if t in FLOATS else "i"
+        for ls in CALLDEST:
+            le = CALLDEST[ls].format(t=t)
+            for op in ops_for(t, ASGOPS, FASGOPS):
+                rights = [rval(t, rs) for rs in
+                          ("auto", "glob", "ptr", "idx", "call", "expr")]
+                rights += consts(t, op)
+                if t in ("i", "u"):
+                    rights.append("lr_%s" % ("i" if t == "i" else "u"))
+                for re in rights:
+                    e = "%s %s %s" % (le, op, re)
+                    plain = "%s = %s %s (%s)" % (le, le, op[:-1], re)
+                    alt = t == "ul" and (op, re) in (("/=", "1"),
+                                                     ("%=", "-7"))
+                    g.case("effect: " + e,
+                           ["%s;" % e, "pc(@N, %s);" % shown(le, st)], t,
+                           pdp=["%s = %s;" % (le, le),
+                                "pc(@N, %s);" % shown(le, st)]
+                           if alt else None)
+                    alt = t in ("l", "ul") and op == "^="
+                    g.case("value: " + e,
+                           ["pc(@N, %s);" % shown(e, st),
+                            "pc(@N, %s);" % shown(le, st)], t,
+                           pdp=["pc(@N, %s);" % shown("(%s)" % plain, st),
+                                "pc(@N, %s);" % shown(le, st)]
+                           if alt else None)
+                # a source of another type
+                for u in ("c", "i", "l", "d"):
+                    if u == t or (t in FLOATS and op not in FASGOPS) or \
+                       (u in FLOATS and op not in FASGOPS) or \
+                       (u == "d" and t in ("uc", "u", "ul")):
+                        continue
+                    if op in ("<<=", ">>=") and (u in FLOATS):
+                        continue
+                    re = "rg_%s" % u
+                    if u == "d" and op != "=" and t not in FLOATS:
+                        continue
+                    e = "%s %s %s" % (le, op, re)
+                    pe = "%s %s %s" % (le, op, vialong(re))
+                    alt = ulf(t, u)
+                    g.case("mixed: " + e,
+                           ["%s;" % e, "pc(@N, %s);" % shown(le, st)], t,
+                           pdp=["%s;" % pe, "pc(@N, %s);" % shown(le, st)]
+                           if alt else None)
+            for form, pv, pf in (("++%s", None, None),
+                                 ("(%s)++", "((%s += 1) - 1)", "%s += 1"),
+                                 ("--%s", None, None),
+                                 ("(%s)--", "((%s -= 1) + 1)", "%s -= 1")):
+                e = form % le
+                alt = t in FLOATS and pv
+                altv = alt or pv and t == "uc" and ls in ("cmem", "cidx")
+                g.case("incr: " + e,
+                       ["pc(@N, %s);" % shown(e, st),
+                        "pc(@N, %s);" % shown(le, st)], t,
+                       pdp=["pc(@N, %s);" % shown(pv % le, st),
+                            "pc(@N, %s);" % shown(le, st)] if altv else None)
+                g.case("incr effect: " + e,
+                       ["%s;" % e, "pc(@N, %s);" % shown(le, st)], t,
+                       pdp=["%s;" % (pf % le), "pc(@N, %s);" % shown(le, st)]
+                       if alt else None)
+            # binary operators with the call on either side
+            for op in ops_for(t, BINOPS, FBINOPS):
+                for re in (rval(t, "glob"), rval(t, "call"), "3"):
+                    if t in FLOATS and re == "3":
+                        re = "0.75"
+                    e = "%s %s %s" % (le, op, re)
+                    g.case("binary: " + e, ["pc(@N, %s);" % shown(e, st)])
+                if op not in ("/", "%", "<<", ">>"):
+                    e = "%s %s %s" % (rval(t, "glob"), op, le)
+                    g.case("binary: " + e, ["pc(@N, %s);" % shown(e, st)])
+    g.start("o_cdst_bits")
+    for m in ("b_i", "b_u"):
+        le = "bsf()->%s" % m
+        # the PDP-11 has no other assignment operator on a field; nor,
+        # yet, has the 286 &= (docs/TODO.md)
+        for op in ("=", "+=", "-=", "|=", "^="):
+            for re in ("rg_i", "ra_i", "lr_i", "rf_i()", "3"):
+                if re == "lr_i" and op in ("/=", "%=", "<<=", ">>="):
+                    continue
+                e = "%s %s %s" % (le, op, re)
+                g.case("effect: " + e,
+                       ["%s;" % e, "pc(@N, (long)%s);" % le], "i")
+                g.case("value: " + e,
+                       ["pc(@N, (long)(%s));" % e,
+                        "pc(@N, (long)%s);" % le], "i")
+
+
 def gen_convert(g):
     """Assignment between every pair of types, through common shapes."""
     g.start("o_cvt")
@@ -595,6 +706,7 @@ def main():
     gen_assign(g)
     gen_mixed(g)
     gen_convert(g)
+    gen_calldest(g)
     names, listing = g.write(files=not a.l)
     if a.l:
         print("\n".join(listing))
