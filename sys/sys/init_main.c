@@ -243,12 +243,21 @@ main()
  * This came from pdp/machdep2.c because the memory available statements
  * were being made _before_ memory for the networking code was allocated.
  * A side effect of moving this code is that network "attach" and MSCP 
- * "online" messages can appear before the memory sizes.  The (currently
- * safe) assumption is made that no 'free' calls are made so that the
- * size in the first entry of the core map is correct.
+ * "online" messages can appear before the memory sizes.
+ *
+ * 286 port: free core is in more than one piece (conventional and extended
+ * memory, sys/i286/machdep.c), so what is available is the sum of the core
+ * map, not its first entry.
 */
 	printf("\nphys mem  = %D\n", ctob((long)physmem));
-	printf("avail mem = %D\n", ctob((long)_coremap[0].m_size));
+	{
+		register struct mapent *mp;
+		long avail = 0;
+
+		for (mp = _coremap; mp->m_size; mp++)
+			avail += mp->m_size;
+		printf("avail mem = %D\n", ctob(avail));
+	}
 	maxmem = MAXMEM;
 	printf("user mem  = %D\n", ctob((long)MAXMEM));
 #if NRAM > 0

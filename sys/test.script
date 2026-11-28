@@ -195,6 +195,9 @@
 ? up .*1 user.*load averages:.*\nUser +tty[^\n]*what\nroot +console [^\n]* w *\n[^\n]*load averages[^\n]*\n# $
 > dmesg | grep 'phys mem'
 ? \nphys mem  = [0-9]+\n# $
+# all the free core, the extended memory too: seven figures of bytes
+> dmesg | grep 'avail mem'
+? \navail mem = [0-9]{7}\n# $
 
 # halt syncs the disks and stops the machine, which ends QEMU.
 > halt
