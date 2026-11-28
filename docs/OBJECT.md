@@ -281,6 +281,8 @@ data.  They are all in core at once.  Selector fields then hold the
 program's selectors: 0x0b for code segment 0, 0x7b, 0x83 and 0x8b for
 segments 1 to 3, 0x13 for the data (`sys/i286/machine.h`).
 
+The file is made executable, as far as the umask lets it.
+
 `ld` defines the classic ends for a program that refers to them and does
 not define them itself: `_etext`, the end of code segment 0; `_edata`,
 the end of the initialized data; and `_end`, the end of the bss and

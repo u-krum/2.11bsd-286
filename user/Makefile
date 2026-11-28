@@ -366,6 +366,7 @@ PROGS = \
 	cpp:lib:cc/cpp/cpp.c,user/build/gen/cpy.c \
 	c0:lib:cc/c0/c00.c,cc/c0/c01.c,cc/c0/c02.c,cc/c0/c03.c,cc/c0/c04.c,cc/c0/c05.c \
 	c1:lib:cc/c1/c10.c,cc/c1/c11.c,cc/c1/c12.c,cc/c1/c13.c,cc/c1/table.c \
+	cc:bin:bin/cc.c \
 	ld:bin:cc/ld/ld.c \
 	as:bin:cc/as/as.c,cc/as/ins.c,cc/as/obj.c \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
@@ -443,8 +444,22 @@ $(CCTEST): cctest/cc.c cctest/cc.h $(DRIVER)
 	$(ROOT)/cc/c1/c1 $(B)/cctest/t1 $(B)/cctest/t2 $(B)/cctest/cc.s
 	$(AS) -o $@ $(B)/cctest/cc.s
 
-proto.build: proto $(PROGPATHS) $(R)/etc/syserrlst $(CCTEST)
+# and the program cc must make there of cc.c and main.c.
+CCPROG = $(B)/cctest/prog
+$(CCPROG): cctest/cc.c cctest/main.c cctest/cc.h $(INC)/.made $(LIBC) \
+		$(CRT0) $(LIBS) $(DRIVER)
+	@mkdir -p $(dir $@)
+	cd cctest && LIB286=$(abspath $(B)) $(TOP)/cc/cc286 \
+		-o $(abspath $@) cc.c main.c -lm
+
+# What cc needs on the 286: the headers and the libraries.
+$(B)/devproto: $(ROOT)/tools/protodev.py $(INC)/.made $(LIBC) $(CRT0) $(LIBS)
+	python3 -I $(ROOT)/tools/protodev.py $(abspath $(B)) > $@.tmp
+	mv $@.tmp $@
+
+proto.build: proto $(PROGPATHS) $(R)/etc/syserrlst $(CCTEST) $(CCPROG) $(B)/devproto
 	sed 's|@R@|$(abspath $(R))|g; s|@E@|$(TOP)/etc|g' proto > $@
+	cat $(B)/devproto >> $@
 
 clean:
 	rm -rf $(B) proto.build

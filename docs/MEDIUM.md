@@ -137,4 +137,4 @@ under load.
 5. `csh`, then `vi`, each with its recipe and tests.  Done: `csh` is
    linked in two segments of about 44K, `ex` in 49K and 45K.
 
-Not covered: running `ld` on the 286 (TODO 5.3).
+`ld` runs on the 286 and links these there too (TODO 5.3).

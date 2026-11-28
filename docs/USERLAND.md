@@ -127,6 +127,13 @@ upstream's without `-DVFORK`.  There is no `mail`, so `:preserve` saves
 the file in `/usr/preserve` and then says it failed, when `expreserve`
 cannot tell the user; `ex -r` recovers it.
 
+**cc and ld.**  `cc` is upstream's, running `as` and `ld` as the 286's
+take their arguments: `ld -f aout`, libraries found by name in `/lib` and
+`/usr/lib`, no `c2` (so `-O` does nothing), and `-T` and `-m` passed on.
+`ld` reads an object's symbols, relocations and bytes as it wants them and
+writes the output as it goes.  `/usr/include` and the libraries are on the
+root (`tools/protodev.py`).
+
 ## The root file system
 
 `user/proto` lists it: the directories, `/dev`, `/etc`, every program, and
@@ -179,10 +186,10 @@ a link to it) reads processes' own pages.  All are setgid kmem.
 
 | device | block | raw | what |
 |---|---|---|---|
-| `hd0a` | 1,0 | `rhd0a` 3,0 | the root, 4MB |
+| `hd0a` | 1,0 | `rhd0a` 3,0 | the root, 16MB |
 | `hd0b` | 1,1 | `rhd0b` 3,1 | swap, 4MB (nothing swaps yet) |
-| `hd0c` | 1,2 | `rhd0c` 3,2 | the whole 12MB disk |
-| `hd0d` | 1,3 | `rhd0d` 3,3 | 4MB for another file system (`newfs hd0d; mount /dev/hd0d /mnt`) |
+| `hd0c` | 1,2 | `rhd0c` 3,2 | the whole 32MB disk |
+| `hd0d` | 1,3 | `rhd0d` 3,3 | 12MB for another file system (`newfs hd0d; mount /dev/hd0d /mnt`) |
 | `fd0a`, `fd1a` | 0,0 0,8 | `rfd0a`, `rfd1a` 4,0 4,8 | a 1.44MB floppy; fd0 holds the kernel's boot image |
 
 The IDE disk's partitions come from its 2.11BSD disk label, in sector 1

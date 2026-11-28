@@ -134,8 +134,11 @@
 /lib/c1              f 755 3 20 @R@/lib/c1
 /bin/as              f 755 3 20 @R@/bin/as
 /bin/ld              f 755 3 20 @R@/bin/ld
+/bin/cc              f 755 3 20 @R@/bin/cc
 /usr/share/cctest    d 755 3 20
 /usr/share/cctest/cc.c f 644 3 20 @E@/../user/cctest/cc.c
+/usr/share/cctest/main.c f 644 3 20 @E@/../user/cctest/main.c
+/usr/share/cctest/prog f 755 3 20 @E@/../user/build/cctest/prog
 /usr/share/cctest/cc.h f 644 3 20 @E@/../user/cctest/cc.h
 /usr/share/cctest/cc.s f 644 3 20 @E@/../user/build/cctest/cc.s
 /usr/share/cctest/cc.o f 644 3 20 @E@/../user/build/cctest/cc.o

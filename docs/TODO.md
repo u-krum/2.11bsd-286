@@ -482,19 +482,17 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   order: smaller stubs and a deeper shadow stack in `ld`; `ld -f aout`
   with segments; the kernel; libc's `setjmp` and a boot test program
   (`user/mseg`); then `csh` and `vi`.  Done.
-- [ ] **5.3 The tools themselves on the 286**: cpp, c0, c1, as and ld
+- [x] **5.3 The tools themselves on the 286**: cpp, c0, c1, as and ld
   are host-built K&R C so that they can be built by this compiler; build
   them for the 286 and run them there. The goal of the project is a
   2.11BSD that builds itself.
-  Done so far: `cpp`, `c0`, `c1` and `as` are on the root, and write
-  there what they write on the host (`user/cctest`, in the boot test;
-  twelve larger files compared by hand were the same).  `as` keeps the
-  source lines, the sections and the relocations in temporary files.
-  Left:
-  - `ld` does not compile there (adjacent string literals), and holds
-    1024 object records and every segment in memory: the same.
-  - `cc`, the driver (`bin/cc`), and the headers and libraries on a
-    disk with room for them.
+  Done: `cpp`, `c0`, `c1`, `as`, `ld` and `cc` are on the root, with
+  the headers and libraries.  `make -C sys selftest` builds each from its
+  source on the 286, and each comes out as the host built it.  `as` and
+  `ld` keep in files what a 64K data segment cannot hold.
+  What building the rest of the system there still needs: `make`'s rules
+  for it, `yacc`, `lex` and the other tools the build runs on the host,
+  and the sources on a disk.
 
 ### What the userland taught, for what comes next
 

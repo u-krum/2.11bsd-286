@@ -21,6 +21,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/types.h>
+#include <sys/stat.h>
 
 #define MAXSEG	8
 #define MAXSEC	8
@@ -1833,6 +1835,17 @@ FILE *f;
  * the header, a_text is segment 0's, and the others' text follows it.
  * On the 286 they are all in core at once (docs/MEDIUM.md).
  */
+/* a program may be run, as far as the umask lets it */
+static void executable(name)
+char *name;
+{
+	int mask;
+
+	mask = umask(0);
+	(void)umask(mask);
+	(void)chmod(name, 0777 & ~mask);
+}
+
 static void writeaout(relog)
 FILE *relog;
 {
@@ -1894,6 +1907,8 @@ FILE *relog;
 		}
 	emit(relog);
 	finish(f, outname);
+	if (!errors)
+		executable(outname);
 }
 
 /*

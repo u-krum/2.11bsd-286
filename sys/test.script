@@ -31,6 +31,11 @@
 ? \ncompiler agrees\n# $
 > as -o /tmp/cc.o /usr/share/cctest/cc.s && cmp /tmp/cc.o /usr/share/cctest/cc.o && echo assembler agrees; rm /tmp/cc.o
 ? \nassembler agrees\n# $
+# and cc, with the headers and libraries, makes the host's program of them.
+> cd /tmp; cp /usr/share/cctest/*.[ch] .; cc -o prog cc.c main.c -lm; cmp prog /usr/share/cctest/prog && echo cc agrees; ./prog
+? cc agrees\ntotal [0-9]+\nscale [0-9.]+ sqrt 1\.41421\nnone one many\n# $
+> rm -f cc.[cho] main.[co] prog; cd /
+? # $
 
 # A program of three code segments (user/mseg, docs/MEDIUM.md).
 > mseg
@@ -109,7 +114,7 @@
 # The raw disk: all of the root partition, whose last transfer is cut
 # short at its end, and all of swap; and fsck through it.
 > sync; dd if=/dev/rhd0a bs=10k 2>&1 >/dev/null | tr '\012' ' '; echo
-? 409\+1 records in 409\+1 records out \n# $
+? 1638\+1 records in 1638\+1 records out \n# $
 > fsck /dev/rhd0a
 ? Phase 5 - Check Free List\n[0-9]+ files, [0-9]+ used, [0-9]+ free\n# $
 > dd if=/dev/rhd0b bs=16k 2>&1 >/dev/null | tr '\012' ' '; echo
@@ -123,11 +128,11 @@
 # A file system made on partition d: newfs from the disk label, mounted,
 # written, unmounted and checked.  The swap partition is refused.
 > disklabel hd0 | grep swap
-? b: +8192 +8192 +swap[^\n]*\n# $
+? b: +8192 +32768 +swap[^\n]*\n# $
 > mount /dev/hd0b /mnt
 ? /dev/hd0b on /mnt: Incorrect super block\.\n# $
 > newfs hd0d
-? newfs: /sbin/mkfs [^\n]*-s 4096 /dev/rhd0d\nisize = [0-9]+\nm/n = [0-9 ]+\n# $
+? newfs: /sbin/mkfs [^\n]*-s 12288 /dev/rhd0d\nisize = [0-9]+\nm/n = [0-9 ]+\n# $
 > mount /dev/hd0d /mnt && cp /etc/motd /mnt/m && cmp /etc/motd /mnt/m && df | tail -1 | sed 's/ .*//'
 ? \n/dev/hd0d\n# $
 # (upstream's umount exits 1 when it succeeds)

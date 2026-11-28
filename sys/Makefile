@@ -120,20 +120,25 @@ build/include:
 	@ln -s ../../h build/include/sys
 	@ln -s ../../i286 build/include/machine
 
-# The root file system (../user builds what goes in it), on a 12MB disk
+# The root file system (../user builds what goes in it), on a 32MB disk
 # whose label (../tools/disklabel.py) makes partition a the root, b swap,
 # c the whole of it and d room for another file system. The root is made new when anything in it
 # changes; the disk keeps what the system writes to it (make disk starts
 # it again).
-DISKSECTORS = 24576
+# The root is 16MB, room for the sources of what it builds; swap 4MB, and
+# d 12MB.
+DISKSECTORS = 65536
+ROOTBLOCKS = 16384
+ROOTINODES = 2048
 LABEL = python3 -I $(ROOT)/tools/disklabel.py
-PARTITIONS = a:8192:0:2.11BSD b:8192:8192:swap c:24576:0:unused \
-	d:8192:16384:2.11BSD
+PARTITIONS = a:32768:0:2.11BSD b:8192:32768:swap c:65536:0:unused \
+	d:24576:40960:2.11BSD
 MKDISK = dd if=/dev/zero of=$@ bs=512 count=$(DISKSECTORS) 2>/dev/null && \
 	dd if=$(ROOTFS) of=$@ conv=notrunc 2>/dev/null && \
 	$(LABEL) $@ $(PARTITIONS)
 $(ROOTFS): userland $(KERNEL)
-	python3 -I $(ROOT)/tools/mkfs211.py $@ 4096 512 ../user/proto.build
+	python3 -I $(ROOT)/tools/mkfs211.py $@ $(ROOTBLOCKS) $(ROOTINODES) \
+		../user/proto.build
 
 userland:
 	$(MAKE) -C ../user
@@ -169,7 +174,7 @@ test: $(KERNEL) $(ROOTFS) test.script
 	dd if=/dev/zero of=$(TESTFD) bs=512 count=2880 2>/dev/null
 	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
 		--hda $(TESTDISK) --fdb $(TESTFD) \
-		-s test.script -t 240 -w 30 \
+		-s test.script -t 360 -w 60 \
 		--debug build/test.debug > build/test.out; \
 		status=$$?; cat build/test.out; \
 		[ $$status = 0 ] || { echo "FAIL: boot test, exit $$status"; \
@@ -177,11 +182,29 @@ test: $(KERNEL) $(ROOTFS) test.script
 	python3 -I $(ROOT)/tools/fdcheck.py $(TESTFD)
 	@echo "boot test passed"
 
+# The system builds its own toolchain: cpp, c0, c1, as, ld and cc, from
+# their sources, each of which must come out as the host built it
+# (../tools/selfbuild.py).
+SELF = build/self
+selftest: $(KERNEL) $(ROOTFS) $(ROOT)/tools/selfbuild.py
+	python3 -I $(ROOT)/tools/selfbuild.py $(SELF)
+	python3 -I $(ROOT)/tools/mkfs211.py $(SELF)/root.fs $(ROOTBLOCKS) \
+		$(ROOTINODES) $(SELF)/proto
+	$(MAKE) $(SELF)/disk.raw ROOTFS=$(SELF)/root.fs \
+		TESTDISK=$(SELF)/disk.raw -o $(SELF)/root.fs -B
+	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
+		--hda $(SELF)/disk.raw -s $(SELF)/session -t 400 -w 120 \
+		--debug $(SELF)/debug > $(SELF)/out; \
+		status=$$?; grep -v warning: $(SELF)/out; \
+		[ $$status = 0 ] || { echo "FAIL: self-build, exit $$status"; \
+		exit 1; }
+	@echo "self-build passed"
+
 sweep: $(GEN)
 	python3 -I $(ROOT)/tools/kernsweep.py .
 
 clean:
 	rm -rf build
 
-.PHONY: all test run disk kernel objects config sweep userland \
+.PHONY: all test selftest run disk kernel objects config sweep userland \
 	header-smoke header-deps clean

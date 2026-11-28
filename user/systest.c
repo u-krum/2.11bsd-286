@@ -212,7 +212,10 @@ signals()
 extern	int errno;
 long	lseek();
 
-#define	NSEC	8192L		/* sectors in partition b (sys/Makefile) */
+/* the disk's partitions, in sectors (sys/Makefile) */
+#define	ASEC	32768L		/* a, the root */
+#define	NSEC	8192L		/* b, swap */
+#define	DSEC	24576L
 #define	NBIG	9		/* sectors in one long raw transfer */
 
 char	wbuf[NBIG * 512], rbuf[NBIG * 512];
@@ -263,13 +266,13 @@ disk()
 	check("which is the one on the disk",
 	    same((char *)&lab, rbuf, sizeof (lab)));
 	check("its partitions", lab.d_npartitions == 4 &&
-	    lab.d_partitions[0].p_size == NSEC &&
+	    lab.d_partitions[0].p_size == ASEC &&
 	    lab.d_partitions[0].p_offset == 0 &&
 	    lab.d_partitions[1].p_size == NSEC &&
-	    lab.d_partitions[1].p_offset == NSEC &&
+	    lab.d_partitions[1].p_offset == ASEC &&
 	    lab.d_partitions[1].p_fstype == FS_SWAP &&
-	    lab.d_partitions[2].p_size == 3 * NSEC &&
-	    lab.d_partitions[3].p_offset == 2 * NSEC &&
+	    lab.d_partitions[2].p_size == ASEC + NSEC + DSEC &&
+	    lab.d_partitions[3].p_offset == ASEC + NSEC &&
 	    lab.d_partitions[3].p_fstype == FS_V71K);
 
 	for (i = 0; i < sizeof (wbuf); i++)
@@ -280,7 +283,7 @@ disk()
 	    dio(b, 100L, rbuf, sizeof (rbuf), 0) == sizeof (rbuf) &&
 	    same(wbuf, rbuf, sizeof (wbuf)));
 	check("at the sector asked for",
-	    dio(c, NSEC + 101L, onstack, 512, 0) == 512 &&
+	    dio(c, ASEC + 101L, onstack, 512, 0) == 512 &&
 	    same(wbuf + 512, onstack, 512));
 	/* an odd address, on the stack, at the top of the segment */
 	check("into an odd address on the stack",

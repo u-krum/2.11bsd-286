@@ -20,6 +20,9 @@ char	tmp0[30];		/* big enough for /tmp/ctm%05.5d */
 char	*tmp1, *tmp2, *tmp3, *tmp4, *tmp5;
 char	*outfile;
 char	*savestr(), *strspl(), *setsuf();
+#ifdef i286
+char	*libpath();
+#endif
 int	idexit();
 char	**av, **clist, **llist, **plist;
 int	cflag, eflag, oflag, pflag, sflag, wflag, exflag, proflag;
@@ -66,6 +69,22 @@ main(argc, argv)
 		case 'O':
 			oflag++;
 			continue;
+#ifdef i286
+		/* ld's recipe and map, with the file each takes */
+		case 'T':
+		case 'm':
+			llist[nl++] = argv[i];
+			if (++i < argc)
+				llist[nl++] = argv[i];
+			continue;
+		/* what ld, which makes only separate I&D, need not be told */
+		case 'i':
+		case 'n':
+		case 's':
+		case 'x':
+		case 'X':
+			continue;
+#endif
 		case 'p':
 			proflag++;
 			crt0 = "/lib/mcrt0.o";
@@ -133,6 +152,9 @@ main(argc, argv)
 				nxo++;
 		}
 	}
+#ifdef i286
+	oflag = 0;		/* no c2: c1 optimises as it generates */
+#endif
 	if (npassname && chpass ==0)
 		chpass = "012p";
 	if (chpass && npassname==0)
@@ -188,6 +210,9 @@ main(argc, argv)
 		na = 2;
 		if (!exflag)
 			av[na++] = tmp4;
+#ifdef i286
+		av[na++] = "-Di286";	/* as cc286 on the host does */
+#endif
 		for (j = 0; j < np; j++)
 			av[na++] = plist[j];
 		av[na++] = 0;
@@ -238,6 +263,16 @@ main(argc, argv)
 			continue;
 	assemble:
 		cunlink(tmp1); cunlink(tmp2); cunlink(tmp4);
+#ifdef i286
+		/* the 286's as takes neither -V nor -u */
+		av[0] = "as"; av[1] = "-o";
+		if (cflag && nc==1 && outfile)
+			av[2] = outfile;
+		else
+			av[2] = setsuf(clist[i], 'o');
+		av[3] = assource;
+		av[4] = 0;
+#else
 		av[0] = "as"; av[1] = "-V";
 		av[2] = "-u"; av[3] = "-o";
 		if (cflag && nc==1 && outfile)
@@ -246,6 +281,7 @@ main(argc, argv)
 			av[4] = setsuf(clist[i], 'o');
 		av[5] = assource;
 		av[6] = 0;
+#endif
 		if (callsys(as, av) > 1) {
 			cflag++;
 			eflag++;
@@ -255,17 +291,29 @@ main(argc, argv)
 nocom:
 	if (cflag==0 && nl!=0) {
 		i = 0;
+#ifdef i286
+		/* ld -f aout is a program; it takes libraries by name */
+		av[0] = "ld"; av[1] = "-f"; av[2] = "aout"; av[3] = crt0;
+		na = 4;
+#else
 		av[0] = "ld"; av[1] = "-X"; av[2] = crt0; na = 3;
+#endif
 		if (outfile) {
 			av[na++] = "-o";
 			av[na++] = outfile;
 		}
+#ifdef i286
+		for (; i < nl; i++)
+			av[na++] = libpath(llist[i]);
+		av[na++] = libpath("-lc");
+#else
 		while (i < nl)
 			av[na++] = llist[i++];
 		if (proflag)
 			av[na++] = "-lc_p";
 		else
 			av[na++] = "-lc";
+#endif
 		av[na++] = 0;
 		eflag |= callsys(ld, av);
 		if (nc==1 && nxo==1 && eflag==0)
@@ -273,6 +321,23 @@ nocom:
 	}
 	dexit();
 }
+
+#ifdef i286
+/* the file -lname stands for: /lib/libname.a, else /usr/lib's */
+char *
+libpath(s)
+	char *s;
+{
+	char buf[BUFSIZ];
+
+	if (s[0] != '-' || s[1] != 'l')
+		return (s);
+	sprintf(buf, "/lib/lib%s.a", s + 2);
+	if (access(buf, 4) != 0)
+		sprintf(buf, "/usr/lib/lib%s.a", s + 2);
+	return (savestr(buf));
+}
+#endif
 
 idexit()
 {
