@@ -246,6 +246,16 @@ in the data segment) are offsets in their module's segment and may be
 used only by that module. Relative branches and jumps across segments
 are refused: only direct near calls receive generated bridges.
 
+A module that calls through pointers can be placed elsewhere if it is
+assembled with `as -m`. Each such call (`call ax`, `call [bx+4]`) then
+becomes `mov bx,<operand>` and `call ___icall`, a direct call to a
+`jmp bx` that is linked into segment 0 (`sys/i286/locore.asm`), and the
+section is not marked **icall**. The linker bridges the direct call like
+any other, so the call through the pointer is made from segment 0, and the
+function returns by way of the bridge. A call that crosses this way takes
+a shadow frame, and a second one if its target is itself outside segment
+0.
+
 So the kernel's recipe (`sys/Makefile`, `SEG1`) puts in segment 1 only
 modules that make no call through a pointer; `bdevsw`, `linesw`,
 `sysent` and a callout's function work from wherever they were filled in.

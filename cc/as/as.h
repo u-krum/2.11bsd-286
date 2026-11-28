@@ -78,6 +78,7 @@ extern int pass;		/* 0.. layout passes, -1 the emitting pass */
 extern int emitting;
 extern long orgbase;
 extern int binmode;
+extern int msicall;		/* -m: calls through a pointer go by ___icall */
 extern int errors;
 extern char *filename;
 extern int lineno;
@@ -94,6 +95,7 @@ extern struct sect *getsect();
 extern void setsect();
 extern struct sym *lookup();
 extern struct sym *define();
+extern struct sym *refsym();
 extern long here();
 extern void outb();
 extern void outw();

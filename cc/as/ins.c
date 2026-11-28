@@ -930,6 +930,29 @@ int n;
 		emitseg(a);		/* the operand is seg:off, the code off,seg */
 		return;
 	}
+	if ((ism(a) || isr16(a)) && msicall) {
+		/*
+		 * The same call, made from segment 0, where the pointer
+		 * means what it says: load it into bx, which holds nothing
+		 * across a call (docs/ABI.md section 3), and call ___icall
+		 * there, which jumps through it. ld bridges that direct
+		 * call from any segment (docs/OBJECT.md section 5).
+		 */
+		struct expr e;
+
+		if (!(isr16(a) && regno("bx") == a->reg)) {
+			outb(0x8b);		/* mov bx,a */
+			modrm(a, 3);
+		}
+		e.ok = 1;
+		e.val = 0;
+		e.seg = 0;
+		e.sym = refsym("___icall");
+		e.sym->global = 1;
+		outb(0xe8);
+		rel(&e, 2);
+		return;
+	}
 	if (ism(a) || isr16(a)) {
 		/*
 		 * A call through a pointer: the kernel's function pointers

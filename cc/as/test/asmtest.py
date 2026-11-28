@@ -336,6 +336,32 @@ def segment_snippets(work):
     return bad
 
 
+def icall_snippets(work):
+    """-m: a call through a register or memory loads bx and calls ___icall;
+    a direct call is as without it."""
+    bad = []
+    for line, expected in (("call ax", "8bd8e8"), ("call bx", "e8"),
+                           ("call [bx+4]", "8b5f04e8"),
+                           ("call word [_f]", "8b1e0000e8"),
+                           ("call [bp-2]", "8b5efee8")):
+        src = os.path.join(work, "icall.s")
+        obj = os.path.join(work, "icall.o")
+        dump = os.path.join(work, "icalldump")
+        os.makedirs(dump, exist_ok=True)
+        with open(src, "w") as f:
+            f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n"
+                    "\textern\t_f\n\t%s\n" % line)
+        try:
+            run([AS, "-m", "-o", obj, src],
+                env=dict(os.environ, AS_SECTIONS=dump))
+            got = open(os.path.join(dump, "text"), "rb").read().hex()
+            if got != expected + "0000":
+                bad.append("-m %s: encoded %s" % (line, got))
+        except (RuntimeError, OSError) as e:
+            bad.append("-m %s: %s" % (line, e))
+    return bad
+
+
 def corpus(work):
     """The sources the port assembles: runtime, loader and c1 output."""
     files = []
@@ -393,6 +419,7 @@ def main():
     try:
         bad = snippets(work)
         bad += segment_snippets(work)
+        bad += icall_snippets(work)
         bad += image_loaders(work)
         bad += newer_cpu_rejections(work)
         for src in (args if args else corpus(work)):

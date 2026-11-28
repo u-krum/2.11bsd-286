@@ -22,6 +22,7 @@ int pass;
 int emitting;
 long orgbase;
 int binmode;
+int msicall;
 int errors;
 char *filename;
 int lineno;
@@ -322,7 +323,7 @@ char *n;
 	return (NULL);
 }
 
-static struct sym *refsym(n)
+struct sym *refsym(n)
 char *n;
 {
 	struct sym *s;
@@ -1677,7 +1678,7 @@ static void dumpsections()
 
 static void usage()
 {
-	fprintf(stderr, "usage: as [-f obj|bin] [-o out] [-D name=value] file.s\n");
+	fprintf(stderr, "usage: as [-m] [-f obj|bin] [-o out] [-D name=value] file.s\n");
 	exit(2);
 }
 
@@ -1695,6 +1696,8 @@ char **argv;
 	for (i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "-o") == 0 && i + 1 < argc)
 			outname = argv[++i];
+		else if (strcmp(argv[i], "-m") == 0)
+			msicall = 1;
 		else if (strcmp(argv[i], "-f") == 0 && i + 1 < argc)
 			outformat = argv[++i];
 		else if (strncmp(argv[i], "-D", 2) == 0) {

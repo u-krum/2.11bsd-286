@@ -269,6 +269,63 @@ def bridge_boot(work):
     return bad
 
 
+def icall_boot(work):
+    """Code in segment 1, assembled with -m, calls through a pointer in a
+    table to a function in segment 2, by way of ___icall in segment 0: the
+    arguments, the result and the callee-saved registers come through, with
+    the pointer in a register or in memory, and the shadow stack empties."""
+    parts = {
+        "icalla": "\tsection\t.text\n\tglobal\t_start,___icall\n"
+                  "\textern\t_f,_xcall_depth\n"
+                  "_start:\n\tmov\tsi,0x1234\n\tpush\t7\n\tcall\t_f\n"
+                  "\tadd\tsp,2\n\tcmp\tax,29\n\tjne\t.fail\n"
+                  "\tcmp\tsi,0x1234\n\tjne\t.fail\n"
+                  "\tcmp\tword [_xcall_depth],0\n\tjne\t.fail\n"
+                  "\tmov\tal,'I'\n\tout\t0xe9,al\n\tmov\tal,0x7f\n"
+                  "\tout\t0xf4,al\n"
+                  ".done:\tcli\n\thlt\n\tjmp\t.done\n"
+                  ".fail:\tmov\tal,'F'\n\tout\t0xe9,al\n\tmov\tal,0x7e\n"
+                  "\tout\t0xf4,al\n\tjmp\t.fail\n"
+                  "___icall:\tjmp\tbx\n"
+                  "\tsection\t.data\n\tglobal\t_xcall_depth,_xcall_frames\n"
+                  "_xcall_depth:\tdw\t0\n_xcall_frames:\ttimes\t320 db 0\n",
+        # f(n) is h(n) twice, through ax and through the table, plus 1
+        "icallb": "\tsection\t.text\n\tglobal\t_f\n\textern\t_h\n"
+                  "_f:\n\tpush\tbp\n\tmov\tbp,sp\n\tpush\tdi\n"
+                  "\tpush\tword [bp+4]\n\tmov\tax,_h\n\tcall\tax\n"
+                  "\tmov\tdi,ax\n\tmov\tbx,tab\n\tcall\t[bx+2]\n"
+                  "\tadd\tsp,2\n\tadd\tax,di\n\tinc\tax\n"
+                  "\tpop\tdi\n\tpop\tbp\n\tret\n"
+                  "\tsection\t.data\ntab:\tdw\t0,_h\n",
+        "icallc": "\tsection\t.text\n\tglobal\t_h\n"
+                  "_h:\n\tpush\tbp\n\tmov\tbp,sp\n\tmov\tax,[bp+4]\n"
+                  "\tadd\tax,ax\n\tpop\tbp\n\tret\n",
+    }
+    objects = []
+    for name in sorted(parts):
+        src = os.path.join(work, name + ".s")
+        with open(src, "w") as f:
+            f.write("\tcpu\t286\n\tbits\t16\n" + parts[name])
+        obj = os.path.join(work, name + ".o")
+        run([AS] + (["-m"] if name == "icallb" else []) + ["-o", obj, src])
+        objects.append(obj)
+    recipe = os.path.join(work, "icall.recipe")
+    with open(recipe, "w") as f:
+        f.write("segment 0 code\nsegment 1 code\nsegment 2 code\n"
+                "module icallb.o 1\nmodule icallc.o 2\n")
+    image = os.path.join(work, "icall.exe")
+    run([LD, "-T", recipe, "-f", "image", "-S", "0x18", "-l", "0x10000",
+         "-o", image] + objects, cwd=work)
+    r = subprocess.run([sys.executable, "-I", os.path.join(RUN, "run286.py"),
+                        "-t", "10", "--image", image],
+                       capture_output=True, text=True)
+    if r.returncode != 127 or r.stdout != "I":
+        print("FAIL icall boot: status %d, output %r, error %r"
+              % (r.returncode, r.stdout, r.stderr))
+        return 1
+    return 0
+
+
 def deep_boot(work):
     """Recursion that crosses on every call, through the shadow stack ld
     makes for a program: 256 levels, and int 3 past them."""
@@ -510,6 +567,7 @@ def main():
                 print("ok   %s (%d bytes of text)" % (name, len(a[0])))
         bad += segments(work)
         bad += bridge_boot(work)
+        bad += icall_boot(work)
         bad += deep_boot(work)
         bad += aout_segments(work)
         bad += common_definition(work)
