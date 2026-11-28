@@ -46,34 +46,30 @@ What constrains a placement:
 3. Taking the address of a `static` function outside segment 0 is
    refused.  No module of either program is caught by this.
 
-## The stubs
+## The stubs and the shadow stack (done)
 
-A far entry is 83 bytes for each function called from another segment,
-and a thunk 11 bytes for each caller segment.  `ex` has 250 far entries,
-and `ld` allows 256 (`MAXXCALL`).  Two changes, in `ld` only:
+A far entry was 83 bytes for each function called from another segment.
+It is now 6, which jump to a routine of 110 bytes that each segment has
+once (OBJECT.md section 5), and there may be 512 of them, not 256.  The
+kernel uses the same stubs.  Trial links again, with the new ones:
 
-- Move the far entry's body into one routine in each segment, leaving a
-  few bytes per function.  By count this returns well over 10K in `ex`;
-  not yet built or measured.
-- Raise `MAXXCALL`.
+| | segment 0 | segment 1 | stubs, before and now |
+|---|---|---|---|
+| `csh` | 24,806 | 64,688 | about 18K, 4K |
+| `ex` | 49,330 | 48,460 | about 24K, 5K |
 
-The kernel uses the same stubs, so it changes with them and its tests
-cover them.
+So `vi` has some 16K to spare in each segment.
 
-## The shadow stack
+A crossing keeps the far return in `_xcall_frames`, 8 bytes a level.
+The kernel's 40 levels are too few for a program: at module level, 73 of
+`csh`'s and 105 of `ex`'s cross-segment calls lie on a call cycle, so
+recursion can cross without a fixed bound.  A program gets 256 levels (2K
+of data).  How deep the two really go is to be measured when they run.
+An overflow is a `SIGTRAP`.
 
-A crossing keeps the far return in `_xcall_frames`, 8 bytes a level, in
-the program's data segment, and stops with `int 3` past `XCALL_MAX`, 40.
-That is too few here: at module level, 73 of `csh`'s and 105 of `ex`'s
-cross-segment calls lie on a call cycle, so recursion can cross without a
-fixed bound.  A user link gets 256 levels (2K of data); the kernel keeps
-40, in its u area.  (`ld`'s `cmp bx,XCALL_MAX` writes only the low byte
-of the constant now.)  How deep the two programs really go is to be
-measured when they run.  An overflow is a `SIGTRAP`.
-
-A signal handler may interrupt a stub: the entry claims its level before
-filling it and releases it after emptying it, so a handler's own
-crossings use higher levels.
+A signal handler may interrupt a stub: a level is claimed before it is
+filled and released after it is emptied, so a handler's own crossings use
+higher ones.
 
 ## The executable
 
@@ -132,6 +128,7 @@ under load.
 ## Order of work
 
 1. `ld`: shared far entry, `MAXXCALL`, per-link depth; the kernel's tests.
+   Done.
 2. `ld -f aout` with several segments; its tests.
 3. Kernel: descriptors, `exec`, text, traps and signals.
 4. libc `setjmp`; a test program of two segments in the boot test:

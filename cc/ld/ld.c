@@ -19,9 +19,12 @@
 #define MAXOBJ	512
 #define MAXSEG	16
 #define MAXSEC	8
-#define MAXXCALL 256
-#define XCALL_MAX 40
-#define FARENTRY 83	/* bytes in a far entry (buildstubs) */
+#define MAXXCALL 512
+/* levels of the shadow stack: the kernel's own, and a program's */
+#define XCALL_KERNEL 40
+#define XCALL_USER 256
+#define FARENTRY 6	/* bytes in a far entry (buildstubs) */
+#define FARCOMMON 110	/* and in the routine a segment's entries share */
 #define THUNK	11	/* and in a thunk */
 
 #define S_ALLOC	1
@@ -795,39 +798,69 @@ int from;
 static void buildstubs()
 {
 	/*
-	 * The far entry keeps every register but the flags: the runtime
-	 * helpers (lmul and the rest) promise c1 that, and a call from
-	 * another segment must not break it.  A shadow frame is 8 bytes:
-	 * the continuation's IP and CS, the caller's near return, and bx.
+	 * A callee's far entry pushes the callee's address and jumps to this,
+	 * which its segment has once.  It keeps every register but the
+	 * flags: the runtime helpers (lmul and the rest) promise c1 that,
+	 * and a call from another segment must not break it.  It moves the
+	 * far return, the caller's near return and bx into a shadow frame of
+	 * 8 bytes (the continuation's IP and CS, the near return, bx), and
+	 * jumps to the callee so that it returns to cont with its arguments
+	 * where a near callee has them.  A level is claimed before it is
+	 * filled and released after it is emptied, so a signal handler that
+	 * interrupts may cross too.
 	 */
-	static unsigned char farentry[] = {
+	static unsigned char farcommon[] = {
 		0x53,				/* push bx */
-		0x8b, 0x1e, 0x00, 0x00,	/* mov bx,[depth] */
-		0x81, 0xfb, XCALL_MAX, 0,	/* cmp bx,XCALL_MAX */
-		0x73, 0x45,			/* jae overflow */
-		0xff, 0x06, 0x00, 0x00,	/* inc word [depth]: claim it */
-		0xd1, 0xe3, 0xd1, 0xe3,
-		0xd1, 0xe3,			/* shl bx,1 x3 (depth*8) */
-		0x8f, 0x87, 0x00, 0x00,	/* pop [frames+6+bx]: bx */
-		0x8f, 0x87, 0x00, 0x00,	/* pop [frames+bx]: far IP */
-		0x8f, 0x87, 0x00, 0x00,	/* pop [frames+2+bx]: far CS */
-		0x8f, 0x87, 0x00, 0x00,	/* pop [frames+4+bx]: near ret */
-		0x8b, 0x9f, 0x00, 0x00,	/* mov bx,[frames+6+bx] */
-		0xe8, 0x00, 0x00,		/* call target */
+		0x55,				/* push bp */
+		0x89, 0xe5,			/* mov bp,sp */
+		0x8b, 0x1e, 0x00, 0x00,		/* mov bx,[depth] */
+		0x81, 0xfb, 0x00, 0x00,		/* cmp bx,levels */
+		0x73, 0x5d,			/* jae overflow */
+		0xff, 0x06, 0x00, 0x00,		/* inc word [depth]: claim */
+		0xc1, 0xe3, 0x03,		/* shl bx,3 */
+		0xff, 0x76, 0x06,		/* push [bp+6]: far IP */
+		0x8f, 0x87, 0x00, 0x00,		/* pop [frames+bx] */
+		0xff, 0x76, 0x08,		/* push [bp+8]: far CS */
+		0x8f, 0x87, 0x00, 0x00,		/* pop [frames+2+bx] */
+		0xff, 0x76, 0x0a,		/* push [bp+10]: near ret */
+		0x8f, 0x87, 0x00, 0x00,		/* pop [frames+4+bx] */
+		0xff, 0x76, 0x02,		/* push [bp+2]: bx */
+		0x8f, 0x87, 0x00, 0x00,		/* pop [frames+6+bx] */
+		0xc7, 0x46, 0x0a, 0x00, 0x00,	/* mov [bp+10],cont */
+		0xff, 0x76, 0x04,		/* push [bp+4]: the callee */
+		0x8f, 0x46, 0x08,		/* pop [bp+8] */
+		0x8b, 0x5e, 0x02,		/* mov bx,[bp+2] */
+		0xff, 0x76, 0x00,		/* push [bp]: the old bp */
+		0x8f, 0x46, 0x06,		/* pop [bp+6] */
+		0x8d, 0x66, 0x06,		/* lea sp,[bp+6] */
+		0x5d,				/* pop bp */
+		0xc3,				/* ret: to the callee */
+		/* cont: */
 		0x53,				/* push bx */
-		0x8b, 0x1e, 0x00, 0x00,	/* mov bx,[depth] */
-		0xd1, 0xe3, 0xd1, 0xe3,
-		0xd1, 0xe3,			/* shl bx,1 x3: our frame is bx-8 */
-		0x8f, 0x87, 0x00, 0x00,	/* pop [frames-2+bx]: bx */
-		0xff, 0xb7, 0x00, 0x00,	/* push [frames-4+bx]: near ret */
-		0xff, 0xb7, 0x00, 0x00,	/* push [frames-6+bx]: far CS */
-		0xff, 0xb7, 0x00, 0x00,	/* push [frames-8+bx]: far IP */
-		0x8b, 0x9f, 0x00, 0x00,	/* mov bx,[frames-2+bx] */
-		0xff, 0x0e, 0x00, 0x00,	/* dec word [depth]: release it */
+		0x8b, 0x1e, 0x00, 0x00,		/* mov bx,[depth] */
+		0xc1, 0xe3, 0x03,		/* shl bx,3: ours is bx-8 */
+		0x8f, 0x87, 0x00, 0x00,		/* pop [frames-2+bx]: bx */
+		0xff, 0xb7, 0x00, 0x00,		/* push [frames-4+bx] */
+		0xff, 0xb7, 0x00, 0x00,		/* push [frames-6+bx] */
+		0xff, 0xb7, 0x00, 0x00,		/* push [frames-8+bx] */
+		0x8b, 0x9f, 0x00, 0x00,		/* mov bx,[frames-2+bx] */
+		0xff, 0x0e, 0x00, 0x00,		/* dec word [depth] */
 		0xcb,				/* retf */
 		0xcc, 0xeb, 0xfe		/* overflow: int 3; hang */
 	};
+	char farcommon_size_check[sizeof(farcommon) == FARCOMMON ? 1 : -1];
+	static int depthat[] = { 6, 16, 77, 104 };
+	static int frameat[][2] = {
+		{ 26, 0 }, { 33, 2 }, { 40, 4 }, { 47, 6 }, { 84, -2 },
+		{ 88, -4 }, { 92, -6 }, { 96, -8 }, { 100, -2 }
+	};
+	static unsigned char farentry[] = {
+		0x68, 0x00, 0x00,		/* push callee */
+		0xe9, 0x00, 0x00		/* jmp common */
+	};
 	char farentry_size_check[sizeof(farentry) == FARENTRY ? 1 : -1];
+	long common[MAXSEG];
+	int levels;
 	static unsigned char ptr[4];
 	static unsigned char thunk[] = {
 		0x68, 0x00, 0x00,		/* push return selector */
@@ -835,8 +868,8 @@ static void buildstubs()
 		0xff, 0x2e, 0x00, 0x00,	/* jmp far [farptr] */
 		0xc3				/* ret */
 	};
-	static unsigned char shadow[2 + 8 * XCALL_MAX];
-	int i;
+	static unsigned char shadow[2 + 8 * XCALL_USER];
+	int i, k;
 	unsigned shadowoff;
 
 	/*
@@ -986,6 +1019,7 @@ static void buildstubs()
 	 * near thunk per caller segment.
 	 */
 	shadowoff = 0;
+	levels = XCALL_USER;
 	if (nxfunc) {
 		struct gsym *gd, *gf;
 
@@ -994,6 +1028,8 @@ static void buildstubs()
 		if (gd && gf && gd->obj && gf->obj &&
 		    segof[gd->obj - objs][gd->sec - 1] == dataseg &&
 		    segof[gf->obj - objs][gf->sec - 1] == dataseg) {
+			/* the kernel's, in its u area */
+			levels = XCALL_KERNEL;
 			shadowoff = globaladdr(gd);
 			if (globaladdr(gf) != shadowoff + 2)
 				error("_xcall_frames must follow _xcall_depth");
@@ -1007,30 +1043,36 @@ static void buildstubs()
 			defgenerated("_xcall_frames", dataseg, shadowoff + 2);
 		}
 	}
+	for (k = 0; k < MAXSEG; k++)
+		common[k] = -1;
 	for (i = 0; i < nxfunc; i++) {
 		struct xfunc *x;
-		long target, field, sel;
+		long target, sel;
 
 		x = &xfuncs[i];
+		if (common[x->seg] < 0) {
+			unsigned char *c;
+			long at;
+
+			at = segappend(&segs[x->seg], farcommon,
+				       sizeof(farcommon), 1, S_EXEC);
+			common[x->seg] = at;
+			c = segs[x->seg].data + at;
+			for (k = 0; k < 4; k++)
+				put16(c + depthat[k], shadowoff);
+			for (k = 0; k < 9; k++)
+				put16(c + frameat[k][0],
+				      (long)shadowoff + 2 + frameat[k][1]);
+			put16(c + 10, levels);
+			put16(c + 52, at + 74);
+			stubbytes[x->seg] += sizeof(farcommon);
+		}
 		x->entry = segappend(&segs[x->seg], farentry,
 				     sizeof(farentry), 1, S_EXEC);
-		field = x->entry + 42;
 		target = globaladdr(x->target);
-		put16(segs[x->seg].data + field, target - (field + 2));
-		put16(segs[x->seg].data + x->entry + 3, shadowoff);
-		put16(segs[x->seg].data + x->entry + 13, shadowoff);
-		put16(segs[x->seg].data + x->entry + 23, shadowoff + 2 + 6);
-		put16(segs[x->seg].data + x->entry + 27, shadowoff + 2);
-		put16(segs[x->seg].data + x->entry + 31, shadowoff + 2 + 2);
-		put16(segs[x->seg].data + x->entry + 35, shadowoff + 2 + 4);
-		put16(segs[x->seg].data + x->entry + 39, shadowoff + 2 + 6);
-		put16(segs[x->seg].data + x->entry + 47, shadowoff);
-		put16(segs[x->seg].data + x->entry + 57, shadowoff + 2 - 2);
-		put16(segs[x->seg].data + x->entry + 61, shadowoff + 2 - 4);
-		put16(segs[x->seg].data + x->entry + 65, shadowoff + 2 - 6);
-		put16(segs[x->seg].data + x->entry + 69, shadowoff + 2 - 8);
-		put16(segs[x->seg].data + x->entry + 73, shadowoff + 2 - 2);
-		put16(segs[x->seg].data + x->entry + 77, shadowoff);
+		put16(segs[x->seg].data + x->entry + 1, target);
+		put16(segs[x->seg].data + x->entry + 4,
+		      common[x->seg] - (long)(x->entry + FARENTRY));
 		x->ptr = segappend(&segs[dataseg], ptr, sizeof(ptr), 2,
 				   S_WRITE);
 		sel = segvalue(x->seg);

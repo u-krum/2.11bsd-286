@@ -210,23 +210,25 @@ segment.
 boundary is redirected to a linker-generated 11-byte thunk in the
 caller's segment. The thunk pushes a far return to a local continuation
 and jumps through a selector:offset pointer in the shared data segment to
-the callee's far entry, one 83-byte entry per callee in the callee's
-segment. The far entry moves the far return and the caller's near return
-into a shadow frame indexed by `_xcall_depth`, makes an ordinary near
-call so that the callee sees its arguments where a near callee does
-(`[bp+4]`), puts the three words back, and returns far; the continuation
-makes the original near return. The entry keeps every register but the
-flags, `bx` and `cx` included (it saves `bx` in the frame), because the
-runtime helpers (`lmul` and the rest) promise c1 that, and segment 1
-calls them in segment 0 through this path.
+the callee's far entry in the callee's segment: 6 bytes, which push the
+callee's address and jump to a 110-byte routine the segment has once.
+That routine moves the far return and the caller's near return into a
+shadow frame indexed by `_xcall_depth`, and enters the callee so that it
+sees its arguments where a near callee does (`[bp+4]`) and returns to the
+routine's second half, which puts the three words back and returns far;
+the thunk's continuation makes the original near return. Every register
+but the flags is kept, `bx` and `cx` included (`bx` is saved in the
+frame), because the runtime helpers (`lmul` and the rest) promise c1
+that, and segment 1 calls them in segment 0 through this path.
 
-The shadow state is `_xcall_depth` and, after it, `_xcall_frames`: 40
-frames of 8 bytes (far IP, far CS, near return, `bx`). The linker
-generates both in the data segment unless an object defines them there,
-as the kernel does to keep them in its u area (`sys/i286/locore.asm`);
+The shadow state is `_xcall_depth` and, after it, `_xcall_frames`, frames
+of 8 bytes (far IP, far CS, near return, `bx`). `ld` generates 256 of
+them in the data segment, unless an object defines the two symbols, as the
+kernel does to keep its own 40 in its u area (`sys/i286/locore.asm`);
 they are a process's state, and a context switch saves and restores them.
-A crossing past the 40th frame executes `int 3`. The thunks, the far
-entries and their sizes appear in `ld -m`.
+A crossing past the last frame executes `int 3`. There may be 512 callees
+and 512 thunks. The thunks, the far entries and their sizes appear in
+`ld -m`.
 
 **Function pointers are segment-0 offsets.** A pointer is 16 bits, so it
 can only be an offset in one segment, and the call through it is made in

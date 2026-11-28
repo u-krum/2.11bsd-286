@@ -166,9 +166,9 @@ def segments(work):
                                  "-m", map_path, "sega.o", "segb.o"],
                                 capture_output=True, text=True, cwd=work)
             report = open(map_path).read() if r2.returncode == 0 else ""
-            for text in ("far _f (83 bytes)", "thunk _f from 0 (11 bytes)",
+            for text in ("far _f (6 bytes)", "thunk _f from 0 (11 bytes)",
                          "segment 0 stubs 0x000b bytes",
-                         "segment 1 stubs 0x0053 bytes"):
+                         "segment 1 stubs 0x0074 bytes"):
                 if text not in report:
                     print("FAIL segments call: map lacks %r" % text)
                     bad += 1
@@ -266,6 +266,59 @@ def bridge_boot(work):
                   % (" with as" if asm else "", r.returncode,
                      r.stdout, r.stderr))
             bad += 1
+    return bad
+
+
+def deep_boot(work):
+    """Recursion that crosses on every call, through the shadow stack ld
+    makes for a program: 256 levels, and int 3 past them."""
+    # f(n) = g(n-1) + 1 and g(n) = f(n-1) + 1, in different segments
+    side = ("\tsection\t.text\n\tglobal\t_%(me)s\n\textern\t_%(it)s\n"
+            "_%(me)s:\tpush\tbp\n\tmov\tbp,sp\n\txor\tax,ax\n"
+            "\tcmp\tword [bp+4],0\n\tje\t.done\n"
+            "\tmov\tax,[bp+4]\n\tdec\tax\n\tpush\tax\n"
+            "\tcall\t_%(it)s\n\tadd\tsp,2\n\tinc\tax\n"
+            ".done:\tpop\tbp\n\tret\n")
+    bad = 0
+    # a recursion of n makes n+1 calls, every second one crossing twice
+    for n, status in ((200, 127), (600, 126)):
+        main = os.path.join(work, "deepa.s")
+        with open(main, "w") as f:
+            f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n"
+                    "\tglobal\t_start\n\textern\t_g,_xcall_depth\n"
+                    "_start:\tpush\t%d\n\tcall\t_f\n\tadd\tsp,2\n"
+                    "\tcmp\tax,%d\n\tjne\t.bad\n"
+                    "\tcmp\tword [_xcall_depth],0\n\tjne\t.bad\n"
+                    "\tmov\tal,'R'\n\tout\t0xe9,al\n"
+                    "\tmov\tal,0x7f\n\tout\t0xf4,al\n"
+                    ".halt:\tcli\n\thlt\n\tjmp\t.halt\n"
+                    ".bad:\tmov\tal,0x7e\n\tout\t0xf4,al\n"
+                    "\tjmp\t.halt\n" % (n, n) +
+                    side.split("\n", 1)[1] % {"me": "f", "it": "g"})
+        other = os.path.join(work, "deepb.s")
+        with open(other, "w") as f:
+            f.write("\tcpu\t286\n\tbits\t16\n" +
+                    side % {"me": "g", "it": "f"})
+        objects = [os.path.join(work, x + ".o") for x in ("deepa", "deepb")]
+        run([AS, "-o", objects[0], main])
+        run([AS, "-o", objects[1], other])
+        recipe = os.path.join(work, "deep.recipe")
+        with open(recipe, "w") as f:
+            f.write("segment 0 code\nsegment 1 code\nmodule deepb.o 1\n")
+        image = os.path.join(work, "deep.exe")
+        run([LD, "-T", recipe, "-f", "image", "-S", "0x18", "-l", "0x10000",
+             "-o", image] + objects, cwd=work)
+        r = subprocess.run([sys.executable, "-I",
+                            os.path.join(RUN, "run286.py"), "-t", "10",
+                            "--image", image], capture_output=True, text=True)
+        ok = r.returncode == 127 and r.stdout == "R" if status == 127 \
+            else r.returncode != 127
+        if not ok:
+            print("FAIL deep boot %d: status %d, output %r, error %r"
+                  % (n, r.returncode, r.stdout, r.stderr))
+            bad += 1
+        elif verbose:
+            print("ok   deep boot %d: status %d" % (n, r.returncode))
     return bad
 
 
@@ -419,6 +472,7 @@ def main():
                 print("ok   %s (%d bytes of text)" % (name, len(a[0])))
         bad += segments(work)
         bad += bridge_boot(work)
+        bad += deep_boot(work)
         bad += common_definition(work)
         bad += archives(work)
         bad += too_big(work)
