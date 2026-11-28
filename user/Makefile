@@ -93,7 +93,7 @@ COBJS = $(GEN:%=$(LO)/gen/%.o) $(PDPGEN:%=$(LO)/pdp/gen/%.o) \
 SOBJS = $(SYSS:$(M)/%.s=$(LO)/i286/%.o) $(MDS:$(M)/%.s=$(LO)/i286/%.o) \
 	$(LO)/long.o $(LO)/float.o
 
-libc: $(LIBC) $(CRT0) $(LIBUTIL) $(LIBERRLST)
+libc: $(LIBC) $(CRT0) $(LIBS)
 
 $(LO)/%.o: $(L)/%.c $(INC)/.made $(DRIVER)
 	@mkdir -p $(dir $@)
@@ -150,6 +150,41 @@ $(LIBERRLST): $(B)/liberrlst/errlst.o
 	rm -f $@
 	$(AR) rcS $@ $(B)/liberrlst/errlst.o
 
+# libtermcap and libcurses, upstream's usr.lib/libtermlib and libcurses,
+# with their Makefiles' definitions.
+TERMLIB = termcap tgoto tputs
+LIBTERMCAP = $(B)/lib/libtermcap.a
+TOBJS = $(TERMLIB:%=$(B)/libtermcap/%.o)
+
+$(B)/libtermcap/%.o: $(ROOT)/usr.lib/libtermlib/%.c $(INC)/.made $(DRIVER)
+	@mkdir -p $(dir $@)
+	$(CC) -DNOSCCS -DCM_N -DCM_GT -DCM_B -DCM_D -c -o $@ $<
+
+$(LIBTERMCAP): $(TOBJS)
+	@mkdir -p $(dir $@)
+	rm -f $@
+	$(AR) rcS $@ $(TOBJS)
+
+CURSES = addch addstr box clear clrtobot clrtoeol cr_put cr_tty curses \
+	delch deleteln delwin endwin erase fullname getch getstr idlok \
+	id_subwins initscr insch insertln longname move mvprintw mvscanw \
+	mvwin newwin overlay overwrite printw putchar refresh scanw scroll \
+	toucholap standout touchwin tstp unctrl
+LIBCURSES = $(B)/lib/libcurses.a
+CUOBJS = $(CURSES:%=$(B)/libcurses/%.o)
+
+$(B)/libcurses/%.o: $(ROOT)/usr.lib/libcurses/%.c $(INC)/.made $(DRIVER)
+	@mkdir -p $(dir $@)
+	$(CC) -DNOSCCS -I$(ROOT)/usr.lib/libcurses -c -o $@ $<
+
+$(LIBCURSES): $(CUOBJS)
+	@mkdir -p $(dir $@)
+	rm -f $@
+	$(AR) rcS $@ $(CUOBJS)
+
+# Every library a program may name with -l.
+LIBS = $(LIBUTIL) $(LIBERRLST) $(LIBTERMCAP) $(LIBCURSES)
+
 $(CRT0): $(M)/csu/crt0.s
 	@mkdir -p $(dir $@)
 	$(AS) -o $@ $<
@@ -205,6 +240,8 @@ PROGS = \
 	update:usr/sbin:usr.sbin/update/update.c \
 	head:usr/ucb:ucb/head.c tail:usr/ucb:ucb/tail.c wc:usr/ucb:ucb/wc.c \
 	printenv:usr/ucb:ucb/printenv.c yes:usr/ucb:ucb/yes.c \
+	more:usr/ucb:ucb/more/more.c:-ltermcap \
+	cursestest:bin:user/cursestest.c:-lcurses,-ltermcap \
 	strings:usr/ucb:ucb/strings.c expand:usr/ucb:ucb/expand.c \
 	unexpand:usr/ucb:ucb/unexpand.c fold:usr/ucb:ucb/fold.c \
 	basename:usr/bin:usr.bin/basename.c cal:usr/bin:usr.bin/cal.c \
@@ -235,7 +272,7 @@ programs: $(PROGPATHS)
 # with -I its own directory, as upstream's Makefiles did by running cc
 # there.
 define prog
-$(R)/$(call pdir,$(1))/$(call pname,$(1)): $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $(LIBC) $(CRT0) $(LIBUTIL) $(LIBERRLST)
+$(R)/$(call pdir,$(1))/$(call pname,$(1)): $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $(LIBC) $(CRT0) $(LIBS)
 	@mkdir -p $$(dir $$@)
 	$(CC) -o $$@ $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $(call plibs,$(1))
 $(foreach s,$(call psrcs,$(1)),

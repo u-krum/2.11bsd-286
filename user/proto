@@ -16,6 +16,10 @@
 /usr/adm		d 755 0 0
 /usr/tmp		d 1777 0 0
 /usr/share		d 755 0 0
+/usr/share/misc		d 755 0 0
+/usr/share/misc/termcap	f 444 3 20 @E@/../share/termcap/termcap.src
+/usr/share/misc/more.help	f 444 3 20 @E@/../ucb/more/more.help
+/etc/termcap		l 755 0 0 ../usr/share/misc/termcap
 /usr/share/ktest.out	f 644 3 20 @E@/../user/ktest/ktest.out
 /var			d 755 0 0
 /var/run		d 755 0 0
@@ -110,6 +114,7 @@
 /bin/echo            f 755 3 20 @R@/bin/echo
 /bin/ed              f 755 3 20 @R@/bin/ed
 /bin/grep            f 755 3 20 @R@/bin/grep
+/bin/cursestest      f 755 3 20 @R@/bin/cursestest
 /bin/hello           f 755 3 20 @R@/bin/hello
 /bin/hostname        f 755 3 20 @R@/bin/hostname
 /bin/kill            f 755 3 20 @R@/bin/kill
@@ -164,6 +169,8 @@
 /usr/ucb/tail        f 755 3 20 @R@/usr/ucb/tail
 /usr/ucb/unexpand    f 755 3 20 @R@/usr/ucb/unexpand
 /usr/ucb/wc          f 755 3 20 @R@/usr/ucb/wc
+/usr/ucb/more        f 755 3 20 @R@/usr/ucb/more
+/usr/ucb/page        h /usr/ucb/more
 /usr/ucb/yes         f 755 3 20 @R@/usr/ucb/yes
 /.profile		f 644 0 0 @E@/root/dot.profile
 /bin/expr		f 755 3 20 @R@/bin/expr

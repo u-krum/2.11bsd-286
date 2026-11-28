@@ -465,6 +465,7 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   `awk`, `make`, `diff`; `disklabel`, `newfs`, `mkfs`, and `mount` of
   a second file system (the floppy driver is there; nothing on the
   system makes a file system yet).
+  Done so far: termcap, curses and `more`.
 - [x] **5.6 The floating-point state across a signal**: the a.out
   header's seventh word is `fltstate`'s address, and `sendsig` and
   `sigreturn` save and restore it (ABI §8; `user/systest.c`'s

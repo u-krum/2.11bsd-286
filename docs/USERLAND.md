@@ -116,6 +116,17 @@ because the root is made on the host before anything runs:
   password is wrong. `/etc/rc` builds it with `mkpasswd` the first time
   the system goes multi-user, as `vipw` does.
 
+## The terminal
+
+`libtermcap` and `libcurses` are upstream's (`usr.lib/libtermlib`,
+`libcurses`), unchanged, as is `more`.  The terminals' descriptions are
+`share/termcap/termcap.src` as it is, at `/usr/share/misc/termcap` with
+`/etc/termcap` linked to it (upstream's install only moves the common
+ones to the front, with `ex`).  The console is whatever terminal reads
+the serial line; `/etc/ttys` says `vt100`, which login puts in `TERM`.
+In single-user, say `TERM=vt100; export TERM`.  `/bin/cursestest`
+(`user/cursestest.c`) is the boot test's check.
+
 ## The disks
 
 | device | block | raw | what |

@@ -96,6 +96,20 @@
 > df | tail -1 | sed 's/ .*//'; du -s /etc | wc -l
 ? \nroot\n *1\n# $
 
+# What the shell exports, a program is given.
+> GREETING=hello; export GREETING; printenv | grep GREETING; sh -c 'echo $GREETING $PATH' | sed 's/:.*//'
+? \nGREETING=hello\nhello /bin\n# $
+
+# The terminal: curses draws on it from /etc/termcap, and more pages a
+# file, waiting at the bottom of each screen.
+> TERM=vt100; export TERM; cursestest
+? drawn by .*curses 286.*cursestest: 24 lines, 80 columns: ok\n# $
+> more /usr/share/misc/more.help; echo more done
+? --More--
+> q
+# q is read before the newline after it, which the shell gets.
+? more done\n# (\n# )?$
+
 # An interrupt from the keyboard ends what is running, not the shell.
 > sleep 30
 ^ C
