@@ -100,6 +100,8 @@ ref/pdp11/     the reference system's disks (not committed)
 - [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md): the pipeline from C to an
   image, how each tool is tested, and what the kernel still needs.
 - [`tools/pdp11/README.md`](tools/pdp11/README.md): the reference system.
+- [`docs/TODO.md`](docs/TODO.md): the work queue, what is left in the
+  order it has to be done, and the rules the work follows.
 
 The tag `c1-pdp11` is c1 built on the host and still targeting the
 PDP-11, as it was verified against `/lib/c1`.

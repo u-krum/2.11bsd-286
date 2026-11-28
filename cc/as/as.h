@@ -16,6 +16,7 @@
 #define S_EXEC	2
 #define S_WRITE	4
 #define S_BSS	8
+#define S_ICALL	16	/* has an indirect call: ld keeps it in segment 0 */
 
 /* relocation types, as in the object file */
 #define R_ABS16	1
@@ -51,6 +52,7 @@ struct expr {
 	int ok;
 	long val;
 	struct sym *sym;
+	int seg;		/* value is the segment of sym, not its offset */
 };
 
 struct reloc {

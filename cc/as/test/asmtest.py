@@ -65,7 +65,8 @@ def ours_sections(src, work):
     for i in range(nrel):
         off, sym, add, typ, sec, _ = struct.unpack_from("<HHiBBH",
                                                        b, reloff + 12 * i)
-        relocs.append((names[sec - 1], off, 1 if typ in (2, 5) else 2))
+        relocs.append((names[sec - 1], off,
+                       1 if typ in (2, 5) else 2, typ))
     return out, relocs, secsize
 
 
@@ -94,7 +95,7 @@ def compare(src, work):
     ours, relocs, osecsize = ours_sections(src, work)
     theirs, nsecsize = nasm_sections(src, work)
     masked = set()
-    for sec, off, size in relocs:
+    for sec, off, size, typ in relocs:
         for k in range(size):
             masked.add((sec[1:] if sec.startswith(".") else sec, off + k))
     bad = []
@@ -124,6 +125,8 @@ adc dx,0
 sbb si,-3
 and byte [di],0x7f
 or word [bp+2],0x1234
+or al,2
+and al,0xfe
 sub sp,4
 xor ax,ax
 cmp ax,1
@@ -245,6 +248,24 @@ bound ax,[bx]
 arpl word [di],ax
 """
 
+SEGMENT_SNIPPETS = [
+    ("dw seg _f", b"\0\0", 0),
+    ("mov ax,seg _f", b"\xb8\0\0", 1),
+    ("push word seg _f", b"\x68\0\0", 1),
+]
+
+NEWER_CPU_SNIPPETS = (
+    "mov eax,ebx",
+    "movsx ax,al",
+    "movzx ax,al",
+    "setz al",
+    "pushad",
+    "popad",
+    "mov dword [bx],1",
+    "push dword 1",
+    "o16 push 1",
+)
+
 
 def snippets(work):
     """Every snippet, assembled both ways with the symbols defined."""
@@ -274,6 +295,44 @@ def snippets(work):
             bad.append("%s: %s, nasm %s" % (line, x.hex(), y.hex()))
         elif verbose:
             print("ok   %-28s %s" % (line, x.hex()))
+    return bad
+
+
+def newer_cpu_rejections(work):
+    """The assembler must not reinterpret 386 syntax as 286 output."""
+    bad = []
+    for line in NEWER_CPU_SNIPPETS:
+        src = os.path.join(work, "newcpu.s")
+        out = os.path.join(work, "newcpu.bin")
+        with open(src, "w") as f:
+            f.write("\tcpu\t286\n\tbits\t16\n\t%s\n" % line)
+        r = subprocess.run([AS, "-f", "bin", "-o", out, src],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            bad.append("%s: accepted a newer-CPU instruction" % line)
+    return bad
+
+
+def segment_snippets(work):
+    """seg SYMBOL uses R_SEG16 in each supported immediate context."""
+    bad = []
+    for line, expected, expected_off in SEGMENT_SNIPPETS:
+        src = os.path.join(work, "seg.s")
+        with open(src, "w") as f:
+            f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n")
+            f.write("\textern\t_f\n\tglobal\t_start\n_start:\n")
+            f.write("\t%s\n" % line)
+        try:
+            sections, relocs, sizes = ours_sections(src, work)
+            if sections.get("text") != expected:
+                bad.append("%s: encoded %s, expected %s" %
+                           (line, sections.get("text", b"").hex(),
+                            expected.hex()))
+            if relocs != [(".text", expected_off, 2, 4)]:
+                bad.append("%s: relocations are %r, expected R_SEG16"
+                           % (line, relocs))
+        except RuntimeError as e:
+            bad.append("%s: %s" % (line, e))
     return bad
 
 
@@ -310,6 +369,22 @@ def corpus(work):
     return files
 
 
+def image_loaders(work):
+    """Both halves of the B286EXE loader must build identically with as."""
+    bad = []
+    for name in ("imageboot.asm", "imageload.asm"):
+        src = os.path.join(TOP, "tools", "run286", name)
+        ours = os.path.join(work, name + ".ours")
+        theirs = os.path.join(work, name + ".nasm")
+        run([AS, "-f", "bin", "-o", ours, src])
+        run([NASM, "-f", "bin", "-o", theirs, src])
+        a, b = open(ours, "rb").read(), open(theirs, "rb").read()
+        if a != b:
+            bad.append("%s: port assembler output differs from nasm"
+                       % name)
+    return bad
+
+
 def main():
     global verbose
     verbose = "-v" in sys.argv[1:]
@@ -317,6 +392,9 @@ def main():
     work = tempfile.mkdtemp(prefix="asmtest.")
     try:
         bad = snippets(work)
+        bad += segment_snippets(work)
+        bad += image_loaders(work)
+        bad += newer_cpu_rejections(work)
         for src in (args if args else corpus(work)):
             bad += ["%s: %s" % (os.path.basename(src), x)
                     for x in compare(src, work)]

@@ -2,6 +2,7 @@
 """Run 16-bit small-model code, such as the 286 c1's output, in QEMU.
 
 usage: run286.py [-t SECONDS] [-k DIR] [--as AS --ld LD] FILE.s...
+       run286.py [-t SECONDS] [-k DIR] [--as AS] --image FILE.exe
 
 Each FILE.s is assembled with nasm into an ELF object, linked after
 rt.asm with link.ld (GNU ld's elf_i386 emulation, which handles 16-bit
@@ -125,30 +126,70 @@ def build_ours(files, work, asm, linker):
     return path
 
 
+def assemble_bin(asm, source, output):
+    if asm:
+        run([asm, "-f", "bin", "-o", output, source])
+    else:
+        run(["nasm", "-f", "bin", "-o", output, source])
+
+
+def build_image(image, work, asm=None):
+    boot_bin = os.path.join(work, "imageboot.bin")
+    loader_bin = os.path.join(work, "imageload.bin")
+    assemble_bin(asm, os.path.join(HERE, "imageboot.asm"), boot_bin)
+    assemble_bin(asm, os.path.join(HERE, "imageload.asm"), loader_bin)
+    boot = bytearray(open(boot_bin, "rb").read())
+    loader = sectors(open(loader_bin, "rb").read())
+    payload = sectors(open(image, "rb").read())
+    if len(loader) > 0xffff * SECTOR or len(payload) > 0xffff * SECTOR:
+        sys.exit("run286: image loader input is too large")
+    boot[0x1fa:0x1fc] = (len(loader) // SECTOR).to_bytes(2, "little")
+    boot[0x1fc:0x1fe] = (len(payload) // SECTOR).to_bytes(2, "little")
+    disk = bytes(boot) + loader + payload
+    if len(disk) > FLOPPY:
+        sys.exit("run286: boot image does not fit on a floppy")
+    path = os.path.join(work, "image.img")
+    open(path, "wb").write(disk + b"\0" * (FLOPPY - len(disk)))
+    return path
+
+
 def main():
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("-t", type=float, default=20)
     ap.add_argument("-k")
     ap.add_argument("--as", dest="asm")
     ap.add_argument("--ld")
-    ap.add_argument("files", nargs="+")
+    ap.add_argument("--image", action="store_true")
+    ap.add_argument("--hda")
+    ap.add_argument("files", nargs="*")
     a = ap.parse_args()
-    if (a.asm is None) != (a.ld is None):
+    if a.image and len(a.files) != 1:
+        ap.error("--image takes one B286EXE file")
+    if not a.image and not a.files:
+        ap.error("at least one assembly file is required")
+    if a.image and a.ld:
+        ap.error("--image uses --as only to build its loader")
+    if not a.image and (a.asm is None) != (a.ld is None):
         ap.error("--as and --ld go together")
     files = [os.path.abspath(f) for f in a.files]
     work = a.k or tempfile.mkdtemp(prefix="run286.")
     os.makedirs(work, exist_ok=True)
     try:
-        img = build(files, work, a.asm, a.ld)
+        img = build_image(files[0], work, a.asm) if a.image else \
+            build(files, work, a.asm, a.ld)
         out = os.path.join(work, "out.txt")
         if os.path.exists(out):
             os.unlink(out)
         try:
-            r = subprocess.run(
+            qemu = \
                 ["qemu-system-i386", "-nodefaults", "-display", "none",
                  "-machine", "pc", "-fda", img, "-boot", "a", "-no-reboot",
                  "-device", "isa-debug-exit,iobase=0xf4,iosize=0x01",
-                 "-debugcon", f"file:{out}"],
+                 "-debugcon", f"file:{out}"]
+            if a.hda:
+                qemu += ["-drive",
+                         f"file={os.path.abspath(a.hda)},format=raw,if=ide"]
+            r = subprocess.run(qemu,
                 capture_output=True, timeout=a.t)
             status = r.returncode
         except subprocess.TimeoutExpired:

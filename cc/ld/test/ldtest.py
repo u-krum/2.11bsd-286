@@ -102,10 +102,22 @@ def theirs(files, work):
 # Each case is the caller's code and whether a link with the callee in
 # segment 1 should succeed.
 SEGCASES = [
-    ("call", "\tcall\t_f\n", False),
-    ("address", "\tmov\tax,_f\n\tcall\tax\n", False),
+    ("call", "\tcall\t_f\n", True),
+    ("address", "\tmov\tax,_f\n\tcall\tax\n", True),
     ("data", "\tsection\t.data\ntab:\tdw\t_f\n", True),
-    ("far", "\tcall\tfar _f:0\n", True),     # R_SEG16 names a segment
+    ("far", "\tcall\tfar _f:0\n", True),
+    ("segment", "\tmov\tax,seg _f\n", True),
+    ("label", "\tmov\tax,lab\n", False),
+]
+
+# What segment 1's module may not do: a function pointer is a segment-0
+# offset, so a call through one there would land in the wrong code, and a
+# static function's address has no thunk to stand for it.
+SEG1CASES = [
+    ("indirect call in segment 1", "\tcall\tax\n", False),
+    ("static address in segment 1", "_h:\tret\n\tmov\tax,_h\n", False),
+    ("own label in segment 1", "\tjmp\tword [tab+bx]\ntab:\tdw\tlab\n",
+     True),
 ]
 
 
@@ -115,7 +127,7 @@ def segments(work):
     callee = os.path.join(work, "segb.s")
     with open(callee, "w") as f:
         f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n"
-                "\tglobal\t_f\n_f:\tret\n")
+                "\tglobal\t_f,lab\n_f:\tret\nlab:\tret\n")
     run([AS, "-o", os.path.join(work, "segb.o"), callee])
     recipe = os.path.join(work, "recipe")
     with open(recipe, "w") as f:
@@ -124,10 +136,56 @@ def segments(work):
         src = os.path.join(work, "sega.s")
         with open(src, "w") as f:
             f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n"
-                    "\textern\t_f\n\tglobal\t_start\n_start:\n" + body)
+                    "\textern\t_f,lab\n\tglobal\t_start\n_start:\n" + body)
         run([AS, "-o", os.path.join(work, "sega.o"), src])
         r = subprocess.run([LD, "-T", recipe, "-f", "image", "-o",
-                            os.path.join(work, "seg.img"), "sega.o", "segb.o"],
+                            os.path.join(work, "seg.img"), "-S", "0x18",
+                            "sega.o", "segb.o"],
+                           capture_output=True, text=True, cwd=work)
+        if (r.returncode == 0) != ok:
+            print("FAIL segments %s: ld %s it%s" % (
+                name, "linked" if r.returncode == 0 else "refused",
+                ": " + r.stderr.strip() if r.stderr else ""))
+            bad += 1
+        elif verbose:
+            print("ok   segments %s" % name)
+        if name in ("far", "segment") and r.returncode == 0:
+            image = open(os.path.join(work, "seg.img"), "rb").read()
+            off = int.from_bytes(image[16 + 12:16 + 16], "little")
+            code = image[off:off + int.from_bytes(
+                image[16 + 8:16 + 12], "little")]
+            field = code[3:5] if name == "far" else code[1:3]
+            if field != b"\x20\x00":
+                print("FAIL segments %s: selector %s, expected 0x0020"
+                      % (name, field.hex()))
+                bad += 1
+        if name == "call" and r.returncode == 0:
+            map_path = os.path.join(work, "seg.map")
+            r2 = subprocess.run([LD, "-T", recipe, "-f", "image", "-o",
+                                 os.path.join(work, "seg.img"), "-S", "0x18",
+                                 "-m", map_path, "sega.o", "segb.o"],
+                                capture_output=True, text=True, cwd=work)
+            report = open(map_path).read() if r2.returncode == 0 else ""
+            for text in ("far _f (83 bytes)", "thunk _f from 0 (11 bytes)",
+                         "segment 0 stubs 0x000b bytes",
+                         "segment 1 stubs 0x0053 bytes"):
+                if text not in report:
+                    print("FAIL segments call: map lacks %r" % text)
+                    bad += 1
+    start = os.path.join(work, "sega.s")
+    with open(start, "w") as f:
+        f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n"
+                "\textern\t_f\n\tglobal\t_start\n_start:\tcall\t_f\n")
+    run([AS, "-o", os.path.join(work, "sega.o"), start])
+    for name, body, ok in SEG1CASES:
+        src = os.path.join(work, "segb.s")
+        with open(src, "w") as f:
+            f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n"
+                    "\tglobal\t_f\n_f:\tret\nlab:\n" + body)
+        run([AS, "-o", os.path.join(work, "segb.o"), src])
+        r = subprocess.run([LD, "-T", recipe, "-f", "image", "-o",
+                            os.path.join(work, "seg.img"), "-S", "0x18",
+                            "sega.o", "segb.o"],
                            capture_output=True, text=True, cwd=work)
         if (r.returncode == 0) != ok:
             print("FAIL segments %s: ld %s it%s" % (
@@ -137,6 +195,103 @@ def segments(work):
         elif verbose:
             print("ok   segments %s" % name)
     return bad
+
+
+def bridge_boot(work):
+    """A generated bridge preserves the near ABI, and every register but
+    the flags for a callee that does (the runtime helpers), directly and
+    through a pointer; the loader boots it twice."""
+    caller = os.path.join(work, "bridgea.s")
+    callee = os.path.join(work, "bridgeb.s")
+    with open(caller, "w") as f:
+        f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n"
+                "\tglobal\t_start,_g\n\textern\t_f\n"
+                "\textern\t_xcall_depth\n_start:\n"
+                "\tmov\tsi,0x1234\n\tmov\tdi,0x2345\n"
+                "\tmov\tbp,0x3456\n\tmov\tbx,0x4567\n\tmov\tcx,0x5678\n"
+                "\tpush\t7\n\tcall\t_f\n\tadd\tsp,2\n"
+                "\tcmp\tax,72\n\tjne\t.failax\n"
+                "\tcmp\tbx,0x4567\n\tjne\t.failbx\n"
+                "\tcmp\tcx,0x5678\n\tjne\t.failcx\n"
+                "\tmov\tax,_f\n\tpush\t8\n\tcall\tax\n\tadd\tsp,2\n"
+                "\tcmp\tax,73\n\tjne\t.failptr\n"
+                "\tcmp\tsi,0x1234\n\tjne\t.failsi\n"
+                "\tcmp\tdi,0x2345\n\tjne\t.faildi\n"
+                "\tcmp\tbp,0x3456\n\tjne\t.failbp\n"
+                "\tcmp\tword [_xcall_depth],0\n\tjne\t.faildepth\n"
+                "\tout\t0xe9,al\n\tmov\tal,0x7f\n\tout\t0xf4,al\n"
+                ".success_halt:\tcli\n\thlt\n\tjmp\t.success_halt\n"
+                ".failax:\tmov\tal,'A'\n\tjmp\t.exit_fail\n"
+                ".failbx:\tmov\tal,'b'\n\tjmp\t.exit_fail\n"
+                ".failcx:\tmov\tal,'C'\n\tjmp\t.exit_fail\n"
+                ".failptr:\tmov\tal,'P'\n\tjmp\t.exit_fail\n"
+                ".failsi:\tmov\tal,'S'\n\tjmp\t.exit_fail\n"
+                ".faildi:\tmov\tal,'D'\n\tjmp\t.exit_fail\n"
+                ".failbp:\tmov\tal,'B'\n"
+                "\tjmp\t.exit_fail\n"
+                ".faildepth:\tmov\tal,'X'\n"
+                ".exit_fail:\tout\t0xe9,al\n"
+                "\tmov\tal,0x7e\n\tout\t0xf4,al\n"
+                ".fail_halt:\tcli\n\thlt\n\tjmp\t.fail_halt\n"
+                "_g:\tmov\tax,65\n\tret\n"
+                "\tsection\t.data\n\tglobal\t_xcall_depth,_xcall_frames\n"
+                "_xcall_depth:\tdw\t0\n"
+                "_xcall_frames:\ttimes\t320 db 0\n")
+    with open(callee, "w") as f:
+        f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n"
+                "\tglobal\t_f\n\textern\t_g\n_f:\n"
+                "\tpush\tbp\n\tmov\tbp,sp\n"
+                "\tpush\tsi\n\tpush\tdi\n\tcall\t_g\n"
+                "\tadd\tax,[bp+4]\n\tpop\tdi\n\tpop\tsi\n\tpop\tbp\n"
+                "\tret\n")
+    run([AS, "-o", os.path.join(work, "bridgea.o"), caller])
+    run([AS, "-o", os.path.join(work, "bridgeb.o"), callee])
+    recipe = os.path.join(work, "bridge.recipe")
+    with open(recipe, "w") as f:
+        f.write("segment 0 code\nsegment 1 code\nmodule bridgeb.o 1\n")
+    image = os.path.join(work, "bridge.exe")
+    run([LD, "-T", recipe, "-f", "image", "-S", "0x18", "-l", "0x10000",
+         "-o", image, os.path.join(work, "bridgea.o"),
+         os.path.join(work, "bridgeb.o")], cwd=work)
+    runner = os.path.join(RUN, "run286.py")
+    bad = 0
+    for asm in (None, AS):
+        cmd = [sys.executable, "-I", runner, "-t", "10"]
+        if asm:
+            cmd += ["--as", asm]
+        cmd += ["--image", image]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode != 127 or r.stdout != "I":
+            print("FAIL bridge boot%s: status %d, output %r, error %r"
+                  % (" with as" if asm else "", r.returncode,
+                     r.stdout, r.stderr))
+            bad += 1
+    return bad
+
+
+def common_definition(work):
+    """A common symbol in one object may be satisfied by a real definition."""
+    common = os.path.join(work, "common.s")
+    definition = os.path.join(work, "definition.s")
+    with open(common, "w") as f:
+        f.write("\tcpu\t286\n\tbits\t16\n"
+                "\tsection\t.text\n\textern\t_x\n\tglobal\t_start\n"
+                "_start:\tmov\tax,[_x]\n\tret\n"
+                "\tsection\t.bss\n\tcommon\t_x 2:2\n")
+    with open(definition, "w") as f:
+        f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.data\n"
+                "\tglobal\t_x\n_x:\tdw\t42\n")
+    objects = [os.path.join(work, n + ".o")
+               for n in ("common", "definition")]
+    run([AS, "-o", objects[0], common])
+    run([AS, "-o", objects[1], definition])
+    r = subprocess.run([LD, "-f", "flat", "-o",
+                        os.path.join(work, "common-def")] + objects,
+                       capture_output=True, text=True)
+    if r.returncode:
+        print("FAIL common definition: %s" % r.stderr.strip())
+        return 1
+    return 0
 
 
 def main():
@@ -184,6 +339,8 @@ def main():
             elif verbose:
                 print("ok   %s (%d bytes of text)" % (name, len(a[0])))
         bad += segments(work)
+        bad += bridge_boot(work)
+        bad += common_definition(work)
         print("%d failures" % bad)
         return 1 if bad else 0
     finally:

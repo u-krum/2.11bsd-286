@@ -8,8 +8,8 @@
  *
  * The kernel's middle model is why a module and not a section chooses
  * the code segment: c1 emits one .text per object and knows nothing of
- * segments.  A call that would cross a code segment is an error until
- * the stub generator exists (docs/OBJECT.md section 5).
+ * segments. Direct calls that cross one are redirected to generated
+ * thunk/far-entry pairs (docs/OBJECT.md section 5).
  */
 
 #include <stdio.h>
@@ -19,11 +19,16 @@
 #define MAXOBJ	512
 #define MAXSEG	16
 #define MAXSEC	8
+#define MAXXCALL 256
+#define XCALL_MAX 40
+#define FARENTRY 83	/* bytes in a far entry (buildstubs) */
+#define THUNK	11	/* and in a thunk */
 
 #define S_ALLOC	1
 #define S_EXEC	2
 #define S_WRITE	4
 #define S_BSS	8
+#define S_ICALL	16
 
 #define R_ABS16	1
 #define R_REL8	2
@@ -76,6 +81,7 @@ struct gsym {
 	int	resolved;	/* a common, placed */
 	unsigned addr;
 	int	seg;
+	int	generated;	/* linker-defined symbol in a segment */
 };
 
 struct dseg {
@@ -86,6 +92,20 @@ struct dseg {
 	unsigned filelen;	/* what is in the file, bss excluded */
 	unsigned align;
 	unsigned load;
+};
+
+struct xfunc {
+	struct gsym *target;
+	char	*name;
+	int	seg;
+	unsigned entry;
+	unsigned ptr;
+};
+
+struct xthunk {
+	struct xfunc *target;
+	int	seg;
+	unsigned addr;
 };
 
 static struct obj objs[MAXOBJ];
@@ -103,6 +123,13 @@ static char *entryname = "_start";
 static char *reloclog;
 static char *format = "image";
 static long loadbase;
+static long selectorbase = -1;
+static struct xfunc xfuncs[MAXXCALL];
+static int nxfunc;
+static struct xthunk xthunks[MAXXCALL];
+static int nxthunk;
+static unsigned stubbytes[MAXSEG];
+static long localcret[MAXSEG];
 
 static unsigned place[MAXOBJ][MAXSEC];
 static int segof[MAXOBJ][MAXSEC];
@@ -396,6 +423,7 @@ unsigned val;
 		g->common = 0;
 		g->align = 1;
 		g->resolved = 0;
+		g->generated = 0;
 		gsyms = g;
 		return;
 	}
@@ -430,6 +458,7 @@ int size, align;
 		g->common = 1;
 		g->align = align;
 		g->resolved = 0;
+		g->generated = 0;
 		gsyms = g;
 		return;
 	}
@@ -472,6 +501,11 @@ int *segp, *okp;
 			*segp = dataseg;
 			return (g->addr);
 		}
+		if (g->generated) {
+			*okp = 1;
+			*segp = g->seg;
+			return (g->addr);
+		}
 		if (g->obj == NULL || g->sec <= 0)
 			return (0);
 		*okp = 1;
@@ -494,6 +528,11 @@ int *segp, *okp;
 	}
 	if (s->sec == -2) {			/* common */
 		g = findg(s->name);
+		if (g && !g->common && g->obj != NULL) {
+			*okp = 1;
+			*segp = segof[g->obj - objs][g->sec - 1];
+			return (place[g->obj - objs][g->sec - 1] + g->val);
+		}
 		if (g && g->common && g->resolved) {
 			*okp = 1;
 			*segp = dataseg;
@@ -503,12 +542,373 @@ int *segp, *okp;
 	return (0);
 }
 
+static void defgenerated(name, seg, addr)
+char *name;
+int seg;
+unsigned addr;
+{
+	struct gsym *g;
+
+	g = findg(name);
+	if (g != NULL) {
+		err2("linker symbol already defined: ", name);
+		return;
+	}
+	g = (struct gsym *)xmalloc(sizeof(*g));
+	g->next = gsyms;
+	g->name = savestr(name);
+	g->obj = NULL;
+	g->sec = 0;
+	g->val = 0;
+	g->common = 0;
+	g->align = 1;
+	g->resolved = 1;
+	g->addr = addr;
+	g->seg = seg;
+	g->generated = 1;
+	gsyms = g;
+}
+
 static void put16(p, v)
 unsigned char *p;
 long v;
 {
 	p[0] = v & 0xff;
 	p[1] = (v >> 8) & 0xff;
+}
+
+static long segvalue(seg)
+int seg;
+{
+	return (selectorbase >= 0 ? selectorbase + 8 * seg : seg);
+}
+
+static unsigned globaladdr(g)
+struct gsym *g;
+{
+	return (place[g->obj - objs][g->sec - 1] + g->val);
+}
+
+static struct xfunc *xfuncfor(g)
+struct gsym *g;
+{
+	int i;
+
+	for (i = 0; i < nxfunc; i++)
+		if (xfuncs[i].target == g)
+			return (&xfuncs[i]);
+	return (NULL);
+}
+
+static struct xthunk *xthunkfor(seg, x)
+int seg;
+struct xfunc *x;
+{
+	int i;
+
+	for (i = 0; i < nxthunk; i++)
+		if (xthunks[i].seg == seg && xthunks[i].target == x)
+			return (&xthunks[i]);
+	return (NULL);
+}
+
+/*
+ * The caller's ordinary near call enters thunk with:
+ *   [sp] caller return, [sp+2] arg1 ...
+ * The thunk leaves the caller's near return on the stack and makes a far
+ * return to a local continuation.  A far entry lifts the far IP, far CS
+ * and near return into a shadow frame in DS, calls the real function with
+ * an ordinary near frame, then restores the three words for retf.  The
+ * continuation pops the near return.
+ */
+static void addxcall(g, from)
+struct gsym *g;
+int from;
+{
+	struct xfunc *x;
+	struct xthunk *t;
+
+	x = xfuncfor(g);
+	if (x == NULL) {
+		if (nxfunc == MAXXCALL) {
+			error("too many cross-segment callees");
+			return;
+		}
+		x = &xfuncs[nxfunc++];
+		x->target = g;
+		x->name = g->name;
+		x->seg = segof[g->obj - objs][g->sec - 1];
+	}
+	if (xthunkfor(from, x))
+		return;
+	if (nxthunk == MAXXCALL) {
+		error("too many cross-segment call thunks");
+		return;
+	}
+	t = &xthunks[nxthunk++];
+	t->target = x;
+	t->seg = from;
+}
+
+static void buildstubs()
+{
+	/*
+	 * The far entry keeps every register but the flags: the runtime
+	 * helpers (lmul and the rest) promise c1 that, and a call from
+	 * another segment must not break it.  A shadow frame is 8 bytes:
+	 * the continuation's IP and CS, the caller's near return, and bx.
+	 */
+	static unsigned char farentry[] = {
+		0x53,				/* push bx */
+		0x8b, 0x1e, 0x00, 0x00,	/* mov bx,[depth] */
+		0x81, 0xfb, XCALL_MAX, 0,	/* cmp bx,XCALL_MAX */
+		0x73, 0x45,			/* jae overflow */
+		0xff, 0x06, 0x00, 0x00,	/* inc word [depth]: claim it */
+		0xd1, 0xe3, 0xd1, 0xe3,
+		0xd1, 0xe3,			/* shl bx,1 x3 (depth*8) */
+		0x8f, 0x87, 0x00, 0x00,	/* pop [frames+6+bx]: bx */
+		0x8f, 0x87, 0x00, 0x00,	/* pop [frames+bx]: far IP */
+		0x8f, 0x87, 0x00, 0x00,	/* pop [frames+2+bx]: far CS */
+		0x8f, 0x87, 0x00, 0x00,	/* pop [frames+4+bx]: near ret */
+		0x8b, 0x9f, 0x00, 0x00,	/* mov bx,[frames+6+bx] */
+		0xe8, 0x00, 0x00,		/* call target */
+		0x53,				/* push bx */
+		0x8b, 0x1e, 0x00, 0x00,	/* mov bx,[depth] */
+		0xd1, 0xe3, 0xd1, 0xe3,
+		0xd1, 0xe3,			/* shl bx,1 x3: our frame is bx-8 */
+		0x8f, 0x87, 0x00, 0x00,	/* pop [frames-2+bx]: bx */
+		0xff, 0xb7, 0x00, 0x00,	/* push [frames-4+bx]: near ret */
+		0xff, 0xb7, 0x00, 0x00,	/* push [frames-6+bx]: far CS */
+		0xff, 0xb7, 0x00, 0x00,	/* push [frames-8+bx]: far IP */
+		0x8b, 0x9f, 0x00, 0x00,	/* mov bx,[frames-2+bx] */
+		0xff, 0x0e, 0x00, 0x00,	/* dec word [depth]: release it */
+		0xcb,				/* retf */
+		0xcc, 0xeb, 0xfe		/* overflow: int 3; hang */
+	};
+	char farentry_size_check[sizeof(farentry) == FARENTRY ? 1 : -1];
+	static unsigned char ptr[4];
+	static unsigned char thunk[] = {
+		0x68, 0x00, 0x00,		/* push return selector */
+		0x68, 0x00, 0x00,		/* push continuation */
+		0xff, 0x2e, 0x00, 0x00,	/* jmp far [farptr] */
+		0xc3				/* ret */
+	};
+	static unsigned char shadow[2 + 8 * XCALL_MAX];
+	int i;
+	unsigned shadowoff;
+
+	/*
+	 * First collect every direct call that crosses.  Code placement is
+	 * complete, so the opcode preceding a R_REL16 field can be checked.
+	 */
+	for (i = 0; i < nobj; i++) {
+		struct obj *ob;
+		int k;
+
+		ob = &objs[i];
+		for (k = 0; k < ob->nrel; k++) {
+			struct rel *r;
+			struct gsym *g;
+			long p;
+
+			r = &ob->rel[k];
+			if (r->type != R_REL16 || r->sec < 1 ||
+			    r->sec > ob->nsec)
+				continue;
+			if (ob->sym[r->sym].sec == -1 ||
+			    ob->sym[r->sym].sec != 0)
+				continue;
+			g = findg(ob->sym[r->sym].name);
+			if (g == NULL || g->common || g->obj == NULL)
+				continue;
+			if (segof[i][r->sec - 1] ==
+			    segof[g->obj - objs][g->sec - 1])
+				continue;
+			p = place[i][r->sec - 1] + r->off;
+			if (!strcmp(g->name, "cret")) {
+				int from;
+
+				from = segof[i][r->sec - 1];
+				if (segs[from].type == 0 &&
+				    segof[g->obj - objs][g->sec - 1] != from &&
+				    p >= 1 && segs[from].data[p - 1] == 0xe9) {
+					continue;
+				}
+			}
+			if (p < 1 || segs[segof[i][r->sec - 1]].data[p - 1]
+			    != 0xe8) {
+				err2("cross-segment relative reference to ",
+				     g->name);
+				continue;
+			}
+			addxcall(g, segof[i][r->sec - 1]);
+		}
+	}
+
+	/*
+	 * Then every address of a function outside segment 0: a function
+	 * pointer is a segment-0 offset wherever it was taken, so that any
+	 * call through it (all of which are in segment 0, see placement)
+	 * lands on the function, through a segment-0 thunk.
+	 */
+	for (i = 0; i < nobj; i++) {
+		struct obj *ob;
+		int k;
+
+		ob = &objs[i];
+		for (k = 0; k < ob->nrel; k++) {
+			struct rel *r;
+			struct gsym *g;
+			struct osym *os;
+			int sseg, ok;
+
+			r = &ob->rel[k];
+			if ((r->type != R_ABS16 && r->type != R_ABS8) ||
+			    r->sec < 1 || r->sec > ob->nsec)
+				continue;
+			os = &ob->sym[r->sym];
+			if (os->sec == -1)
+				continue;
+			(void)symaddr(ob, r->sym, &sseg, &ok);
+			if (!ok || sseg == 0 || segs[sseg].type != 0)
+				continue;
+			if (os->name[0] != '_') {
+				/*
+				 * A label: c1's switch tables, which are
+				 * in the data segment but are the module's
+				 * own code addresses.
+				 */
+				if (ob->seg != sseg) {
+					fprintf(stderr, "ld: %s: refers to "
+						"%s in code segment %d from "
+						"elsewhere\n", ob->name,
+						os->name, sseg);
+					errors++;
+				}
+				continue;
+			}
+			g = os->bind ? findg(os->name) : NULL;
+			if (g == NULL || g->common || g->obj == NULL ||
+			    r->type != R_ABS16) {
+				fprintf(stderr, "ld: %s: the address of %s, "
+					"which is not a global function in "
+					"segment 0\n", ob->name, os->name);
+				errors++;
+				continue;
+			}
+			addxcall(g, 0);
+		}
+	}
+
+	{
+		static unsigned char epilogue[] = {
+			0x8d, 0x66, 0xfc,	/* lea sp,[bp-4] */
+			0x5f, 0x5e, 0x5d, 0xc3
+		};
+		int seg;
+
+		for (seg = 0; seg < nseg; seg++)
+			localcret[seg] = -1;
+		for (i = 0; i < nobj; i++) {
+			struct obj *ob;
+			int k;
+
+			ob = &objs[i];
+			for (k = 0; k < ob->nrel; k++) {
+				struct rel *r;
+				struct gsym *g;
+				int from, target;
+
+				r = &ob->rel[k];
+				if (r->type != R_REL16 || r->sec < 1 ||
+				    strcmp(ob->sym[r->sym].name, "cret") != 0)
+					continue;
+				g = findg("cret");
+				if (g == NULL || g->obj == NULL)
+					continue;
+				from = segof[i][r->sec - 1];
+				target = segof[g->obj - objs][g->sec - 1];
+				if (from != target && segs[from].type == 0 &&
+				    localcret[from] < 0) {
+					localcret[from] = segappend(
+						&segs[from], epilogue,
+						sizeof(epilogue), 1, S_EXEC);
+					stubbytes[from] += sizeof(epilogue);
+				}
+			}
+		}
+	}
+
+	/*
+	 * One far entry and pointer per callee, followed by one fixed-size
+	 * near thunk per caller segment.
+	 */
+	shadowoff = 0;
+	if (nxfunc) {
+		struct gsym *gd, *gf;
+
+		gd = findg("_xcall_depth");
+		gf = findg("_xcall_frames");
+		if (gd && gf && gd->obj && gf->obj &&
+		    segof[gd->obj - objs][gd->sec - 1] == dataseg &&
+		    segof[gf->obj - objs][gf->sec - 1] == dataseg) {
+			shadowoff = globaladdr(gd);
+			if (globaladdr(gf) != shadowoff + 2)
+				error("_xcall_frames must follow _xcall_depth");
+		} else if (gd || gf) {
+			error("_xcall_depth and _xcall_frames must both be "
+			      "defined in data");
+		} else {
+			shadowoff = segappend(&segs[dataseg], shadow,
+					      sizeof(shadow), 2, S_WRITE);
+			defgenerated("_xcall_depth", dataseg, shadowoff);
+			defgenerated("_xcall_frames", dataseg, shadowoff + 2);
+		}
+	}
+	for (i = 0; i < nxfunc; i++) {
+		struct xfunc *x;
+		long target, field, sel;
+
+		x = &xfuncs[i];
+		x->entry = segappend(&segs[x->seg], farentry,
+				     sizeof(farentry), 1, S_EXEC);
+		field = x->entry + 42;
+		target = globaladdr(x->target);
+		put16(segs[x->seg].data + field, target - (field + 2));
+		put16(segs[x->seg].data + x->entry + 3, shadowoff);
+		put16(segs[x->seg].data + x->entry + 13, shadowoff);
+		put16(segs[x->seg].data + x->entry + 23, shadowoff + 2 + 6);
+		put16(segs[x->seg].data + x->entry + 27, shadowoff + 2);
+		put16(segs[x->seg].data + x->entry + 31, shadowoff + 2 + 2);
+		put16(segs[x->seg].data + x->entry + 35, shadowoff + 2 + 4);
+		put16(segs[x->seg].data + x->entry + 39, shadowoff + 2 + 6);
+		put16(segs[x->seg].data + x->entry + 47, shadowoff);
+		put16(segs[x->seg].data + x->entry + 57, shadowoff + 2 - 2);
+		put16(segs[x->seg].data + x->entry + 61, shadowoff + 2 - 4);
+		put16(segs[x->seg].data + x->entry + 65, shadowoff + 2 - 6);
+		put16(segs[x->seg].data + x->entry + 69, shadowoff + 2 - 8);
+		put16(segs[x->seg].data + x->entry + 73, shadowoff + 2 - 2);
+		put16(segs[x->seg].data + x->entry + 77, shadowoff);
+		x->ptr = segappend(&segs[dataseg], ptr, sizeof(ptr), 2,
+				   S_WRITE);
+		sel = segvalue(x->seg);
+		if (sel < 0 || sel > 0xffff)
+			error("cross-segment selector does not fit in 16 bits");
+		put16(segs[dataseg].data + x->ptr, x->entry);
+		put16(segs[dataseg].data + x->ptr + 2, sel);
+		stubbytes[x->seg] += sizeof(farentry);
+	}
+	for (i = 0; i < nxthunk; i++) {
+		struct xthunk *t;
+
+		t = &xthunks[i];
+		t->addr = segappend(&segs[t->seg], thunk, sizeof(thunk),
+				    1, S_EXEC);
+		put16(segs[t->seg].data + t->addr + 1, segvalue(t->seg));
+		put16(segs[t->seg].data + t->addr + 4, t->addr + 10);
+		put16(segs[t->seg].data + t->addr + 8, t->target->ptr);
+		stubbytes[t->seg] += sizeof(thunk);
+	}
 }
 
 /* --------------------------------------------------------------- output */
@@ -528,8 +928,23 @@ static void writemap()
 		fprintf(f, "segment %d %s size 0x%04x load 0x%05lx\n", i,
 			segs[i].type ? "data" : "code", segs[i].len,
 			(long)segs[i].load);
+	for (i = 0; i < nxfunc; i++)
+		fprintf(f, "%d:0x%04x far %s (%d bytes)\n",
+			xfuncs[i].seg, xfuncs[i].entry, xfuncs[i].name,
+			FARENTRY);
+	for (i = 0; i < nxthunk; i++)
+		fprintf(f, "%d:0x%04x thunk %s from %d (%d bytes)\n",
+			xthunks[i].seg, xthunks[i].addr,
+			xthunks[i].target->name, xthunks[i].seg,
+			THUNK);
+	for (i = 0; i < nseg; i++)
+		if (stubbytes[i])
+			fprintf(f, "segment %d stubs 0x%04x bytes\n", i,
+				stubbytes[i]);
 	for (g = gsyms; g; g = g->next) {
-		if (g->common && g->resolved)
+		if (g->generated)
+			fprintf(f, "%d:0x%04x %s\n", g->seg, g->addr, g->name);
+		else if (g->common && g->resolved)
 			fprintf(f, "%d:0x%04x %s\n", dataseg, g->addr, g->name);
 		else if (!g->common && g->obj)
 			fprintf(f, "%d:0x%04x %s\n",
@@ -579,6 +994,7 @@ static void writeimage()
 	FILE *f;
 	int i;
 	unsigned off;
+	unsigned imgoff[MAXSEG];
 
 	f = fopen(outname, "wb");
 	if (f == NULL) {
@@ -605,7 +1021,11 @@ static void writeimage()
 		fputc(e >> 8, f);
 	}
 	off = 16 + 20 * nseg;
+	off = (off + 511) & ~511;
 	for (i = 0; i < nseg; i++) {
+		imgoff[i] = segs[i].filelen ? off : 0;
+		if (segs[i].filelen)
+			off = (off + segs[i].filelen + 511) & ~511;
 		fputc(i & 0xff, f);
 		fputc(i >> 8, f);
 		fputc(segs[i].flags & 0xff, f);
@@ -618,20 +1038,74 @@ static void writeimage()
 		fputc((segs[i].filelen >> 8) & 0xff, f);
 		fputc(0, f);
 		fputc(0, f);
-		fputc(off & 0xff, f);
-		fputc((off >> 8) & 0xff, f);
-		fputc((off >> 16) & 0xff, f);
+		fputc(imgoff[i] & 0xff, f);
+		fputc((imgoff[i] >> 8) & 0xff, f);
+		fputc((imgoff[i] >> 16) & 0xff, f);
 		fputc(0, f);
 		fputc(segs[i].load & 0xff, f);
 		fputc((segs[i].load >> 8) & 0xff, f);
 		fputc((segs[i].load >> 16) & 0xff, f);
 		fputc(0, f);
-		off += segs[i].filelen;
 	}
 	for (i = 0; i < nseg; i++) {
-		if (segs[i].filelen)
+		if (segs[i].filelen) {
+			fseek(f, imgoff[i], 0);
 			fwrite(segs[i].data, 1, segs[i].filelen, f);
+		}
 	}
+	fclose(f);
+}
+
+/*
+ * A 2.11BSD separate I&D executable, 0411: the 16-byte header
+ * (sys/h/exec.h: magic, text, data, bss, syms, entry, unused, flag,
+ * each a word), then the text, then the initialized data.  The user
+ * model has one code segment and one data segment, and the data
+ * starts at 0 in its segment as on the PDP-11.
+ */
+static void writeaout()
+{
+	FILE *f;
+	unsigned w[8];
+	unsigned tlen;
+	int i;
+	struct gsym *g;
+
+	if (nseg != 2 || segs[0].type != 0 || segs[1].type != 1) {
+		error("-f aout is for one code and one data segment");
+		return;
+	}
+	f = fopen(outname, "wb");
+	if (f == NULL) {
+		err2("cannot create ", outname);
+		return;
+	}
+	tlen = (segs[0].len + 1) & ~1;
+	w[0] = 0411;
+	w[1] = tlen;
+	w[2] = (segs[1].filelen + 1) & ~1;
+	w[3] = segs[1].len - w[2];
+	if (segs[1].len < w[2])
+		w[3] = 0;
+	w[4] = 0;
+	w[5] = 0;
+	g = findg(entryname);
+	if (g && !g->common && g->obj)
+		w[5] = place[g->obj - objs][g->sec - 1] + g->val;
+	w[6] = 0;
+	w[7] = 1;			/* no relocation information */
+	for (i = 0; i < 8; i++) {
+		fputc(w[i] & 0xff, f);
+		fputc(w[i] >> 8, f);
+	}
+	if (segs[0].len)
+		fwrite(segs[0].data, 1, segs[0].len, f);
+	if (tlen != segs[0].len)
+		fputc(0, f);
+	if (segs[1].filelen)
+		fwrite(segs[1].data, 1, segs[1].filelen, f);
+	if (w[2] != segs[1].filelen)
+		fputc(0, f);
 	fclose(f);
 }
 
@@ -639,8 +1113,9 @@ static void writeimage()
 
 static void usage()
 {
-	fprintf(stderr, "usage: ld [-o out] [-f flat|image] [-m map] [-T recipe]"
-			" [-e entry] [-l loadbase] [-v] obj...\n");
+	fprintf(stderr, "usage: ld [-o out] [-f flat|image|aout] [-m map] [-T recipe]"
+			" [-e entry] [-l loadbase] [-S selector-base]"
+			" [-v] obj...\n");
 	exit(2);
 }
 
@@ -665,6 +1140,8 @@ char **argv;
 			entryname = argv[++i];
 		else if (!strcmp(argv[i], "-l") && i + 1 < argc)
 			loadbase = strtol(argv[++i], NULL, 0);
+		else if (!strcmp(argv[i], "-S") && i + 1 < argc)
+			selectorbase = strtol(argv[++i], NULL, 0);
 		else if (!strcmp(argv[i], "-R") && i + 1 < argc)
 			reloclog = argv[++i];
 		else if (!strcmp(argv[i], "-v"))
@@ -676,6 +1153,9 @@ char **argv;
 	}
 	if (nobj == 0)
 		usage();
+	if (selectorbase > 0xffff || (selectorbase >= 0 &&
+	    (selectorbase & 7)))
+		error("-S selector base must be a 16-bit selector");
 	relog = reloclog ? fopen(reloclog, "w") : NULL;
 	if (reloclog && relog == NULL) {
 		err2("cannot create ", reloclog);
@@ -729,6 +1209,13 @@ char **argv;
 					continue;
 				if (ob->sec[k].flags & S_BSS)
 					continue;
+				if (j != 0 && (ob->sec[k].flags & S_ICALL)) {
+					fprintf(stderr, "ld: %s: calls through "
+						"a pointer, so it must be in "
+						"code segment 0, not %d\n",
+						ob->name, j);
+					errors++;
+				}
 				place[i][k] = segappend(&segs[j],
 					  ob->sec[k].data, ob->sec[k].size,
 					  ob->sec[k].align,
@@ -752,6 +1239,7 @@ char **argv;
 			segof[i][k] = dataseg;
 		}
 	}
+	buildstubs();
 	segs[dataseg].filelen = segs[dataseg].len;
 	for (i = 0; i < nobj; i++) {
 		struct obj *ob;
@@ -800,28 +1288,53 @@ char **argv;
 			p = place[i][r->sec - 1] + r->off;
 			if ((r->type == R_REL8 || r->type == R_REL16) &&
 			    ob->sym[r->sym].sec != -1 && sseg != fseg) {
-				fprintf(stderr,
-					"ld: %s: %s crosses a segment without "
-					"a stub\n", ob->name,
-					ob->sym[r->sym].name);
-				errors++;
-				continue;
+				struct gsym *gx;
+				struct xfunc *x;
+				struct xthunk *t;
+
+				gx = r->type == R_REL16 ?
+					findg(ob->sym[r->sym].name) : NULL;
+				x = gx ? xfuncfor(gx) : NULL;
+				t = x ? xthunkfor(fseg, x) : NULL;
+				if (r->type == R_REL16 &&
+				    strcmp(ob->sym[r->sym].name, "cret") == 0 &&
+				    p >= 1 && segs[fseg].data[p - 1] == 0xe9 &&
+				    localcret[fseg] >= 0) {
+					s = localcret[fseg];
+					sseg = fseg;
+				}
+				else
+				if (t) {
+					s = t->addr;
+					sseg = fseg;
+				} else {
+					fprintf(stderr,
+						"ld: %s: %s crosses a segment "
+						"without a stub\n", ob->name,
+						ob->sym[r->sym].name);
+					errors++;
+					continue;
+				}
 			}
 			/*
-			 * A near address of a function in another code
-			 * segment is an offset in that segment, which the
-			 * code taking it would use in its own: mov ax,_f
-			 * and dw _f in code are as wrong as the call.
+			 * A function's address is always a segment-0 one
+			 * (buildstubs): its own, or a thunk's.
 			 */
 			if ((r->type == R_ABS16 || r->type == R_ABS8) &&
-			    ob->sym[r->sym].sec != -1 && sseg != fseg &&
-			    segs[sseg].type == 0 && segs[fseg].type == 0) {
-				fprintf(stderr,
-					"ld: %s: takes the address of %s in "
-					"another code segment\n", ob->name,
-					ob->sym[r->sym].name);
-				errors++;
-				continue;
+			    ob->sym[r->sym].sec != -1 && sseg != 0 &&
+			    segs[sseg].type == 0 &&
+			    ob->sym[r->sym].name[0] == '_') {
+				struct gsym *gx;
+				struct xfunc *x;
+				struct xthunk *t;
+
+				gx = findg(ob->sym[r->sym].name);
+				x = gx ? xfuncfor(gx) : NULL;
+				t = x ? xthunkfor(0, x) : NULL;
+				if (t == NULL)
+					continue;	/* reported already */
+				s = t->addr;
+				sseg = 0;
 			}
 			if (reloclog)
 				fprintf(relog, "%d %ld %s\n", fseg, p,
@@ -847,7 +1360,11 @@ char **argv;
 				put16(segs[fseg].data + p, v);
 				break;
 			case R_SEG16:
-				v = sseg;
+				v = (selectorbase >= 0 ?
+				     selectorbase + 8 * sseg : sseg) + r->addend;
+				if (v < 0 || v > 0xffff)
+					error("segment selector relocation "
+					      "does not fit in 16 bits");
 				put16(segs[fseg].data + p, v);
 				break;
 			default:
@@ -871,6 +1388,8 @@ char **argv;
 		writeflat();
 	else if (!strcmp(format, "image"))
 		writeimage();
+	else if (!strcmp(format, "aout"))
+		writeaout();
 	else
 		usage();
 

@@ -43,6 +43,7 @@
 	global	fldd, fldf, fstd, fstf, fzero
 	global	fint, flng, fif, flf, fulf
 	global	fltacc, fptr, fres, fcmpres
+	global	fltstate, fltstate_end
 
 ; An unpacked value: the mantissa's four words, the sign, the exponent.
 %define	R_M0	0
@@ -1107,6 +1108,7 @@ sf_frommag:
 	fret
 
 	section	.bss
+fltstate:
 fltacc:	resb	32			; the four accumulators
 ua:	resb	RSIZE
 ub:	resb	RSIZE
@@ -1118,3 +1120,4 @@ fptr:	resw	1			; a destination between two helpers
 fres:	resw	2			; an int or long a helper returned
 fcmpres:	resw	1			; a comparison's sign
 carry:	resw	1
+fltstate_end:

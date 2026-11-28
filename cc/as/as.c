@@ -354,6 +354,7 @@ long v;
 	e.ok = 1;
 	e.val = v;
 	e.sym = NULL;
+	e.seg = 0;
 	return (e);
 }
 
@@ -364,6 +365,7 @@ static struct expr ebad()
 	e.ok = 0;
 	e.val = 0;
 	e.sym = NULL;
+	e.seg = 0;
 	return (e);
 }
 
@@ -376,6 +378,7 @@ struct expr a, b;
 
 	r = econst(0);
 	r.ok = a.ok && b.ok;
+	r.seg = a.seg || b.seg;
 	if (!r.ok)
 		return (ebad());
 	if (a.sym && b.sym) {
@@ -440,6 +443,7 @@ struct expr a, b;
 }
 
 static struct expr e_or();
+static struct expr e_un();
 
 /* is the next token a register name, so not part of the expression? */
 static int nextisreg(p)
@@ -542,6 +546,17 @@ char **pp;
 		*pp = p;
 		return (econst(v));
 	}
+	if (!strncmp(p, "seg", 3) && !isid((unsigned char)p[3])) {
+		p = skipws(p + 3);
+		e = e_un(&p);
+		if (!e.ok || !e.sym) {
+			error("seg requires a symbol");
+			e = ebad();
+		} else
+			e.seg = 1;
+		*pp = p;
+		return (e);
+	}
 	if (isidstart((unsigned char)*p)) {
 		s = p;
 		while (isid((unsigned char)*p))
@@ -553,6 +568,10 @@ char **pp;
 			*p = 0;
 			e = econst(0);
 			e.sym = refsym(s);
+			if (e.sym->everdef && e.sym->sec == -3) {
+				e.val = e.sym->value;
+				e.sym = NULL;
+			}
 			*p = save;
 		}
 		*pp = p;
@@ -1140,7 +1159,10 @@ char *mnem, *text;
 				e = econst(0);
 			}
 			if (e.sym) {
-				if (binmode) {
+				if (e.seg && binmode) {
+					error("a segment expression is not available in bin output");
+					e.sym = NULL;
+				} else if (binmode) {
 					if (!known(e.sym)) {
 						if (emitting)
 							error("undefined symbol in bin output");
@@ -1152,7 +1174,8 @@ char *mnem, *text;
 					error("a byte of a label is not relocatable");
 					e.sym = NULL;
 				} else {
-					addreloc(cursec, off, R_ABS16, e.sym, e.val);
+					addreloc(cursec, off, e.seg ?
+						 R_SEG16 : R_ABS16, e.sym, e.val);
 					e.val = 0;
 				}
 			}

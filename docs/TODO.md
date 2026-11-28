@@ -1,0 +1,397 @@
+# Work queue
+
+The resumable list of what is left, for whoever picks the port up next,
+person or agent. Work the earliest unchecked item whose dependencies are
+done; each item says where to look and what "done" means. When an item is
+finished, check it off here in the same commit, and add what you learned
+that the next item needs. If an item turns out wrong, fix this file rather
+than working around it.
+
+Written 2026-11-27, after the toolchain was finished for user programs.
+
+## Before you start
+
+**Read these first:** [`README.md`](../README.md),
+[`docs/ABI.md`](ABI.md), [`docs/OBJECT.md`](OBJECT.md),
+[`docs/TOOLCHAIN.md`](TOOLCHAIN.md). For the kernel, the earlier port's
+design document, `old-bsd-port/docs/PORT.md`, §3 (the constraints) and §4
+(the order the kernel has to be ported in).
+
+**The rules of this repository**, all of which have been applied so far:
+
+- **Commits.** `CLAUDE.md` is not committed, but it says: never add an AI
+  as author or co-author of a commit (no `Co-Authored-By` line), and use
+  `john@ayxia.com` as the author email. Commit only when the owner asks;
+  never push without being asked.
+- **Upstream code goes in verbatim first.** Anything taken from 2.11BSD is
+  committed exactly as upstream has it, in a commit of its own, before any
+  change, so every later change shows as a diff against upstream. See how
+  `cc/c0`, `cc/c1` and `cc/cpp` arrived (`git log --reverse -- cc/cpp`).
+  The upstream source is `old-bsd-port/ref/2.11bsd/` (2.11BSD patch level
+  431; provenance in `old-bsd-port/ref/UPSTREAM.md`). Never edit or build
+  `ref/` trees.
+- **Check against something that already works.** The real PDP-11 in SIMH
+  is the oracle for anything the compiler does (`tools/pdp11`,
+  `cc/tests286/mkexpect.sh`); nasm and GNU ld are the oracles for `as` and
+  `ld`; the host's IEEE arithmetic for `float.s`. A test that says what
+  the code is expected to do, written by the same hand as the code, is
+  weaker than any of those; prefer a differential test.
+- **Fix by class, not by instance.** When something fails, find every
+  case of the same cause before fixing any of them: generate the cross
+  product, sweep the whole tree, classify the failures. The operator tests
+  (`cc/tests286/genops.py`) exist because the first kernel sweep found
+  three missing code tables and the generated test then found a hundred.
+  One failing case at a time is the slow way and leaves the rest.
+- **Keep the 286 honest.** Output is 80286 code only (ABI §6): `cpu 286`
+  heads every assembly file, so nasm refuses a 386 instruction; there is
+  no near conditional jump; QEMU does not enforce segment limits or the
+  null-selector check (PORT.md §7), so reason about protection from the
+  architecture, not from what the emulator let through.
+
+**The earlier port**, `old-bsd-port/`, is a separate local repository (no
+remote; it is untracked here). It built a working boot path, machine layer
+and part of the kernel with Smaller C. Its *design* is good and is the
+reference for the kernel. Its *code* is a mixed inheritance:
+
+- its 2.11BSD kernel sources (`bsd/sys/sys`, 46 files) are close to
+  upstream: 1,193 of 19,037 lines changed, 18 files untouched;
+- its headers (`bsd/include`) are upstream's with the 286 changes PORT.md
+  §4 step 1 lists, K&R except four prototypes;
+- its machine layer (`bsd/sys/i286`, 8,000 lines) is Smaller C's ANSI C
+  throughout, with inline assembly and Smaller C's calling convention,
+  and is to be **rewritten**, using the old code for hints only. Do not
+  carry Smaller C workarounds forward (PORT.md mentions several, such as
+  "every variable a header defined is now `extern`" because Smaller C's
+  linker had no common symbols; ours has them).
+
+`tools/kernsweep.py old-bsd-port/bsd` measures how far the toolchain is
+from that tree: with the four prototypes written K&R, all of
+`bsd/sys/sys` and `bsd/build/gen` compile through `as`; the machine
+layer does not compile at all.
+
+**Practical notes** for running things here:
+
+- The Bash tool's shell is zsh: an unquoted `$LIST` does not split into
+  words, and a glob that matches nothing aborts the whole command (so
+  `rm -f *.o` in an empty directory stops a `&&` chain).
+- The PDP-11's root file system has no `head`, `tr` or `basename`; write
+  results to files under `out/` and read them on the host
+  (`tools/pdp11/pdprun.py`). A batch of 250 test programs takes about two
+  minutes there.
+- 2.11BSD's cc predefines `pdp11`; the 286 build defines nothing, so
+  `#ifdef pdp11` is how a test gives the PDP-11 a different form of a case
+  (`PDPFORMS` in `genops.py`).
+- `make -C cc test` takes about a minute and must pass before any commit
+  that touches the toolchain.
+
+## State
+
+| | |
+|---|---|
+| cpp, c0, c1, as, ld, lib286 | done for user programs; `make -C cc test` passes |
+| operator coverage | 36,174 generated cases agree with the PDP-11, through both toolchains |
+| 2.11BSD kernel proper | compiles through `as` (earlier port's copy, four prototypes fixed by hand) |
+| kernel machine layer | not started in this repository |
+| multi-segment linking | recipe and refusals done; the call stubs are not |
+| libc, userland, self-hosting | not started |
+
+---
+
+## Phase 1: what the toolchain still needs for the kernel
+
+These are toolchain changes; each lands with its test and must keep
+`make -C cc test` passing.
+
+- [ ] **1.1 Name a symbol's segment in assembly.** `as` writes `R_SEG16`
+  only for the segment half of `call far S:N` with a constant `N`
+  (`cc/as/ins.c`, `emitseg`; OBJECT.md §2). The stubs below need a far
+  pointer to a function in another segment, `dw _f, seg _f` in nasm's
+  syntax. Add `seg SYMBOL` as an expression `as` accepts in `dw` (and as
+  a `push` or `mov` immediate), producing `R_SEG16`. Check it the usual
+  way: snippets in `cc/as/test/asmtest.py` compared with nasm's
+  `-f elf32` output, masked as relocations already are, and a case in
+  `cc/ld/test/ldtest.py`'s `SEGCASES` that the linker resolves to the
+  right segment number. Done when OBJECT.md §2 can describe `dw seg f`
+  as working, not as missing.
+
+- [ ] **1.2 Decide what `R_SEG16` writes, and make the image say it.**
+  `ld` writes the segment *number*; a far pointer needs a *selector*
+  (OBJECT.md §5: `SEL_SEG_BASE + 8*n` if the kernel's GDT has one
+  descriptor per image segment in order). Either give `ld` an option for
+  the selector base and stride (`-S base`), or keep numbers and have the
+  loader relocate them, which needs a list of where they are. The first
+  is simpler and is what the earlier port's GDT layout implies
+  (`old-bsd-port/bsd/sys/i286/machine.h`, the `SEL_*` definitions).
+  Record the decision in OBJECT.md §4–5.
+
+- [ ] **1.3 The cross-segment call stubs in `ld`.** The design is PORT.md
+  §3.1.3 (a near thunk in the caller's segment, a far entry in the
+  callee's, a far pointer in the shared data segment), but it was written
+  for Smaller C, whose callee-saved registers were `bx` and `bp`. Ours
+  are `si`, `di` and `bp` (ABI §3–4), and `bx` is scratch, so re-derive
+  which registers the stubs must keep. The essential trick does not
+  change: `far_X` lifts the far return address off, steps back onto the
+  arguments, makes a near call, and steps back for the `retf`, so the
+  callee sees an ordinary near frame with its arguments at `[bp+4]`.
+  - Where: `cc/ld/ld.c`, which already refuses a call or a function's
+    address that crosses code segments ("crosses a segment without a
+    stub", "takes the address of ... in another code segment"). Instead
+    of refusing a cross-segment `R_REL16` call, redirect it to a thunk
+    the linker generates in the caller's segment, and generate one far
+    entry per callee in the callee's segment. A thunk is a fixed-size
+    edit of an existing `call rel16`: no layout change in the caller.
+  - The function's *address* taken across segments stays refused
+    (ABI §1: function pointers are near; a table and its functions
+    share a segment).
+  - **Also refuse a data table that points across segments.** Today a
+    function's address in a data section is allowed, because ld cannot
+    know which segment's code reads it. The earlier port's
+    `tools/segstub.py` used the rule "a module that stores a function's
+    address in its data must be in that function's segment"; adopt it,
+    so `bdevsw`, `cdevsw` and their drivers cannot be split by mistake.
+  - Test: `ldtest.py` gains linked images that run. The simplest is a
+    test program built from two modules in two code segments, booted by
+    a loader that understands `-f image` (1.4), which prints through a
+    cross-segment call and back.
+  - Done when a two-segment program runs in QEMU and the stub sizes are
+    in `ld`'s map (`-m`), per segment.
+
+- [ ] **1.4 A loader for `-f image`.** `tools/run286/boot.asm` boots only
+  `-f flat` (one code segment, one data segment). The kernel's image has
+  several code segments (OBJECT.md §4). Write the stage-1 loader that
+  reads a `B286EXE` image, copies each segment to its `load` address,
+  builds the GDT with one descriptor per segment, enters protected mode
+  and jumps to the entry. The earlier port's stage 1,
+  `old-bsd-port/bsd/sys/i286/boot286.asm` (292 lines, 363 of 510 bytes
+  used), does all of this for an MZ executable, and its comments say why
+  each step is done the way it is (A20, per-track reads; PORT.md §7 and
+  `ref/kernel286/BUGS.md` there). Adapt it; do not re-derive the mode
+  switch. It must assemble with nasm and with `cc/as` (run286 already
+  checks its own `boot.asm` both ways).
+
+- [ ] **1.5 A 286 instruction check over linked images.** The earlier
+  port's `make cpucheck` (`old-bsd-port/bsd/tools/cpucheck.sh`)
+  disassembled every image and failed on anything newer than a 286. c1's
+  output is checked by nasm's `cpu 286`, but hand-written assembly built
+  with `cc/as` is not: confirm that `cc/as` refuses 386 instructions and
+  operand-size prefixes (it implements only what it was written for, but
+  verify with snippets), or add the image check.
+
+- [ ] **1.6 The system call interface, in ABI §8.** How a user program
+  reaches the kernel (the earlier machine layer installs gate `0x80` at
+  DPL 3), where the arguments are (on the user stack, as the C call left
+  them, read by the kernel through the user data selector), and how the
+  result and `errno` come back (2.11BSD's on the PDP-11 is the carry
+  set and the error number in `r0`; `ax` is the obvious counterpart). Decide it before writing the trap path (3.6) and libc
+  (phase 5); record it in ABI.md.
+
+- [ ] **1.7 `setjmp`/`longjmp` and `label_t`, in ABI §8.** The kernel's
+  `save()`/`resume()` and libc's `setjmp` need the registers ABI §4 keeps
+  across a call: `si`, `di`, `bp`, `sp`, and the return address, and for
+  the kernel the code segment, since a `longjmp` may land in another
+  segment. ABI §8 also notes that the floating-point accumulators and
+  the helpers' work areas are one copy per program: decide whether
+  signal delivery saves them (the kernel's sendsig, phase 3) and say so.
+
+## Phase 2: the kernel tree
+
+- [ ] **2.1 Import upstream's kernel sources verbatim.** A new top-level
+  `sys/` mirroring upstream's: `sys/h` (70 headers), `sys/sys` (68
+  sources), `sys/conf` (the templates: `param.c`, `ioconf.c`, `newvers.sh`
+  and the rest), from `old-bsd-port/ref/2.11bsd/sys/`. One commit,
+  nothing changed, the message naming patch level 431 and the source of
+  the files, as c0's import did. Leave out what the port will not build
+  (`net*`, `vax*`, `pdpif`, `pdpmba`, `pdpstand`, `bootrom`, `mdec`,
+  `autoconfig`); `sys/pdp` is the machine-dependent code being replaced,
+  and is worth importing too, read-only, so the 286 versions can be
+  diffed against what they replace.
+
+- [ ] **2.2 The headers.** Port `sys/h` the way PORT.md §4 step 1
+  describes, using the earlier port's `bsd/include/sys` and
+  `bsd/include/machine` as the hint (diff them against upstream to see
+  each change, then make the ones that still apply). Things that differ
+  from the earlier port because the compiler differs:
+  - ours has common symbols (`.comm`), so headers keep upstream's
+    definitions; the earlier port's "everything `extern`" is not needed;
+  - ours has bit-fields, so `union wait` keeps them;
+  - ours is K&R, so no prototypes (`machine/seg.h` and `sys/u32.h` in the
+    earlier port have four; write them K&R or drop `u32.h`, which only
+    tested Smaller C's ABI);
+  - `long` is low word first (ABI §2), so anything that splits a long by
+    word (`hiint`, `loint`, the PDP-11's `ka6`-style macros) changes.
+  Gate: every upstream `sys/sys/*.c` preprocesses with `cc/cpp` and its
+  include set compiles with no definition of a symbol twice, as the
+  earlier port's `tools/header-deps.sh` checked; and the sizes that are
+  wrong silently (the scalar types, `struct dinode`, the click
+  conversions, the ioctl numbers) are asserted at compile time, as its
+  `tools/header-smoke.c` does. Port both tools.
+
+- [ ] **2.3 The kernel build.** A `sys/Makefile` (or a build under
+  `sys/i286/`) that compiles with `cc/cpp`, `cc/c0`, `cc/c1` and `cc/as`,
+  generates `param.c`, `ioconf.c` and the device-count headers from a
+  machine configuration (the earlier port's `bsd/conf/I286`,
+  `tools/mkconf.sh` and `tools/confread.sh` do config's part and nothing
+  else; PORT.md §3.6 says why upstream's `config` is not usable), writes
+  `vers.c` (`tools/newvers.sh`), and links with `ld -T` and a segment
+  recipe into `-f image`. `tools/kernsweep.py` is the measure while this
+  grows: point it at `sys/` once the tree has the same layout.
+
+## Phase 3: the machine layer, rewritten
+
+`sys/i286/`, in K&R C and the nasm subset (ABI §7), to this repository's
+ABI. Each item is a rewrite of the earlier port's file of the same name:
+read it for what it does and why, then write it for this compiler.
+Smaller C's ANSI prototypes, `asm()` blocks and `-cpu286` workarounds do
+not come across; where the old code used inline assembly, write a small
+assembly module with C-callable functions following ABI §4 instead.
+
+The order is the dependency order; each step has a boot test (3.12).
+
+- [ ] **3.1 `start286.asm`**: the kernel's entry from stage 1, the stacks,
+  zeroing `.bss` (our `ld` puts `.bss` and commons after `.data` in the
+  data segment, OBJECT.md §2), and the C entry. Also `cret` for each code
+  segment (ABI §4: linked once into each code segment), and the
+  per-segment helpers `long.s` and `float.s` need (decide whether each
+  code segment gets its own copy of the helpers or calls them through
+  stubs; a copy per segment is simpler and costs a few K each).
+- [ ] **3.2 `pm286.c` and the descriptor tables**: GDT, IDT, the
+  descriptors for every image segment (with 1.2's numbering), the
+  physical window (`phys.c`) and the 8259A.
+- [ ] **3.3 `trap.c` and the trap entry**: exceptions and interrupts to
+  C, with the register frame `reg.h` describes (rewrite `reg.h` and
+  `psl.h` for the 286; the earlier port's `trap.c` reports faults).
+- [ ] **3.4 The console**: `cons.c` (VGA text output) and `kbd.c`.
+  Consider also writing everything the console prints to QEMU's debug
+  console (port `0xe9`), as `tools/run286/rt.asm` does: the tests can
+  then read the kernel's output as text, rather than out of VGA memory
+  as the earlier port's `tools/test.sh` had to.
+- [ ] **3.5 Clock**: the 8253, `clkstart()` and the clock interrupt
+  (PORT.md §3.5: the 286 has no time-of-day; the earlier port's
+  `machdep.c` says what it did).
+- [ ] **3.6 `machdep.c`**: `startup()` (free core from what stage 1's BIOS
+  query found), the `spl` functions (every level above 0 is interrupts
+  off), `boot()`; `kern_i286.c`; `libkern.c` (`bcopy`, `bzero`, `bcmp`,
+  `ffs`, `strlen`, `insque`, `remque`, `copystr`), written with the
+  string instructions in an assembly module. The direction flag is clear
+  always (ABI §3).
+- [ ] **3.7 The block drivers**: `fdc.c`, `ata.c`, `blk.c`, and the
+  `bdevsw` drivers over them, `fd.c` and `hd.c` (PORT.md §4 step 3:
+  synchronous strategy routines, the majors, `Fdopen`).
+- [ ] **3.8 `conf.c`**: the device switches, upstream's shape, configured-
+  out drivers as `nodev`. It and its drivers share a segment with their
+  callers through the tables (ABI §1; 1.3's check enforces it).
+- [ ] **3.9 `mem.c`, `memdev.c`, `rmap.c`, `vm286.c`**: memory, `/dev/mem`,
+  and the process memory layout. PORT.md §3.3 and §4 step 1 ("Process
+  layout") describe the decisions: one data segment per process, the
+  user structure, the descriptor prototypes in `u.u_segd`.
+- [ ] **3.10 The debug shell** (`dbgshell.c`, 1,165 lines) is optional. It
+  was the earlier port's only way in before there was a user mode, and
+  its `bsd` and `bio` commands were how the tests read back state. Write
+  as little of it as the tests need, or none, if the kernel's own
+  messages on the debug console carry what the tests check.
+- [ ] **3.11 Stand-ins** (`unported.c`): one function per upstream routine
+  not yet ported, each doing what the real one would in a kernel that has
+  not got that far, or panicking, and naming the upstream file that
+  replaces it. Porting that file deletes the stand-in, or the link fails
+  on the duplicate. Keep it; it is how the kernel links before it is
+  whole.
+- [ ] **3.12 The kernel test harness.** A boot of the image in QEMU with
+  assertions on its output, run by `make test` in the kernel's
+  directory. Base it on `tools/run286/run286.py` (headless QEMU, the debug
+  console, `isa-debug-exit` for the result) rather than on VGA scraping.
+  What to assert, at each step, is what the earlier port's `bsd/tools/
+  test.sh` asserted: protected mode reached, a deliberate `#GP` reported
+  rather than triple-faulting, timer and keyboard interrupts delivered,
+  sectors read from each disk, then the BSD side as it arrives.
+
+## Phase 4: the 2.11BSD kernel proper
+
+In PORT.md §4's order; the earlier port got through step 3. Its
+`bsd/sys/sys` is the hint for each file: diff it against upstream to see
+what it changed and why (its PORT.md entries explain most changes), keep
+the changes that are about the 286, and drop the ones that were about
+Smaller C. Each step is a boot test.
+
+- [ ] **4.1 The first sources and `main()`**: `subr_prf.c`, `subr_rmap.c`,
+  `subr_xxx.c`, `param.c`, then `init_main.c`'s `main()` with `startup()`,
+  `cinit()`, `pqinit()`, `xinit()`, `ihinit()`, `bhinit()`, `binit()`,
+  `nchinit()`, `clkstart()`, and the sources whose routines it calls
+  (`kern_proc.c`, `kern_sig2.c`, `vm_text.c`, `ufs_bio.c`, `ufs_inode.c`,
+  `ufs_namei.c`). The changes PORT.md §4 step 2 lists (segment 5 gone:
+  the name cache and buffers are in the data segment; `mapin()` takes an
+  address) still apply. Gate: the version line, then `no root device`.
+- [ ] **4.2 The segment layout.** By now the kernel will not fit one code
+  segment. Use PORT.md §3.1.4–3.1.5: segment 0 the machine layer and the
+  hot, much-called code; segment 1 the file system; others along
+  subsystem interfaces. `ld -m` reports each segment's size; add a check
+  that fails the build with the headroom left, as the earlier port's
+  `make size` did.
+- [ ] **4.3 The 4.1 file system**: the `ufs_*.c` sources, ~9,000 lines,
+  with `daddr_t` (a `long`) in every signature (PORT.md §3.2). The biggest
+  single step. Needs a way to make file system images on the host: the
+  earlier port's `bsd/tools/mkfs211.py` is a start. Gate: the root
+  mounts, and a file written by the host tool is read back.
+- [ ] **4.4 System calls**: `init_sysent.c`, `sys_generic.c`,
+  `kern_descrip.c`, the trap gate and the dispatcher, to 1.6's interface.
+- [ ] **4.5 Processes and memory**: `kern_fork.c`, `kern_exec.c`,
+  `kern_exit.c`, `vm_proc.c`, `vm_sched.c`, `vm_swap.c`, `vm_swp.c`,
+  `kern_synch.c`; user mode (PORT.md §3.4) and the context switch, with
+  1.7's `label_t`. Gate: process 1 runs a program from the root.
+- [ ] **4.6 Signals**: `kern_sig.c`, `sendsig` and the signal trampoline,
+  with 1.7's decision about the floating-point state.
+- [ ] **4.7 The tty layer**: `tty.c`, `tty_subr.c`, `tty_tty.c`,
+  `tty_conf.c`, behind the console and keyboard. Gate: a shell prompt.
+- [ ] **4.8 The rest of what upstream configures**: `kern_time.c`,
+  `kern_resource.c`, `kern_prot*.c`, `kern_acct.c`, `kern_sysctl.c`,
+  `subr_log.c`, `sys_process.c`, `sys_pipe.c`, `quota_*.c` if wanted.
+  Networking (`uipc_*`, `sys_socket.c`, `sys_net.c`) is out of scope
+  until someone decides otherwise.
+
+## Phase 5: libc, userland, self-hosting
+
+PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
+
+- [ ] **5.1 libc**: `old-bsd-port/ref/2.11bsd/lib/libc` (`gen`, `stdio`,
+  `stdlib`, `string`, `pdp` for the assembly). The PDP-11 assembly in
+  `lib/libc/pdp` is rewritten for the 286, and the system call stubs to
+  1.6's interface. `printf`'s floating-point formatting needs a way to
+  be chosen now that `fltused` is not referenced (ABI §8).
+- [ ] **5.2 The startup file and `a.out`**: how the kernel's `exec`
+  loads a user program (the earlier port's `bsd/tools/mkaout.py` and
+  `userbuild.py` are hints), and a `crt0`.
+- [ ] **5.3 The tools themselves on the 286**: cpp, c0, c1, as and ld
+  are host-built K&R C so that they can be built by this compiler; build
+  them for the 286 and run them there. The goal of the project is a
+  2.11BSD that builds itself.
+
+## Toolchain follow-ups that are not on the kernel's path
+
+Real, smaller, and independent; take them when convenient.
+
+- [ ] **c0 crashes on a cascade of errors.** Fed the earlier port's
+  ANSI headers, c0 crashed (SIGSEGV, SIGBUS) on 51 sources and hung on two,
+  all after reporting real errors. Find out whether the PDP-11's c0 does
+  the same on the same input (`tools/c0compare.py` runs both); if it
+  does not, the host build has a bug, probably a table overrun; if it
+  does, consider stopping after a number of errors.
+- [ ] **`ltest()` is unexercised.** c1's fallback for testing a long's
+  truth in `cctab` (`cc/c1/c10.c`, `ltest`) was fixed by reading, but no
+  generated case is known to reach it. Find a case that does (an
+  expression whose cctab entry is missing for a long), add it to
+  `genops.py`, and confirm it against the PDP-11.
+- [ ] **2.11BSD's own c0 semantics for `unsigned long`.** `ul /= (ul + ul)`
+  divides signed on both machines (the operator test
+  `value: la_ul /= (rg_ul + z_ul)`; `genops.py -l` finds it): c0 types a
+  sum of unsigned longs as `long`. That is the oracle's behaviour and ours
+  matches it, but it is surprising; document it in ABI §2, and look at
+  whether c0's `unsigned long` handling has other such places.
+- [ ] **NaN.** `float.s` has none: a NaN read is an infinity, and what
+  IEEE would make a NaN is an infinity or zero (ABI §5). Fine for the
+  kernel, which has no floating point; revisit for libc's `printf` and
+  `atof`.
+- [ ] **ldtest's corpus.** `cc/ld/test/ldtest.py` links the nine
+  hand-written tests both ways; the 254 operator tests are linked only by
+  run.sh through the port's `ld`. Adding them to ldtest's byte-for-byte
+  comparison costs a minute of test time; decide whether it is worth it.
+- [ ] **cpp has no `#elif`**, as 2.11BSD's never did (cpptest's `t2.c`).
+  Upstream's kernel does not use it; ported code from elsewhere may.

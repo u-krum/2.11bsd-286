@@ -81,6 +81,7 @@ long v;
 	e.ok = 1;
 	e.val = v;
 	e.sym = NULL;
+	e.seg = 0;
 	return (e);
 }
 
@@ -145,7 +146,12 @@ int size;
 	e = o->e;
 	off = here();
 	if (e.sym) {
-		if (binmode) {
+		if (e.seg && binmode) {
+			if (emitting)
+				bad("a segment expression is not available in bin output");
+			e.sym = NULL;
+			e.val = 0;
+		} else if (binmode) {
 			if (!e.sym->everdef) {
 				if (emitting)
 					bad("undefined symbol in bin output");
@@ -154,7 +160,12 @@ int size;
 				e.val += absvalue(e.sym);
 			e.sym = NULL;
 		} else {
-			addreloc(cursec, off, size == 8 ? R_ABS8 : R_ABS16,
+			if (e.seg && size == 8) {
+				bad("a byte cannot hold a segment");
+				e.seg = 0;
+			}
+			addreloc(cursec, off, e.seg ? R_SEG16 :
+				 size == 8 ? R_ABS8 : R_ABS16,
 				 e.sym, e.val);
 			e.val = 0;
 		}
@@ -272,6 +283,7 @@ struct op *o;
 		s += 4;
 	} else if (!strncmp(s, "dword", 5) && !isid((unsigned char)s[5])) {
 		o->size = 32;
+		bad("dword operands require a 386");
 		s += 5;
 	} else if (!strncmp(s, "short", 5) && !isid((unsigned char)s[5]))
 		s += 5;
@@ -582,7 +594,10 @@ int n;
 	}
 	s = size2(a, b);
 	if (isi(b) && rm(a)) {
-		if (s == 8) {
+		if (s == 8 && isr(a) && a->reg == 0) {
+			outb((b0 & ~7) | 4);
+			emitimm(b, 8);
+		} else if (s == 8) {
 			outb(0x80);
 			modrm(a, digit);
 			emitimm(b, 8);
@@ -915,6 +930,12 @@ int n;
 		return;
 	}
 	if (ism(a) || isr16(a)) {
+		/*
+		 * A call through a pointer: the kernel's function pointers
+		 * are segment-0 offsets (docs/OBJECT.md section 5), so the
+		 * linker must know which modules make one.
+		 */
+		sects[cursec].flags |= S_ICALL;
 		outb(0xff);
 		modrm(a, 2);
 		return;
