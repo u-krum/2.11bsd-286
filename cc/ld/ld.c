@@ -1131,6 +1131,81 @@ static void writeflat()
 	}
 }
 
+static void putlong(v, f)
+unsigned long v;
+FILE *f;
+{
+	int i;
+
+	for (i = 0; i < 4; i++, v >>= 8)
+		fputc((int)(v & 0xff), f);
+}
+
+/* A global symbol's address in the image, and nlist.h's type of it. */
+static int imagesym(g, segp, valp)
+struct gsym *g;
+int *segp;
+unsigned *valp;
+{
+	if (g->generated) {
+		*segp = g->seg;
+		*valp = g->addr;
+	} else if (g->common) {
+		if (!g->resolved)
+			return 0;
+		*segp = dataseg;
+		*valp = g->addr;
+	} else if (g->obj && g->sec > 0) {
+		*segp = segof[g->obj - objs][g->sec - 1];
+		*valp = place[g->obj - objs][g->sec - 1] + g->val;
+	} else
+		return 0;
+	if (segs[*segp].type == 0)
+		return 0x22;			/* N_TEXT | N_EXT */
+	return *valp < segs[*segp].filelen ? 0x23 : 0x24;  /* data, bss */
+}
+
+/*
+ * The symbols of an image, for nlist(3) (OBJECT.md section 4), from
+ * offset off of the file to its end: an a.out symbol table, eight bytes
+ * a global (the name's offset in the strings, the type, the segment
+ * where a.out has the overlay, and the value), then the strings after
+ * their own length, then a trailer that says where the table is, so that
+ * a loader need know nothing of it.
+ */
+static void writesyms(f, off)
+FILE *f;
+unsigned off;
+{
+	struct gsym *g;
+	unsigned long strx, nsyms;
+	unsigned val;
+	int seg, type;
+
+	fseek(f, off, 0);
+	strx = 4;
+	nsyms = 0;
+	for (g = gsyms; g; g = g->next) {
+		type = imagesym(g, &seg, &val);
+		if (!type)
+			continue;
+		putlong(strx, f);
+		fputc(type, f);
+		fputc(seg, f);
+		fputc(val & 0xff, f);
+		fputc((val >> 8) & 0xff, f);
+		strx += strlen(g->name) + 1;
+		nsyms++;
+	}
+	putlong(strx, f);
+	for (g = gsyms; g; g = g->next)
+		if (imagesym(g, &seg, &val))
+			fwrite(g->name, 1, strlen(g->name) + 1, f);
+	fwrite("B286SYM\0", 1, 8, f);
+	putlong((unsigned long)off, f);
+	putlong(nsyms * 8, f);
+}
+
 static void writeimage()
 {
 	FILE *f;
@@ -1195,6 +1270,7 @@ static void writeimage()
 			fwrite(segs[i].data, 1, segs[i].filelen, f);
 		}
 	}
+	writesyms(f, off);
 	fclose(f);
 }
 

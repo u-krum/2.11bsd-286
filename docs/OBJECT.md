@@ -165,6 +165,15 @@ Each nonempty payload starts on a 512-byte boundary, so a stage-1 loader
 can pass complete sectors directly to the BIOS without reading through an
 unrelated segment. A record with `filesz` zero has `off` zero.
 
+After the last payload comes the symbol table, which no loader reads:
+at the next 512-byte boundary, one 8-byte entry for each global symbol,
+`nlist.h`'s file form (a long offset into the strings, a type byte, the
+segment number where `a.out` has the overlay, and the value, an offset
+in that segment); then the strings, after a long that counts itself and
+them; and, as the file's last 16 bytes, a trailer: `"B286SYM\0"`, the
+table's file offset and its size in bytes, both long.  `nlist(3)` and
+`ps` read a kernel's image this way.
+
 Code segments come first, then the data segment; code segments are
 exec-only and the data segment is read/write, so a code segment cannot
 overwrite the data. `entry` is a segment number and an offset in it, not
