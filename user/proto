@@ -15,6 +15,8 @@
 /usr/sbin		d 755 3 20
 /usr/adm		d 755 0 0
 /usr/tmp		d 1777 0 0
+/usr/share		d 755 0 0
+/usr/share/ktest.out	f 644 3 20 @E@/../user/ktest/ktest.out
 /var			d 755 0 0
 /var/run		d 755 0 0
 
@@ -23,6 +25,43 @@
 /dev/mem		c 640 0 2 1 0
 /dev/kmem		c 640 0 2 1 1
 /dev/null		c 666 0 0 1 2
+/dev/klog		c 600 0 0 5 0
+/dev/errlog		c 600 0 0 5 1
+/dev/acctlog		c 600 0 0 5 2
+/dev/stdin		c 666 0 0 6 0
+/dev/stdout		c 666 0 0 6 1
+/dev/stderr		c 666 0 0 6 2
+/dev/fd			d 755 0 0
+/dev/fd/0		c 666 0 0 6 0
+/dev/fd/1		c 666 0 0 6 1
+/dev/fd/2		c 666 0 0 6 2
+/dev/fd/3		c 666 0 0 6 3
+/dev/fd/4		c 666 0 0 6 4
+/dev/fd/5		c 666 0 0 6 5
+/dev/fd/6		c 666 0 0 6 6
+/dev/fd/7		c 666 0 0 6 7
+/dev/fd/8		c 666 0 0 6 8
+/dev/fd/9		c 666 0 0 6 9
+/dev/fd/10		c 666 0 0 6 10
+/dev/fd/11		c 666 0 0 6 11
+/dev/fd/12		c 666 0 0 6 12
+/dev/fd/13		c 666 0 0 6 13
+/dev/fd/14		c 666 0 0 6 14
+/dev/fd/15		c 666 0 0 6 15
+/dev/fd/16		c 666 0 0 6 16
+/dev/fd/17		c 666 0 0 6 17
+/dev/fd/18		c 666 0 0 6 18
+/dev/fd/19		c 666 0 0 6 19
+/dev/fd/20		c 666 0 0 6 20
+/dev/fd/21		c 666 0 0 6 21
+/dev/fd/22		c 666 0 0 6 22
+/dev/fd/23		c 666 0 0 6 23
+/dev/fd/24		c 666 0 0 6 24
+/dev/fd/25		c 666 0 0 6 25
+/dev/fd/26		c 666 0 0 6 26
+/dev/fd/27		c 666 0 0 6 27
+/dev/fd/28		c 666 0 0 6 28
+/dev/fd/29		c 666 0 0 6 29
 /dev/fd0a		b 640 0 5 0 0
 /dev/fd1a		b 640 0 5 0 8
 /dev/rfd0a		c 640 0 5 4 0
@@ -91,6 +130,7 @@
 /bin/stty            f 755 3 20 @R@/bin/stty
 /bin/sync            f 755 3 20 @R@/bin/sync
 /bin/systest         f 755 3 20 @R@/bin/systest
+/bin/ktest		f 755 3 20 @R@/bin/ktest
 /bin/tar             f 755 3 20 @R@/bin/tar
 /bin/tee             f 755 3 20 @R@/bin/tee
 /bin/test            f 755 3 20 @R@/bin/test

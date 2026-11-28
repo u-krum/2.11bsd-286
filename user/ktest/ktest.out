@@ -1,0 +1,408 @@
+-- files
+umask 18
+mode 416
+chmod 0
+mode 384
+chown 0
+uid 7
+gid 3
+chown -1 0
+uid 7
+gid 0
+utimes 0
+atime 100000
+mtime 200000
+truncate 0
+size 4
+truncate longer 0
+size 5000
+read the hole 2
+zeros 0
+ftruncate 0
+size 2
+fsync 0
+fchmod 0
+fchown 0
+mode 416
+chflags immutable 0
+open immutable -1 errno 1
+unlink immutable -1 errno 1
+chmod immutable -1 errno 1
+chflags append 0
+open append for write -1 errno 1
+open appending ok
+write 2
+size 4
+chflags none 0
+flags 0
+link 0
+nlink 2
+link over -1 errno 17
+symlink 0
+readlink 1
+target a
+lstat sees the link yes
+through it 4
+readlink of a file -1 errno 22
+unlink 0
+other name 4
+dangling -1
+mkdir 0
+mkdir again -1 errno 17
+rmdir not empty -1 errno 66
+unlink a directory -1 errno 20
+rename over a file 0
+size 3
+old -1
+rename a directory 0
+moved 1
+rename into itself -1 errno 17
+rename missing -1 errno 2
+mkdir 0
+directory nlink 3
+access 0
+access x 0
+mknod 0
+open it ok
+read null 0
+write null 64
+statfs 0
+blocks yes
+files yes
+mounted on /
+getfsstat yes
+statfs missing -1 errno 2
+umount a directory -1 errno 15
+-- descriptors
+getdtablesize 30
+open ok
+dup yes
+shared offset 3
+dup2 17
+read d
+dup2 too high -1 errno 9
+dup closed -1 errno 9
+F_DUPFD 12
+F_GETFD 0
+F_SETFD 0
+F_GETFD 1
+F_GETFL 2
+F_SETFL 0
+F_GETFL 10
+appended 11
+readv 11
+got abcd efghijK
+writev 6
+wrote ONETWOg
+readv none 0
+flock 0
+flock other -1 errno 35
+flock shared other -1 errno 35
+parent unlocks
+child waits for the lock 0
+unlock 0
+child exit 0
+kept across exec yes
+closed on exec -1 errno 9
+args 4 again
+environment passed
+execed exit 3
+execve missing -1 errno 2
+execve a text file -1 errno 13
+execve not a program -1 errno 8
+open /dev/fd ok
+through it ONE
+stat /dev/null 0
+close again -1 errno 9
+-- pipes
+pipe 0
+select empty 0
+select room 1
+select data 1
+FIONREAD ok
+waiting 5
+size 5
+read part 2
+read the rest 3
+seek -1 errno 29
+F_SETFL 0
+read nothing -1 errno 35
+F_SETFL 0
+write full -1 errno 35
+a pipe holds 4000
+select full 1
+drained 4000
+end of file 0
+select at end 1
+write broken -1 errno 32
+write broken -1 errno 32
+SIGPIPE caught 1
+writer signal 13
+select times out 0
+select waits 1
+for it yes
+writer exit 0
+select closed -1 errno 9
+-- signals
+sigaction 0
+was default yes
+sigprocmask block 0
+held 0
+sigpending 0
+pending yes
+sigprocmask unblock 0
+delivered 1
+sigsuspend -1 errno 4
+delivered 2
+mask restored yes
+signaller exit 0
+sigaltstack 0
+delivered 1
+on the signal stack yes
+on the signal stack NO
+sigaltstack query 0
+remembered yes
+read interrupted -1 errno 4
+signaller exit 0
+read restarted 1
+after the signal 1
+signaller exit 0
+child exit 4
+SIGCHLD yes
+kill nobody -1 errno 3
+kill bad signal -1 errno 22
+kill 0 0
+catch SIGKILL -1 errno 22
+stop stopped 17
+wait4 WNOHANG 0
+term signal 15
+wait with none -1 errno 10
+-- times
+gettimeofday 0
+sane yes
+select sleeps 0
+long enough yes
+select bad time -1 errno 22
+settimeofday 0
+set yes
+time() yes
+settimeofday back 0
+adjtime 0
+adjtime again 0
+seconds left 0
+setitimer 0
+getitimer 0
+remaining yes
+alarm replaces it 1
+repeats 1
+interval was 0
+off 0
+virtual 0
+prof 0
+virtual fires yes
+prof fires yes
+setitimer bad -1 errno 22
+getitimer bad -1 errno 22
+-- resources
+getpriority 0
+setpriority 0
+getpriority 5
+nice 0
+getpriority 7
+setpriority beyond 0
+clipped 20
+setpriority below 0
+clipped -20
+getpriority nobody -1 errno 3
+getpriority bad -1 errno 22
+raise priority -1 errno 13
+lower it 0
+another's -1 errno 1
+child exit 0
+limit 0: 0 2147483647 2147483647
+limit 1: 0 2147483647 2147483647
+limit 2: 0 0 0
+limit 3: 0 0 0
+limit 4: 0 2147483647 2147483647
+limit 5: 0 0 0
+getrlimit bad -1 errno 22
+setrlimit 0
+raise to the maximum 0
+raise the maximum -1 errno 1
+limit 200000
+child exit 0
+abort signal 6 core
+core written yes
+no core signal 3
+core not written yes
+profil 0
+profil off 0
+getrusage 0
+user time yes
+child exit 0
+getrusage children 0
+their time yes
+their output yes
+getrusage bad -1 errno 22
+-- ids
+start: uid 0 0 gid 0 0
+setgroups 0
+groups 3: 0 5 20
+getgroups small -1 errno 22
+setgroups too many -1 errno 22
+setlogin 0
+getlogin 1
+login somebody
+getpgrp 1
+getpid yes
+setpgrp 0
+own group yes
+child exit 0
+getpgrp nobody 3
+killpg 0
+group signal 15
+setgid 0
+setgroups 0
+setuid 0
+child: uid 100 100 gid 10 0
+setuid root -1 errno 1
+seteuid root -1 errno 1
+setgid other -1 errno 1
+setgroups -1 errno 1
+setlogin -1 errno 1
+open secret -1 errno 13
+access secret -1 errno 13
+chmod -1 errno 1
+chown -1 errno 1
+chroot -1 errno 1
+mknod -1 errno 1
+settimeofday 0
+settimeofday -1 errno 1
+adjtime -1 errno 1
+reboot -1 errno 1
+kill root -1 errno 1
+create ok
+its uid 100
+its gid 0
+give it away -1 errno 1
+child exit 0
+seteuid 0
+effective: uid 0 100 gid 0 5
+group may read ok
+not write -1 errno 13
+secret -1 errno 13
+access uses the real id 0
+seteuid back 0
+back: uid 0 0 gid 0 5
+secret ok
+child exit 0
+chroot 0
+inside ok
+outside -1 errno 2
+up -1 errno 2
+child exit 0
+-- trace
+not traced errno 3
+child stopped 30
+read data ok
+value 1111
+write data ok
+value 42
+mine 1111
+read text ok
+write text errno 5
+read u ok
+read past u errno 5
+step ok
+child stopped 5
+step ok
+child stopped 5
+bad request errno 5
+continue ok
+child exit 42
+exec stops stopped 5
+continue ok
+child exit 5
+child stopped 2
+continue with a signal ok
+child signal 15
+kill errno 3
+child -1 errno 10
+-- sysctl
+ostype 8
+is 2.11BSD, length 8
+osrelease ok
+is 2.11BSD
+osrevision ok
+is 211
+version ok
+has the system yes
+short buffer -1 errno 12
+size only ok
+needs 8
+set hostname ok
+hostname ktesthost
+gethostname ktesthost
+sethostname 0
+sethostid 0
+gethostid 12345678
+ngroups 16
+maxproc ok
+some yes
+argmax 5120
+securelevel 0
+posix1 0
+job control 1
+saved ids 0
+ncpu 1
+pagesize 1024
+boottime ok
+before now yes
+clockrate ok
+hz yes
+loadavg ok
+vmmeter ok
+machine ok
+model ok
+physmem ok
+some yes
+cs_path ok
+is /usr/bin:/bin:/usr/ucb:/sbin:/usr/sbin:/usr/local:/usr/new
+line max 1024
+proc by pid ok
+entries 1
+is me yes
+all processes ok
+with me and init 2
+files ok
+some open yes
+inodes size ok
+some yes
+texts size ok
+unknown -1 errno 45
+unknown top -1 errno 45
+one component -1 errno 22
+read only -1 errno 1
+not root -1 errno 1
+sethostname -1 errno 1
+child exit 0
+-- log
+open klog ok
+open it twice -1 errno 16
+F_SETFL 0
+empty -1 errno 35
+FIONREAD ok
+waiting 0
+open again ok
+no such log -1 errno 2
+-- accounting
+open acctlog ok
+child exit 0
+child signal 9
+record: uid 0 flag 1
+begun yes
+record: uid 99 flag 63
+begun yes
+records 2
+rmdir 0
+-- end

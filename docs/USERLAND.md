@@ -132,6 +132,12 @@ and so has no swap, which the kernel insists on.  The `DIOCGDINFO`,
 `DIOCSDINFO` and `DIOCWDINFO` ioctls read and rewrite it.  A raw
 transfer is whole sectors.
 
+The other character devices are the console (0,0), `mem`, `kmem` and
+`null` (1,0 to 1,2), `tty` (2,0), the kernel's logs `klog`, `errlog` and
+`acctlog` (5,0 to 5,2; process accounting records are read from the
+last), and `/dev/fd/0` to `/dev/fd/29` with `stdin`, `stdout` and
+`stderr` (6,n).
+
 ## The process's memory, and the Bourne shell
 
 A 286 process has all of its 64K data segment from its first exec (the

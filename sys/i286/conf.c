@@ -2,7 +2,8 @@
  * conf.c - the device switches, as pdp/conf.c, for the devices the 286
  * port has. Block: 0 the floppies (fd.c), 1 the IDE disk (hd.c). Character:
  * 0 the console, 1 memory, 2 the controlling terminal, 3 and 4 the raw
- * devices of the IDE disk and the floppies.
+ * devices of the IDE disk and the floppies, 5 the kernel's logs
+ * (subr_log.c), 6 /dev/fd (kern_descrip.c).
  */
 
 #include "param.h"
@@ -18,6 +19,8 @@ int	nulldev(), nodev(), seltrue(), ttselect();
 int	hdopen(), hdclose(), hdstrategy(), hdioctl(), rawrw();
 int	Fdopen(), fdclose(), fdstrategy();
 daddr_t	fdsize();
+int	logopen(), logclose(), logread(), logioctl(), logselect();
+int	fdopen();
 daddr_t	hdsize();
 int	cnopen(), cnclose(), cnread(), cnwrite(), cnioctl();
 int	mmrw();
@@ -52,6 +55,14 @@ struct cdevsw cdevsw[] = {
 	Fdopen,		fdclose,	rawrw,		rawrw,
 	nodev,		nulldev,	0,		seltrue,
 	fdstrategy,
+/* 5 log */
+	logopen,	logclose,	logread,	nodev,
+	logioctl,	nulldev,	0,		logselect,
+	nulldev,
+/* 6 fd, the file descriptors */
+	fdopen,		nodev,		nodev,		nodev,
+	nodev,		nodev,		0,		nodev,
+	nodev,
 };
 int	nchrdev = sizeof(cdevsw) / sizeof(cdevsw[0]);
 

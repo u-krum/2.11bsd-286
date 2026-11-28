@@ -7,6 +7,10 @@
  * It prints "systest: ok" if every part did what it should.  It writes
  * the swap partition, which nothing else uses, and rewrites the label.
  *
+ * Also what ktest cannot compare with the PDP-11: how long a timeout
+ * takes, what adjtime says is left, profiling, writing a traced
+ * process's text, and continuing it outside its text.
+ *
  * "systest floppy" tests the second floppy drive instead, writing over the
  * disk in it; tools/fdcheck.py checks from outside what it wrote.
  */
@@ -391,6 +395,126 @@ floppy()
 	close(blk);
 }
 
+/* microseconds from a to b */
+long
+since(a, b)
+	struct timeval *a, *b;
+{
+	return ((b->tv_sec - a->tv_sec) * 1000000L + b->tv_usec - a->tv_usec);
+}
+
+/*
+ * A timeout of 300ms takes that long, wherever in the second it starts:
+ * the clock's part of a second, in microseconds, does not fit an int.
+ */
+timeouts()
+{
+	struct timeval t0, t1, tv, delta, left;
+	register int i, good;
+	long d;
+
+	good = 1;
+	for (i = 0; i < 8; i++) {
+		tv.tv_sec = 0;
+		tv.tv_usec = 300000L;
+		gettimeofday(&t0, 0);
+		select(0, (char *)0, (char *)0, (char *)0, &tv);
+		gettimeofday(&t1, 0);
+		d = since(&t0, &t1);
+		if (d < 290000L || d > 450000L)
+			good = 0;
+	}
+	check("select's timeout", good);
+	delta.tv_sec = 0;
+	delta.tv_usec = 900000L;
+	adjtime(&delta, (struct timeval *)0);
+	delta.tv_usec = 0;
+	adjtime(&delta, &left);
+	check("adjtime says what was left", left.tv_sec == 0 &&
+	    left.tv_usec > 800000L && left.tv_usec <= 900000L);
+}
+
+unsigned short	counts[1024];
+
+spin()
+{
+	struct timeval t0, t;
+	register int i;
+
+	gettimeofday(&t0, 0);
+	do {
+		for (i = 0; i < 30000; i++)
+			;
+		gettimeofday(&t, 0);
+	} while (since(&t0, &t) < 1000000L);
+}
+
+/* one counter for each 64 bytes of text */
+profiling()
+{
+	register int i;
+	long sum;
+
+	profil(counts, sizeof (counts), 0, 02000);
+	spin();
+	profil(counts, sizeof (counts), 0, 0);
+	sum = 0;
+	for (i = 0; i < 1024; i++)
+		sum += counts[i];
+	check("profil counts the clock's ticks in user mode",
+	    sum > 20 && sum < 200);
+}
+
+#define	PT_TRACE_ME	0
+#define	PT_READ_I	1
+#define	PT_WRITE_I	4
+#define	PT_CONTINUE	7
+#define	PT_KILL		8
+#define	SIGTRAP		5
+#define	SIGSEGV		11
+
+/* start /bin/hello traced: it stops as it is exec'd, with its own text */
+traced()
+{
+	int pid, status;
+
+	if ((pid = fork()) == 0) {
+		ptrace(PT_TRACE_ME, 0, (int *)0, 0);
+		execl("/bin/hello", "hello", (char *)0);
+		exit(1);
+	}
+	status = 0;
+	while (wait4(pid, &status, 2, &ru) != pid)	/* WUNTRACED */
+		;
+	return (status == (SIGTRAP << 8 | 0177) ? pid : 0);
+}
+
+tracing()
+{
+	register int pid, w;
+	int status;
+
+	pid = traced();
+	check("a traced exec stops", pid != 0);
+	w = ptrace(PT_READ_I, pid, (int *)0, 0);
+	errno = 0;
+	ptrace(PT_WRITE_I, pid, (int *)0, ~w);
+	check("its text is written", errno == 0 &&
+	    ptrace(PT_READ_I, pid, (int *)0, 0) == ~w);
+	ptrace(PT_KILL, pid, (int *)0, 0);
+	reap(pid);
+
+	pid = traced();
+	ptrace(PT_CONTINUE, pid, (int *)0xfff0, 0);
+	status = 0;
+	while (wait4(pid, &status, 2, &ru) != pid)
+		;
+	check("continuing outside the text is SIGSEGV",
+	    status == (SIGSEGV << 8 | 0177));
+	ptrace(PT_KILL, pid, (int *)0, 0);
+	reap(pid);
+}
+
 main(argc, argv)
 	int argc;
 	char **argv;
@@ -401,6 +525,9 @@ main(argc, argv)
 		preempt();
 		pipes();
 		signals();
+		timeouts();
+		profiling();
+		tracing();
 		disk();
 	}
 	if (fails)

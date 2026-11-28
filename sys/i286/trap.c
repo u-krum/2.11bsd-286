@@ -67,13 +67,25 @@ userret(frame, syst)
 	register struct proc *p;
 
 	p = u.u_procp;
-	while (i = CURSIG(p))
-		postsig(i);
-	curpri = setpri(p);
-	if (runrun) {
-		setrq(u.u_procp);
-		u.u_ru.ru_nivcsw++;
-		swtch();
+	for (;;) {
+		while (i = CURSIG(p))
+			postsig(i);
+		curpri = setpri(p);
+		if (runrun) {
+			setrq(u.u_procp);
+			u.u_ru.ru_nivcsw++;
+			swtch();
+		}
+		/*
+		 * The program counter may be anything a process says:
+		 * sigreturn's, ptrace's, a signal handler's address.  An
+		 * iret to one past the code segment's limit faults in the
+		 * kernel (QEMU does not check it), so the process dies of
+		 * it here, as the PDP-11's would at its first fetch.
+		 */
+		if ((u_int)frame[RIP] <= u.u_segd[USEG_CODE].sd_limit)
+			break;
+		fatalsig(SIGSEGV);
 	}
 	if (u.u_prof.pr_scale)
 		addupc((caddr_t)frame[RIP], &u.u_prof,

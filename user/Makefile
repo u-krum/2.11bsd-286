@@ -219,7 +219,8 @@ PROGS = \
 	uname:usr/bin:usr.bin/uname/uname.c id:usr/bin:usr.bin/id/id.c \
 	mkerrlst:usr/bin:usr.bin/mkerrlst/mkerrlst.c:-lerrlst \
 	getty:usr/libexec:libexec/getty/main.c,libexec/getty/init.c,libexec/getty/subr.c,libexec/getty/gettytab.c,libexec/getty/get_date.c \
-	hello:bin:user/hello.c systest:bin:user/systest.c
+	hello:bin:user/hello.c systest:bin:user/systest.c \
+	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c
 
 pname = $(word 1,$(subst :, ,$(1)))
 pdir = $(word 2,$(subst :, ,$(1)))

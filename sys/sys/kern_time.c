@@ -146,7 +146,8 @@ adjtime()
 			return;
 		}
 		atv.tv_sec = adjdelta / hz;
-		atv.tv_usec = (adjdelta % hz) * mshz;
+		/* 286 port: in long; upstream's int overflows */
+		atv.tv_usec = (long)(adjdelta % hz) * mshz;
 		adjdelta = adjust;
 	}
 	(void) copyout((caddr_t)&atv, (caddr_t)uap->olddelta,

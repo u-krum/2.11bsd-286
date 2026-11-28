@@ -389,12 +389,38 @@ Smaller C. Each step is a boot test.
   `tty_conf.c`, behind the console and keyboard. Gate: a shell prompt.
   The boot test types at it: erase and kill, an interrupt that ends a
   `sleep` and not the shell, end of file, getty and login.
-- [ ] **4.8 The rest of what upstream configures** (all of it compiles
-  and links; little is exercised beyond what `user/systest.c` checks): `kern_time.c`,
-  `kern_resource.c`, `kern_prot*.c`, `kern_acct.c`, `kern_sysctl.c`,
-  `subr_log.c`, `sys_process.c`, `sys_pipe.c`, `quota_*.c` if wanted.
-  Networking (`uipc_*`, `sys_socket.c`, `sys_net.c`) is out of scope
-  until someone decides otherwise.
+- [x] **4.8 The rest of what upstream configures**: `user/ktest` calls
+  what `kern_time.c`, `kern_resource.c`, `kern_prot*.c`, `kern_acct.c`,
+  `kern_sysctl.c`, `subr_log.c`, `sys_process.c`, `sys_pipe.c`,
+  `kern_descrip.c` and the file calls offer, and the boot test compares
+  what it prints with what the PDP-11 printed.  The log devices and
+  `/dev/fd` were missing from `conf.c`.  Not covered: quotas (not
+  configured), the tty ioctls beyond what the session types at, reboot
+  by root other than `halt`.  Networking (`uipc_*`, `sys_socket.c`,
+  `sys_net.c`) is out of scope until someone decides otherwise.
+
+### What 4.8 taught
+
+- **The differential test works for the kernel too.**  `user/ktest`
+  runs on both machines (`user/ktest/mkexpect.sh`); add a line there for
+  any system call that matters, and print only what both machines should
+  agree on.  The two differences it found at first were a missing device
+  and the test's own mistakes; it runs there as `cc -i`, so that text is
+  shared as it is on the 286.
+- **Writing for both:** a `long` passed where an `int` is declared reads
+  as its other half on the PDP-11 (`FD_ISSET`, `sigismember`); declare
+  what returns a long; the reference system has no `/usr`, `sleep` or
+  `tail`, so the sources are preprocessed on the host with upstream's
+  headers.
+- **Upstream overflows an int** multiplying a count of ticks by `mshz`
+  (`adjtime`'s answer, `select`'s recheck of its deadline).  The port
+  does it in a long.
+- **A process chooses its own program counter** (`sigreturn`, `ptrace`,
+  a handler's address).  `userret()` checks it against the code
+  segment's limit; QEMU would not have.
+- **Not compared:** what is left of an `adjtime`, and whether `profil`
+  counts anything (the reference system counted nothing; why is not
+  known).  `user/systest.c` checks the port's.
 
 ### What the boot taught, for what comes next
 

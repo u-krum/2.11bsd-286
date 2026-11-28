@@ -81,7 +81,8 @@ built root.
   operand shape c1 has a code table for.
 
 `make -C sys test` boots the system and drives its console from
-`sys/test.script`: the kernel's own test program, the shell, files,
+`sys/test.script`: the kernel's own test programs (one of them,
+`user/ktest`, compared line for line with the PDP-11), the shell, files,
 filters, the editor, tar and find, an fsck of the root afterwards, an
 interrupt from the keyboard, then multi-user, a login, and halt. Every
 answer the script waits for must come.

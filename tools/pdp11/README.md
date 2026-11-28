@@ -26,8 +26,9 @@ python3 -I tools/pdp11/install.py ref/pdp11        # about a minute
 2026-11-27.
 
 Only the root filesystem is installed, so `/usr` is empty: `/bin`, `/lib`
-(with `c0`, `c1`, `c2`, `cpp`) and `/etc` are there, but tools like `basename`
-and `tr` are not.
+(with `c0`, `c1`, `c2`, `cpp`) and `/etc` are there, but tools like `basename`,
+`tr`, `sleep` and `tail` are not.  A program that needs headers is
+preprocessed on the host (`user/ktest/mkexpect.sh`).
 
 ## The scripts
 

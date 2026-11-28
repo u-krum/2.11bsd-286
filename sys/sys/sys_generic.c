@@ -384,7 +384,11 @@ select1(uap, is_pselect)
 			goto done;
 			}
 		s = splhigh();
-		time.tv_usec = lbolt * mshz;
+		/*
+		 * 286 port: in long.  The microseconds of the second do not
+		 * fit an int, here and below (upstream's are cut to 16 bits).
+		 */
+		time.tv_usec = (long)lbolt * mshz;
 		timevaladd(&atv, &time);
 		splx(s);
 		}
@@ -399,7 +403,7 @@ retry:
 		{
 		/* this should be timercmp(&time, &atv, >=) */
 		if	((time.tv_sec > atv.tv_sec || (time.tv_sec == atv.tv_sec
-	    			&& lbolt * mshz >= atv.tv_usec)))
+	    			&& (long)lbolt * mshz >= atv.tv_usec)))
 			{
 			splx(s);
 			goto done;
