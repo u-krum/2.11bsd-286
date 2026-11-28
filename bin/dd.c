@@ -5,7 +5,15 @@ static char *sccsid = "@(#)dd.c	4.4 (Berkeley) 1/22/85";
 #include <stdio.h>
 #include <signal.h>
 
+#if defined(pdp11) || defined(i286)
+/*
+ * 286 port: number() takes an int, so the PDP-11 saw only the high word
+ * of 2147483647, 32767; the 286 would see the low one, -1.
+ */
+#define	BIG	32767
+#else
 #define	BIG	2147483647
+#endif
 #define	LCASE	01
 #define	UCASE	02
 #define	SWAB	04

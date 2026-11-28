@@ -1,18 +1,123 @@
-# The boot test's root file system, for tools/mkfs211.py: @B@ is the
-# build directory (the Makefile writes proto.build with it filled in).
-/		d 755 0 0
-/bin		d 755 0 0
-/bin/hello	f 755 0 0 @B@/hello
-/bin/systest	f 755 0 0 @B@/systest
-/dev		d 755 0 0
-/dev/console	c 622 0 0 0 0
-/dev/tty	c 666 0 0 2 0
-/dev/null	c 666 0 0 1 2
-/dev/mem	c 640 0 0 1 0
-/dev/kmem	c 640 0 0 1 1
-/dev/hd0a	b 640 0 0 1 0
-/dev/hd0b	b 640 0 0 1 1
-/etc		d 755 0 0
-/sbin		d 755 0 0
-/sbin/init	f 755 0 0 @B@/init
-/tmp		d 777 0 0
+# The root file system, for tools/mkfs211.py: @R@ is the build's root
+# tree (build/root, where the Makefile puts the programs) and @E@ the
+# top's etc/ (the Makefile writes proto.build with both filled in).
+/			d 755 0 0
+/bin			d 755 3 20
+/sbin			d 755 3 20
+/etc			d 755 0 0
+/dev			d 755 0 0
+/tmp			d 1777 0 0
+/mnt			d 755 0 0
+/usr			d 755 0 0
+/usr/bin		d 755 3 20
+/usr/ucb		d 755 3 20
+/usr/libexec		d 755 3 20
+/usr/sbin		d 755 3 20
+/usr/adm		d 755 0 0
+/usr/tmp		d 1777 0 0
+/var			d 755 0 0
+/var/run		d 755 0 0
+
+/dev/console		c 622 0 0 0 0
+/dev/tty		c 666 0 0 2 0
+/dev/mem		c 640 0 2 1 0
+/dev/kmem		c 640 0 2 1 1
+/dev/null		c 666 0 0 1 2
+/dev/hd0a		b 640 0 5 1 0
+/dev/hd0b		b 640 0 5 1 1
+
+/etc/passwd		f 644 0 0 @E@/passwd
+/etc/master.passwd	f 600 0 0 @E@/master.passwd
+/etc/group		f 644 0 0 @E@/group
+/etc/fstab		f 644 0 0 @E@/fstab
+/etc/ttys		f 644 0 0 @E@/ttys
+/etc/gettytab		f 644 0 0 @E@/gettytab
+/etc/shells		f 644 0 0 @E@/shells
+/etc/motd		f 644 0 0 @E@/motd
+/etc/rc			f 755 0 0 @E@/rc
+/etc/rc.local		f 755 0 0 @E@/rc.local
+/etc/syserrlst		f 644 0 0 @R@/etc/syserrlst
+/var/run/utmp		f 644 0 0 /dev/null
+/usr/adm/wtmp		f 644 0 0 /dev/null
+/usr/adm/lastlog	f 644 0 0 /dev/null
+
+/sbin/init		f 700 0 0 @R@/sbin/init
+/sbin/reboot		f 755 0 0 @R@/sbin/reboot
+/sbin/mknod		f 755 0 0 @R@/sbin/mknod
+/sbin/mkpasswd		f 755 0 0 @R@/sbin/mkpasswd
+/sbin/mount		f 755 0 0 @R@/sbin/mount
+/sbin/umount		f 755 0 0 @R@/sbin/umount
+/sbin/fsck		f 755 0 0 @R@/sbin/fsck
+/usr/sbin/update	f 755 0 0 @R@/usr/sbin/update
+/sbin/halt		h /sbin/reboot
+/usr/libexec/getty	f 755 0 0 @R@/usr/libexec/getty
+/bin/cat             f 755 3 20 @R@/bin/cat
+/bin/chgrp           f 755 3 20 @R@/bin/chgrp
+/bin/chmod           f 755 3 20 @R@/bin/chmod
+/bin/cmp             f 755 3 20 @R@/bin/cmp
+/bin/cp              f 755 3 20 @R@/bin/cp
+/bin/date            f 755 3 20 @R@/bin/date
+/bin/dd              f 755 3 20 @R@/bin/dd
+/bin/df              f 755 3 20 @R@/bin/df
+/bin/du              f 755 3 20 @R@/bin/du
+/bin/echo            f 755 3 20 @R@/bin/echo
+/bin/ed              f 755 3 20 @R@/bin/ed
+/bin/grep            f 755 3 20 @R@/bin/grep
+/bin/hello           f 755 3 20 @R@/bin/hello
+/bin/hostname        f 755 3 20 @R@/bin/hostname
+/bin/kill            f 755 3 20 @R@/bin/kill
+/bin/ln              f 755 3 20 @R@/bin/ln
+/bin/login           f 4755 0 20 @R@/bin/login
+/bin/ls              f 755 3 20 @R@/bin/ls
+/bin/mkdir           f 755 3 20 @R@/bin/mkdir
+/bin/mv              f 755 3 20 @R@/bin/mv
+/bin/nice            f 755 3 20 @R@/bin/nice
+/bin/od              f 755 3 20 @R@/bin/od
+/bin/pagesize        f 755 3 20 @R@/bin/pagesize
+/bin/pr              f 755 3 20 @R@/bin/pr
+/bin/pwd             f 755 3 20 @R@/bin/pwd
+/bin/rm              f 755 3 20 @R@/bin/rm
+/bin/rmdir           f 755 3 20 @R@/bin/rmdir
+/bin/sed             f 755 3 20 @R@/bin/sed
+/bin/sh              f 755 3 20 @R@/bin/sh
+/bin/stty            f 755 3 20 @R@/bin/stty
+/bin/sync            f 755 3 20 @R@/bin/sync
+/bin/systest         f 755 3 20 @R@/bin/systest
+/bin/tar             f 755 3 20 @R@/bin/tar
+/bin/tee             f 755 3 20 @R@/bin/tee
+/bin/test            f 755 3 20 @R@/bin/test
+/bin/time            f 755 3 20 @R@/bin/time
+/bin/who             f 755 3 20 @R@/bin/who
+/bin/[			h /bin/test
+/usr/bin/basename    f 755 3 20 @R@/usr/bin/basename
+/usr/bin/cal         f 755 3 20 @R@/usr/bin/cal
+/usr/bin/comm        f 755 3 20 @R@/usr/bin/comm
+/usr/bin/find        f 755 3 20 @R@/usr/bin/find
+/usr/bin/id          f 755 3 20 @R@/usr/bin/id
+/usr/bin/look        f 755 3 20 @R@/usr/bin/look
+/usr/bin/printf      f 755 3 20 @R@/usr/bin/printf
+/usr/bin/rev         f 755 3 20 @R@/usr/bin/rev
+/usr/bin/sleep       f 755 3 20 @R@/usr/bin/sleep
+/usr/bin/sort        f 755 3 20 @R@/usr/bin/sort
+/usr/bin/split       f 755 3 20 @R@/usr/bin/split
+/usr/bin/sum         f 755 3 20 @R@/usr/bin/sum
+/usr/bin/touch       f 755 3 20 @R@/usr/bin/touch
+/usr/bin/tr          f 755 3 20 @R@/usr/bin/tr
+/usr/bin/tsort       f 755 3 20 @R@/usr/bin/tsort
+/usr/bin/tty         f 755 3 20 @R@/usr/bin/tty
+/usr/bin/uname       f 755 3 20 @R@/usr/bin/uname
+/usr/bin/uniq        f 755 3 20 @R@/usr/bin/uniq
+/usr/bin/xargs       f 755 3 20 @R@/usr/bin/xargs
+/usr/ucb/expand      f 755 3 20 @R@/usr/ucb/expand
+/usr/ucb/fold        f 755 3 20 @R@/usr/ucb/fold
+/usr/ucb/head        f 755 3 20 @R@/usr/ucb/head
+/usr/ucb/printenv    f 755 3 20 @R@/usr/ucb/printenv
+/usr/ucb/strings     f 755 3 20 @R@/usr/ucb/strings
+/usr/ucb/tail        f 755 3 20 @R@/usr/ucb/tail
+/usr/ucb/unexpand    f 755 3 20 @R@/usr/ucb/unexpand
+/usr/ucb/wc          f 755 3 20 @R@/usr/ucb/wc
+/usr/ucb/yes         f 755 3 20 @R@/usr/ucb/yes
+/.profile		f 644 0 0 @E@/root/dot.profile
+/bin/expr		f 755 3 20 @R@/bin/expr
+/usr/adm/messages	f 644 0 0 /dev/null
+/usr/bin/mkerrlst	f 755 3 20 @R@/usr/bin/mkerrlst

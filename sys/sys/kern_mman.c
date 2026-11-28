@@ -47,10 +47,17 @@ sbrk()
 	if (estabur(u.u_tsize, n, u.u_ssize, 1, RO))
 		return;
 	expand(n, S_DATA);
-	/* set d to (new - old) */
-	d = n - u.u_dsize;
-	if (d > 0)
-		clear(u.u_procp->p_daddr + u.u_dsize, d);
+	/*
+	 * 286 port: the core above the break is not cleared as it is
+	 * given. It was cleared at exec, and has been the process's own
+	 * since: the whole 64K data segment is there from the start, and a
+	 * program can write above its break without a fault. The Bourne
+	 * shell does, as a matter of course: it grows its stack past the
+	 * break and counted on the PDP-11's fault to make it call sbrk
+	 * (bin/sh/fault.c), so by the time it does, what it is asking for
+	 * already holds its data. For the same reason fork() copies all
+	 * of the segment (vm286.c, dscopy()).
+	 */
 	u.u_dsize = n;
 }
 

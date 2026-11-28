@@ -1,0 +1,195 @@
+"""Boot the 286 kernel in QEMU with its console on a serial line, and
+either hand that line to the terminal or drive it from a script.
+
+usage: session.py --image KERNEL --hda DISK [-t SECONDS] [-k DIR]
+                  [-s SCRIPT] [--debug FILE]
+       session.py --image KERNEL --hda DISK -i
+
+The kernel (B286EXE) is booted from a floppy that run286.py's loader
+makes; DISK is the IDE disk holding the root file system.
+
+-i is interactive: the console is this terminal (QEMU's -serial
+mon:stdio), so the system can be used; Ctrl-A x leaves QEMU, Ctrl-A c
+its monitor.
+
+Otherwise SCRIPT says what to type and what to wait for, one step a
+line:
+
+    ? REGEX     wait until the console's output matches REGEX, searching
+                from the end of the last match
+    > TEXT      type TEXT and a carriage return
+    < TEXT      type TEXT alone
+    ^ X         type control-X alone (^ D is end of file, ^ ? is DEL)
+    # ...       a comment
+
+What the console printed is copied to stdout as it comes, with carriage
+returns removed. The exit status is the kernel's (isa-debug-exit: 0 after
+a clean halt), 1 if a wait timed out, or 124 if the whole run took more
+than -t seconds (default 60). --debug keeps what the kernel wrote to
+QEMU's debug console in FILE.
+"""
+import argparse
+import os
+import re
+import select
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import run286  # noqa: E402
+
+
+def qemu_cmd(img, hda, debug):
+    return ["qemu-system-i386", "-nodefaults", "-display", "none",
+            "-machine", "pc", "-fda", img, "-boot", "a", "-no-reboot",
+            "-device", "isa-debug-exit,iobase=0xf4,iosize=0x01",
+            "-debugcon", "file:" + debug,
+            "-drive", "file=%s,format=raw,if=ide" % os.path.abspath(hda)]
+
+
+def parse(path):
+    steps = []
+    for n, line in enumerate(open(path), 1):
+        line = line.rstrip("\n")
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line.startswith("? "):
+            steps.append(("expect", re.compile(line[2:]), n))
+        elif line.startswith("> "):
+            steps.append(("send", line[2:], n))
+        elif line == ">":
+            steps.append(("send", "", n))
+        elif line.startswith("< "):
+            steps.append(("ctrl", line[2:], n))
+        elif line == "^ ?":
+            steps.append(("ctrl", "\177", n))
+        elif line.startswith("^ ") and len(line) == 3:
+            steps.append(("ctrl", chr(ord(line[2].upper()) & 0x1f), n))
+        else:
+            sys.exit("session: %s:%d: not ? or >" % (path, n))
+    return steps
+
+
+class Console:
+    def __init__(self, proc, deadline):
+        self.p = proc
+        self.deadline = deadline
+        self.buf = ""
+        self.pos = 0
+
+    def pump(self, wait):
+        """Read what there is, waiting up to wait seconds; False at EOF."""
+        r, _, _ = select.select([self.p.stdout], [], [], wait)
+        if not r:
+            return True
+        data = os.read(self.p.stdout.fileno(), 4096)
+        if not data:
+            return False
+        text = data.decode("latin-1").replace("\r", "")
+        sys.stdout.write(text)
+        sys.stdout.flush()
+        self.buf += text
+        return True
+
+    def expect(self, rx, timeout):
+        end = min(time.time() + timeout, self.deadline)
+        while True:
+            m = rx.search(self.buf, self.pos)
+            if m:
+                self.pos = m.end()
+                return True
+            left = end - time.time()
+            if left <= 0 or not self.pump(min(left, 0.5)):
+                m = rx.search(self.buf, self.pos)
+                if m:
+                    self.pos = m.end()
+                    return True
+                return False
+
+    def send(self, text, cr=True):
+        # a character at a time, as a person types: the console's line
+        # discipline echoes each one
+        for c in text + ("\r" if cr else ""):
+            self.p.stdin.write(c.encode("latin-1"))
+            self.p.stdin.flush()
+            time.sleep(0.002)
+            self.pump(0)
+
+
+def scripted(cmd, steps, total, step_timeout):
+    deadline = time.time() + total
+    p = subprocess.Popen(cmd + ["-serial", "stdio"], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    con = Console(p, deadline)
+    status = 0
+    try:
+        for kind, arg, n in steps:
+            if kind == "send":
+                con.send(arg)
+            elif kind == "ctrl":
+                con.send(arg, cr=False)
+            elif not con.expect(arg, step_timeout):
+                sys.stdout.write("\nsession: line %d: timed out waiting "
+                                 "for /%s/\n" % (n, arg.pattern))
+                status = 1
+                break
+        if status == 0:
+            # the script has run: let the system finish, halting
+            while time.time() < deadline and p.poll() is None:
+                if not con.pump(0.2):
+                    break
+            try:
+                p.wait(timeout=max(1, deadline - time.time()))
+            except subprocess.TimeoutExpired:
+                pass
+            if p.poll() is None:
+                sys.stdout.write("\nsession: timed out\n")
+                return 124
+            rc = p.returncode
+            if rc % 2 == 0:
+                sys.stdout.write("\nsession: qemu exited %d\n" % rc)
+                return 125
+            return rc >> 1
+        return status
+    finally:
+        if p.poll() is None:
+            p.kill()
+        p.wait()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--image", required=True)
+    ap.add_argument("--hda", required=True)
+    ap.add_argument("-t", type=float, default=60)
+    ap.add_argument("-w", type=float, default=30,
+                    help="seconds a single wait may take")
+    ap.add_argument("-k")
+    ap.add_argument("-s")
+    ap.add_argument("-i", action="store_true")
+    ap.add_argument("--debug")
+    a = ap.parse_args()
+    if a.i == bool(a.s):
+        ap.error("one of -i and -s")
+    work = a.k or tempfile.mkdtemp(prefix="session.")
+    os.makedirs(work, exist_ok=True)
+    try:
+        img = run286.build_image(os.path.abspath(a.image), work)
+        debug = os.path.abspath(a.debug) if a.debug else \
+            os.path.join(work, "debug.txt")
+        cmd = qemu_cmd(img, a.hda, debug)
+        if a.i:
+            print("session: Ctrl-A x leaves QEMU", file=sys.stderr)
+            return subprocess.call(cmd + ["-serial", "mon:stdio"])
+        return scripted(cmd, parse(a.s), a.t, a.w)
+    finally:
+        if not a.k:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -13,7 +13,9 @@
  * #endif
  */
 	/* location of the parser text file */
+#ifndef PARSER		/* 286 port: the host's build gives its own */
 # define PARSER "/usr/share/misc/yaccpar"
+#endif
 
 	/* basic size of the Yacc implementation */
 /* # define HUGE */

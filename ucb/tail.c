@@ -34,7 +34,7 @@ static char sccsid[] = "@(#)tail.c	5.2.1 (2.11BSD GTE) 1/1/94";
 #include	<sys/file.h>
 #include	<errno.h>
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define LBIN 16385
 #else
 #define LBIN 32769

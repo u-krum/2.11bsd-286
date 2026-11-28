@@ -294,6 +294,52 @@ def common_definition(work):
     return 0
 
 
+def archives(work):
+    """Archive members are linked when, and only when, something wants them:
+    a member another pulled-in member needs (a chain), one that defines a
+    common (as upstream's ld did), whatever order the files come in, and
+    not one nothing refers to. ld's map says which were linked."""
+    srcs = {
+        "main": "\textern\t_a\n\tglobal\t_start\n"
+                "_start:\tcall\t_a\n\tret\n",
+        "a": "\textern\t_b, _cv\n\tglobal\t_a\n"
+             "_a:\tcall\t_b\n\tmov\tax,[_cv]\n\tret\n",
+        "b": "\tglobal\t_b\n_b:\tret\n",
+        "c": "\tglobal\t_c\n_c:\tret\n",
+        "d": "\tglobal\t_d\n_d:\tret\n"
+             "\tsection\t.bss\n\tcommon\t_cv 2:2\n",
+    }
+    objs = {}
+    for n, body in srcs.items():
+        src = os.path.join(work, "ar_%s.s" % n)
+        with open(src, "w") as f:
+            f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n" + body)
+        objs[n] = os.path.join(work, "ar_%s.o" % n)
+        run([AS, "-o", objs[n], src])
+    lib = os.path.join(work, "lib.a")
+    if os.path.exists(lib):
+        os.unlink(lib)
+    run(["ar", "rcS", lib, objs["d"], objs["c"], objs["b"], objs["a"]])
+    bad = 0
+    for order in ([lib, objs["main"]], [objs["main"], lib]):
+        out = os.path.join(work, "ar_prog")
+        mapf = os.path.join(work, "ar_prog.map")
+        r = subprocess.run([LD, "-f", "flat", "-o", out, "-m", mapf] + order,
+                           capture_output=True, text=True)
+        if r.returncode:
+            print("FAIL archives: %s" % r.stderr.strip())
+            bad += 1
+            continue
+        syms = set(l.split()[-1] for l in open(mapf) if ":" in l.split()[0])
+        want = {"_a", "_b", "_d"}
+        if not want <= syms or "_c" in syms:
+            print("FAIL archives (%s first): linked %s"
+                  % ("archive" if order[0] == lib else "object",
+                     sorted(syms & {"_a", "_b", "_c", "_d"})))
+            bad += 1
+    return bad
+
+
 def main():
     global verbose
     verbose = "-v" in sys.argv[1:]
@@ -341,6 +387,7 @@ def main():
         bad += segments(work)
         bad += bridge_boot(work)
         bad += common_definition(work)
+        bad += archives(work)
         print("%d failures" % bad)
         return 1 if bad else 0
     finally:

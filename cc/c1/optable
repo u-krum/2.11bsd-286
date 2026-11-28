@@ -2581,7 +2581,9 @@ cc60:
 /* & as in "if ((a&b) == 0)": test */
 cc81:
 %al,rl
+%al,rul
 %aul,rl
+%aul,rul
 	test	A1+,A2+
 	X0
 	test	A1,A2
@@ -2589,8 +2591,10 @@ cc81:
 
 %nl,rl
 %nl,al
+%nl,aul
 %nul,rl
 %nul,al
+%nul,aul
 	F
 	test	R+,A2+
 	X0
@@ -2608,6 +2612,27 @@ cc81:
 	test	R,R1
 	X1
 
+%nl,c
+%nl,au
+%nul,c
+%nul,au
+	F
+	test	R,A2
+	X1
+
+%nl,nl
+%nl,nul
+%nul,nl
+%nul,nul
+	SS
+	F
+	>pop	bx
+	>pop	R1
+	test	R+,R1
+	X0
+	test	R,bx
+	X1
+
 %c,rw
 %c,aw
 	mov	bx,A1
@@ -2622,10 +2647,20 @@ cc81:
 	F
 	test	R,A2
 
+%n,aw
+	F
+	test	R,A2
+
 %n,e
 	F
 	S1
 	test	R,R1
+
+%n,n
+	SS
+	F
+	>pop	bx
+	test	R,bx
 
 %{
 /*

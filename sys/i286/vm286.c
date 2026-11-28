@@ -420,21 +420,16 @@ dsfree(p)
 }
 
 /*
- * Copy the parent's data segment to a child's: its data, and its stack
- * from the user's stack pointer up. What is between is free space no
- * program can rely on.
+ * Copy the parent's data segment to a child's: all of it. What is above
+ * the break is the process's own, and the Bourne shell keeps live data
+ * there (kern_mman.c, sbrk()), so the gap between the break and the
+ * stack is not free space.
  */
 dscopy(from, to)
 	struct proc *from;
 	memaddr to;
 {
-	register u_int s;
-
-	copy(from->p_daddr, to, from->p_dsize);
-	s = (u_int)u.u_ar0[RSP] >> 6;
-	if (s < from->p_dsize)
-		s = from->p_dsize;
-	copy(from->p_daddr + s, to + s, DSEG_CLICKS - s);
+	copy(from->p_daddr, to, DSEG_CLICKS);
 }
 
 /* -------------------------------------------------------------- u area */

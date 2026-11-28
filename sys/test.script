@@ -1,0 +1,99 @@
+# The boot test (make test): a session on the console, for
+# tools/run286/session.py. Each "?" is a regular expression the console's
+# output must match before the session goes on, so a wrong answer is a
+# timeout and a failure. See session.py for the syntax.
+#
+# The system comes up single-user, as 2.11BSD does when booted with no
+# flags: init runs a root shell on the console.
+? \n# $
+
+# The kernel's own test of fork, exec, pipes, signals and the clock.
+> systest
+? systest: all passed\n# $
+
+# The shell: variables, arithmetic through expr, a loop, command
+# substitution, here documents, case and test.
+> x=3; while [ $x -gt 0 ]; do echo -n "$x "; x=`expr $x - 1`; done; echo end
+? 3 2 1 end\n# $
+> cat <<EOF
+> home is $HOME
+> EOF
+? home is /\n# $
+> case abc in a*) echo matched;; *) echo no;; esac; test -d /etc && echo dir
+? matched\ndir\n# $
+> sh -c 'exit 3'; echo status $?
+? status 3\n# $
+
+# Files: make, copy, move, link, compare, list.
+> mkdir /tmp/t; cd /tmp/t; echo hello > a; cp a b; mv b c; ln c d; ls
+? a +c +d\n# $
+> ls -l d | sed 's/ .*//'; cat a c d | wc -l; cmp a d && echo same
+? -rw-r-----\n *3\nsame\n# $
+
+# Filters, through pipes.
+> printf "b\na\nc\na\n" > l; sort l | uniq -c | tr '\012' ' '; echo
+? 2 a +1 b +1 c \n# $
+> tr a-z A-Z < l | head -2 | tr '\012' ' '; tail -1 l
+? B A a\n# $
+> grep -n a l | tr '\012' ' '; sed 's/a/X/' l | tr '\012' ' '; echo
+? 2:a 4:a b X c X \n# $
+> od -c a | head -1; dd if=a of=e bs=2 2>&1 | tail -1
+? 0000000 +h +e +l +l +o +\\n\n3\+0 records out\n# $
+
+# The editor.
+> ed - l
+> 2d
+> w
+> q
+? \n# $
+> cat l | tr '\012' ' '; echo
+? b c a \n# $
+
+# Archives and searching.
+> cd /tmp; tar cf t.tar t; tar tf t.tar | sort | tr '\012' ' '; echo
+? t/ t/a t/c linked to t/d t/d t/e t/l \n# $
+> find /tmp/t -name 'a*' -print; ls /tmp/t | xargs echo
+? /tmp/t/a\na c d e l\n# $
+> rm -r /tmp/t /tmp/t.tar; ls /tmp | wc -l
+? \n *0\n# $
+
+# After all that, the file system is consistent: fsck finds nothing to
+# fix (anything it found would stop it at a question).
+> sync; fsck /dev/hd0a
+? Phase 5 - Check Free List\n[0-9]+ files, [0-9]+ used, [0-9]+ free\n# $
+
+# Messages come from /etc/syserrlst, which the host wrote; the real
+# mkerrlst writes the same file here.
+> cat /nonexistent; mkerrlst -o /tmp/errlst && cmp /tmp/errlst /etc/syserrlst && echo errlst same
+? /nonexistent: No such file or directory\nerrlst same\n# $
+
+# Everything else a user reaches for.
+> expr 6 \* 7; basename /usr/bin/sort; printf "%d %s %5.2f|\n" 42 hi 3.14159
+? 42\nsort\n42 hi  3.14\|\n# $
+> uname -m; id; tty; cal 2 2000 | tail -2 | head -1
+? i286\nuid=0\(root\) gid=0\(wheel\)[^\n]*\n/dev/console\n27 28 29\n# $
+> df | tail -1 | sed 's/ .*//'; du -s /etc | wc -l
+? \nroot\n *1\n# $
+
+# An interrupt from the keyboard ends what is running, not the shell.
+> sleep 30
+^ C
+? \n# $
+> echo still here
+? still here\n# $
+
+# End of file on the console ends single-user: /etc/rc runs, builds the
+# password data base the first time, and init starts getty.
+^ D
+? building the password data base
+? standard daemons: update\.
+? login: $
+> root
+? \n# $
+> who | sed 's/ .*//'; tty
+? root\n/dev/console\n# $
+
+# halt syncs the disks and stops the machine, which ends QEMU.
+> halt
+? syncing disks... done
+? halted

@@ -1,41 +1,261 @@
-# The programs on the boot test's root file system, built with the port's
-# own compiler, assembler and linker as 0411 executables (ld -f aout).
+# The 286's userland: the headers (/usr/include), libc, and 2.11BSD's
+# programs, built with the port's own compiler, assembler and linker
+# (../cc/cc286) as 0411 executables, and the proto file that
+# tools/mkfs211.py makes the root file system from.
+#
+#	make			everything: build/root is the tree, proto.build
+#				the proto
+#	make libc		build/lib/libc.a and crt0.o
+#
+# Upstream's sources are used as they are where they are: ../include,
+# ../lib/libc, ../bin, ../sbin, ../ucb, ../usr.bin, ../libexec, ../etc.
+# What the 286 adds or replaces is in ../lib/libc/i286.
 
 ROOT = ..
-CPP = $(ROOT)/cc/cpp/cpp
-C0 = $(ROOT)/cc/c0/c0
-C1 = $(ROOT)/cc/c1/c1
-AS = $(ROOT)/cc/as/as
-LD = $(ROOT)/cc/ld/ld
+TOP = $(abspath $(ROOT))
 B = build
-LIBOBJ = $(B)/sys.o $(B)/long.o
-PROGS = $(B)/init $(B)/hello $(B)/systest
+# Everything is rebuilt when the compiler or any header changes.
+DRIVER = $(ROOT)/cc/cc286 $(ROOT)/cc/cpp/cpp $(ROOT)/cc/c0/c0 \
+	$(ROOT)/cc/c1/c1 $(ROOT)/cc/as/as
+CC = LIB286=$(abspath $(B)) $(TOP)/cc/cc286
+AS = $(ROOT)/cc/as/as
+AR = ar
+INC = $(B)/include
+LIBC = $(B)/lib/libc.a
+CRT0 = $(B)/lib/crt0.o
+R = $(B)/root
+L = $(ROOT)/lib/libc
+M = $(L)/i286
 
-all: $(PROGS) proto.build
+all: libc programs proto.build
 
-$(B):
-	@mkdir -p $@
+# ------------------------------------------------------------ /usr/include
 
-$(B)/%.o: %.c | $(B)
-	$(CPP) -P $< $(B)/$*.i
-	$(C0) $(B)/$*.i $(B)/$*.1 $(B)/$*.2
-	$(C1) $(B)/$*.1 $(B)/$*.2 $(B)/$*.s
-	$(AS) -o $@ $(B)/$*.s
+# As upstream's include/Makefile installs it: sys is the kernel's headers,
+# machine the 286's, and errno.h, signal.h and syslog.h are sys's.
+$(INC)/.made: $(wildcard $(ROOT)/include/*.h $(ROOT)/sys/h/*.h \
+		$(ROOT)/sys/i286/*.h)
+	@mkdir -p $(INC)
+	@for f in $(abspath $(wildcard $(ROOT)/include/*.h)); do \
+		ln -sfn $$f $(INC)/; done
+	@for d in arpa protocols; do \
+		ln -sfn $(TOP)/include/$$d $(INC)/$$d; done
+	@for f in errno.h signal.h syslog.h; do \
+		ln -sfn sys/$$f $(INC)/$$f; done
+	@rm -f $(INC)/sys $(INC)/machine
+	@ln -s $(TOP)/sys/h $(INC)/sys
+	@ln -s $(TOP)/sys/i286 $(INC)/machine
+	@touch $@
 
-$(B)/%.o: %.s | $(B)
+# ------------------------------------------------------------------- libc
+
+# Upstream's C, from the lists in each directory's Makefile; gen's C
+# versions of what the PDP-11 had in assembly (the VAX's list); and
+# pdp/gen's two C files.
+GEN = abort alarm atoi atol calloc closedir crypt ctime ctype_ daemon \
+	devname disklabel err execvp fakcu fstab gcvt getenv getgrent \
+	getgrgid getgrnam getlogin getgrouplist gethostname getpagesize \
+	getpass getpwent getloadavg getmntinfo getttyent getttynam \
+	getusershell getwd initgroups isatty malloc mktemp ndbm opendir \
+	perror popen psignal qsort random readdir regex scandir seekdir \
+	setmode sethostname setenv siglist signal siginterrupt sigsetops \
+	sleep strcasecmp strftime swab sysctl syslog system syserrlst \
+	telldir time timezone ttyname ttyslot ualarm usleep valloc strdup \
+	uname wait wait3 waitpid \
+	abs bcmp bcopy bzero fabs ffs frexp index insque remque rindex \
+	strcat strcmp strcpy strlen strncat strncmp strncpy
+PDPGEN = atof ecvt
+STDIO = clrerr doscan exit fdopen filbuf findiop flsbuf fopen fprintf \
+	fread freopen fseek ftell fwrite getchar getw printf putchar putw \
+	rew scanf setbuf setbuffer setvbuf sprintf strout ungetc vfprintf \
+	vprintf vsprintf fgetc fgets fputc fputs gets puts
+STDLIB = getopt getsubopt strtol strtoul
+STRING = strcspn strerror strpbrk strsep strspn strstr strtok
+COMPAT41 = ftime gtty nice pause rand stty times utime
+COMPAT43 = creat gethostid sethostid setregid setreuid setrgid setruid \
+	sigcompat
+COMPATSYS5 = memccpy memchr memcmp memcpy memset strchr strrchr tmpnam
+
+# The 286's: the system call stubs, generated (mksys.sh) and written,
+# setjmp, alloca, modf and ldexp, printf's engine, and the compiler's
+# helpers.
+SYSS = $(wildcard $(M)/sys/*.s)
+MDS = $(M)/gen/setjmp.s $(M)/gen/alloca.s
+MDC = $(M)/gen/modf.c $(M)/stdio/doprnt.c
+
+LO = $(B)/libc
+COBJS = $(GEN:%=$(LO)/gen/%.o) $(PDPGEN:%=$(LO)/pdp/gen/%.o) \
+	$(STDIO:%=$(LO)/stdio/%.o) $(STDLIB:%=$(LO)/stdlib/%.o) \
+	$(STRING:%=$(LO)/string/%.o) $(COMPAT41:%=$(LO)/compat-4.1/%.o) \
+	$(COMPAT43:%=$(LO)/compat-43/%.o) \
+	$(COMPATSYS5:%=$(LO)/compat-sys5/%.o) \
+	$(MDC:$(M)/%.c=$(LO)/i286/%.o)
+SOBJS = $(SYSS:$(M)/%.s=$(LO)/i286/%.o) $(MDS:$(M)/%.s=$(LO)/i286/%.o) \
+	$(LO)/long.o $(LO)/float.o
+
+libc: $(LIBC) $(CRT0) $(LIBUTIL) $(LIBERRLST)
+
+$(LO)/%.o: $(L)/%.c $(INC)/.made $(DRIVER)
+	@mkdir -p $(dir $@)
+	$(CC) -c -o $@ $<
+
+$(LO)/i286/%.o: $(M)/%.s
+	@mkdir -p $(dir $@)
 	$(AS) -o $@ $<
 
-$(B)/long.o: $(ROOT)/cc/lib286/long.s | $(B)
+$(LO)/gensys/.made: $(M)/sys/mksys.sh $(ROOT)/include/syscall.h
+	@mkdir -p $(LO)/gensys
+	sh $(M)/sys/mksys.sh $(ROOT)/include/syscall.h $(LO)/gensys
+	@for f in $(LO)/gensys/*.s; do \
+		$(AS) -o $${f%.s}.o $$f || exit 1; done
+	@touch $@
+
+$(LO)/long.o: $(ROOT)/cc/lib286/long.s
+	@mkdir -p $(dir $@)
 	$(AS) -o $@ $<
 
-$(B)/%: $(B)/crt0.o $(B)/%.o $(LIBOBJ)
-	$(LD) -f aout -e _start -o $@ $(B)/crt0.o $(B)/$*.o $(LIBOBJ)
+$(LO)/float.o: $(ROOT)/cc/lib286/float.s
+	@mkdir -p $(dir $@)
+	$(AS) -o $@ $<
 
-proto.build: proto $(PROGS)
-	sed 's|@B@|$(abspath $(B))|' proto > $@
+$(LIBC): $(COBJS) $(SOBJS) $(LO)/gensys/.made
+	@mkdir -p $(dir $@)
+	rm -f $@
+	$(AR) rcS $@ $(COBJS) $(SOBJS) $(LO)/gensys/*.o
+
+# libutil, upstream's usr.lib/libutil: login(), logout(), logwtmp().
+UTIL = login logout logwtmp dkcksum
+LIBUTIL = $(B)/lib/libutil.a
+UOBJS = $(UTIL:%=$(B)/libutil/%.o)
+
+$(B)/libutil/%.o: $(ROOT)/usr.lib/libutil/%.c $(INC)/.made $(DRIVER)
+	@mkdir -p $(dir $@)
+	$(CC) -I$(ROOT)/usr.lib/libutil -c -o $@ $<
+
+$(LIBUTIL): $(UOBJS)
+	@mkdir -p $(dir $@)
+	rm -f $@
+	$(AR) rcS $@ $(UOBJS)
+
+# liberrlst, upstream's usr.lib/liberrlst: sys_errlist[], which only
+# mkerrlst links with; everything else reads /etc/syserrlst.
+LIBERRLST = $(B)/lib/liberrlst.a
+
+$(B)/liberrlst/errlst.o: $(ROOT)/usr.lib/liberrlst/errlst.c $(INC)/.made $(DRIVER)
+	@mkdir -p $(dir $@)
+	$(CC) -c -o $@ $<
+
+$(LIBERRLST): $(B)/liberrlst/errlst.o
+	@mkdir -p $(dir $@)
+	rm -f $@
+	$(AR) rcS $@ $(B)/liberrlst/errlst.o
+
+$(CRT0): $(M)/csu/crt0.s
+	@mkdir -p $(dir $@)
+	$(AS) -o $@ $<
+
+# --------------------------------------------------------------- programs
+
+# Upstream's yacc, built for the host as cpp, c0 and c1 are, for the
+# programs written in it; its parser skeleton is read where it is.
+YACC = $(B)/host/yacc
+YACCDIR = $(ROOT)/usr.bin/yacc
+HOSTCC = cc
+HOSTCFLAGS = -O2 -std=gnu89 -fwrapv -fsigned-char -w \
+	-Wno-int-conversion -Wno-return-mismatch \
+	-Wno-incompatible-pointer-types -Wno-implicit-function-declaration \
+	-Wno-implicit-int
+
+$(YACC): $(wildcard $(YACCDIR)/y?.c) $(YACCDIR)/dextern $(YACCDIR)/files
+	@mkdir -p $(dir $@)
+	$(HOSTCC) $(HOSTCFLAGS) -DPARSER='"$(abspath $(YACCDIR))/yaccpar"' \
+		-o $@ $(wildcard $(YACCDIR)/y?.c)
+
+$(ROOT)/user/$(B)/gen/%.c: $(ROOT)/bin/%.y $(YACC)
+	@mkdir -p $(B)/gen/$*.tmp
+	cd $(B)/gen/$*.tmp && $(abspath $(YACC)) $(abspath $<)
+	mv $(B)/gen/$*.tmp/y.tab.c $@
+	rmdir $(B)/gen/$*.tmp
+
+# Each program is NAME:DIR:SOURCES[:LIBS], installed at DIR/NAME on the
+# root; SOURCES are relative to the top of the tree, LIBS are -lname.
+PROGS = \
+	cat:bin:bin/cat.c echo:bin:bin/echo.c cp:bin:bin/cp.c \
+	mv:bin:bin/mv.c rm:bin:bin/rm.c ln:bin:bin/ln.c \
+	mkdir:bin:bin/mkdir.c rmdir:bin:bin/rmdir.c pwd:bin:bin/pwd.c \
+	chmod:bin:bin/chmod.c chgrp:bin:bin/chgrp.c date:bin:bin/date.c \
+	sync:bin:bin/sync.c kill:bin:bin/kill.c ed:bin:bin/ed.c \
+	grep:bin:bin/grep.c od:bin:bin/od.c df:bin:bin/df.c \
+	du:bin:bin/du.c dd:bin:bin/dd.c cmp:bin:bin/cmp.c tee:bin:bin/tee.c \
+	time:bin:bin/time.c pr:bin:bin/pr.c who:bin:bin/who.c \
+	nice:bin:bin/nice.c tar:bin:bin/tar.c pagesize:bin:bin/pagesize.c \
+	expr:bin:user/build/gen/expr.c \
+	hostname:bin:bin/hostname/hostname.c \
+	ls:bin:bin/ls/ls.c,bin/ls/stat_flags.c \
+	test:bin:bin/test/test.c,bin/test/operators.c \
+	stty:bin:bin/stty/stty.c \
+	sed:bin:bin/sed/sed0.c,bin/sed/sed1.c \
+	login:bin:bin/login/login.c:-lutil \
+	sh:bin:bin/sh/args.c,bin/sh/blok.c,bin/sh/builtin.c,bin/sh/cmd.c,bin/sh/ctype.c,bin/sh/error.c,bin/sh/expand.c,bin/sh/fault.c,bin/sh/io.c,bin/sh/macro.c,bin/sh/main.c,bin/sh/msg.c,bin/sh/name.c,bin/sh/print.c,bin/sh/service.c,bin/sh/setbrk.c,bin/sh/stak.c,bin/sh/string.c,bin/sh/word.c,bin/sh/xec.c \
+	init:sbin:sbin/init/init.c reboot:sbin:sbin/reboot/reboot.c \
+	mknod:sbin:sbin/mknod/mknod.c mkpasswd:sbin:sbin/mkpasswd/mkpasswd.c \
+	mount:sbin:sbin/mount/mount.c,sbin/mount/getmntopts.c,sbin/mount/mount_ufs.c \
+	umount:sbin:sbin/umount/umount.c \
+	fsck:sbin:sbin/fsck/dir.c,sbin/fsck/inode.c,sbin/fsck/main.c,sbin/fsck/pass1.c,sbin/fsck/pass1b.c,sbin/fsck/pass2.c,sbin/fsck/pass3.c,sbin/fsck/pass4.c,sbin/fsck/pass5.c,sbin/fsck/setup.c,sbin/fsck/utilities.c \
+	update:usr/sbin:usr.sbin/update/update.c \
+	head:usr/ucb:ucb/head.c tail:usr/ucb:ucb/tail.c wc:usr/ucb:ucb/wc.c \
+	printenv:usr/ucb:ucb/printenv.c yes:usr/ucb:ucb/yes.c \
+	strings:usr/ucb:ucb/strings.c expand:usr/ucb:ucb/expand.c \
+	unexpand:usr/ucb:ucb/unexpand.c fold:usr/ucb:ucb/fold.c \
+	basename:usr/bin:usr.bin/basename.c cal:usr/bin:usr.bin/cal.c \
+	comm:usr/bin:usr.bin/comm.c rev:usr/bin:usr.bin/rev.c \
+	sleep:usr/bin:usr.bin/sleep.c sort:usr/bin:usr.bin/sort.c \
+	split:usr/bin:usr.bin/split.c sum:usr/bin:usr.bin/sum.c \
+	touch:usr/bin:usr.bin/touch.c tr:usr/bin:usr.bin/tr.c \
+	tty:usr/bin:usr.bin/tty.c uniq:usr/bin:usr.bin/uniq.c \
+	tsort:usr/bin:usr.bin/tsort.c look:usr/bin:usr.bin/look.c \
+	find:usr/bin:usr.bin/find/find.c xargs:usr/bin:usr.bin/xargs/xargs.c \
+	printf:usr/bin:usr.bin/printf/printf.c \
+	uname:usr/bin:usr.bin/uname/uname.c id:usr/bin:usr.bin/id/id.c \
+	mkerrlst:usr/bin:usr.bin/mkerrlst/mkerrlst.c:-lerrlst \
+	getty:usr/libexec:libexec/getty/main.c,libexec/getty/init.c,libexec/getty/subr.c,libexec/getty/gettytab.c,libexec/getty/get_date.c \
+	hello:bin:user/hello.c systest:bin:user/systest.c
+
+pname = $(word 1,$(subst :, ,$(1)))
+pdir = $(word 2,$(subst :, ,$(1)))
+psrcs = $(subst $(comma), ,$(word 3,$(subst :, ,$(1))))
+plibs = $(subst $(comma), ,$(word 4,$(subst :, ,$(1))))
+comma := ,
+PROGPATHS = $(foreach p,$(PROGS),$(R)/$(call pdir,$(p))/$(call pname,$(p)))
+
+programs: $(PROGPATHS)
+
+# A program's objects are build/obj/NAME/*.o; each source is compiled
+# with -I its own directory, as upstream's Makefiles did by running cc
+# there.
+define prog
+$(R)/$(call pdir,$(1))/$(call pname,$(1)): $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $(LIBC) $(CRT0) $(LIBUTIL) $(LIBERRLST)
+	@mkdir -p $$(dir $$@)
+	$(CC) -o $$@ $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $(call plibs,$(1))
+$(foreach s,$(call psrcs,$(1)),
+$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o)): $(ROOT)/$(s) $(INC)/.made $(DRIVER)
+	@mkdir -p $$(dir $$@)
+	$(CC) -I$(ROOT)/$(dir $(s)) -c -o $$@ $(ROOT)/$(s)
+)
+endef
+$(foreach p,$(PROGS),$(eval $(call prog,$(p))))
+
+# ------------------------------------------------------------ the root
+
+# The error messages, as mkerrlst would write them on the 286.
+$(R)/etc/syserrlst: $(ROOT)/usr.lib/liberrlst/errlst.c $(ROOT)/tools/mkerrlst.py
+	@mkdir -p $(dir $@)
+	python3 -I $(ROOT)/tools/mkerrlst.py $< $@
+
+proto.build: proto $(PROGPATHS) $(R)/etc/syserrlst
+	sed 's|@R@|$(abspath $(R))|g; s|@E@|$(TOP)/etc|g' proto > $@
 
 clean:
 	rm -rf $(B) proto.build
 
-.PHONY: all clean
-.PRECIOUS: $(B)/%.o
+.PHONY: all libc programs clean

@@ -360,7 +360,7 @@ runcom(oldhowto)
 	return (1);
 }
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 int	merge();
 #endif
 struct	sigvec	mvec = { merge, sigmask(SIGTERM), 0 };

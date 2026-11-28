@@ -104,6 +104,7 @@ cnopen(dev, flag)
 		ttychars(tp);
 		tp->t_state = TS_ISOPEN|TS_CARR_ON;
 		tp->t_flags = EVENP|ECHO|XTABS|CRMOD;
+		tp->t_ispeed = tp->t_ospeed = B9600;	/* cninit()'s */
 	}
 	if ((tp->t_state & TS_XCLUDE) && u.u_uid != 0)
 		return (EBUSY);
@@ -186,9 +187,16 @@ cnstart(tp)
 	s = spltty();
 	if (tp->t_state & (TS_TIMEOUT|TS_BUSY|TS_TTSTOP))
 		goto out;
+	/*
+	 * The line is 8 bits and no parity, to a terminal that takes 8, so
+	 * the eighth bit goes only when the tty asks for 8-bit output.
+	 * Otherwise it is parity: getty computes even parity for its own
+	 * output, and writes it in raw mode, for the 7-bit terminals of the
+	 * PDP-11's day.
+	 */
 	while (tp->t_outq.c_cc) {
 		c = getc(&tp->t_outq);
-		cnout(c & ((tp->t_flags & (RAW|LITOUT)) ? 0xff : 0x7f));
+		cnout(c & ((tp->t_flags & (LITOUT|PASS8)) ? 0xff : 0x7f));
 	}
 	ttyowake(tp);
 out:

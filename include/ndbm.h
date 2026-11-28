@@ -10,7 +10,7 @@
  * Hashed key data base library.
  */
 #define PBLKSIZ 1024
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define DBLKSIZ 512
 #else
 #define DBLKSIZ 4096

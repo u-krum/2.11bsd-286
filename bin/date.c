@@ -228,6 +228,18 @@ gtime(ap)
 	return(0);
 }
 
+#ifdef i286
+/*
+ * 286 port: there is no networking, so no time daemon to tell; the date
+ * is set on this machine only.
+ */
+static
+netsettime(ntv)
+	struct timeval ntv;
+{
+	return (0);
+}
+#else
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netdb.h>
@@ -364,3 +376,4 @@ bad:
 	retval = 2;
 	return (0);
 }
+#endif /* i286 */

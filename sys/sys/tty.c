@@ -924,7 +924,7 @@ ttyinput(c, tp)
 		if (tp->t_rawq.c_cc > TTYHOG) {
 			if (tp->t_outq.c_cc < TTHIWAT(tp) &&
 			    tp->t_line == NTTYDISC)
-				(void) ttyoutput(CTRL('g'), tp);	/* 286 port: BUG-34 */
+				(void) ttyoutput(CTRL(g), tp);
 		} else if (putc(c, &tp->t_rawq) == 0) {
 			ttwakeup(tp);
 			ttyecho(c, tp);
@@ -993,7 +993,7 @@ ttyinput(c, tp)
 	 */
 	if (tp->t_rawq.c_cc+tp->t_canq.c_cc >= TTYHOG) {
 		if (tp->t_line == NTTYDISC)
-			(void) ttyoutput(CTRL('g'), tp);	/* 286 port: BUG-34 */
+			(void) ttyoutput(CTRL(g), tp);
 		goto endcase;
 	}
 

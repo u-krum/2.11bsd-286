@@ -256,6 +256,24 @@ data, each padded to an even size. It is for the user model, one code
 and one data segment; the data starts at offset 0 of its segment, as on
 the PDP-11, and the program's text at offset 0 of its own.
 
+`ld` defines the classic ends for a program that refers to them and does
+not define them itself: `_etext`, the end of code segment 0; `_edata`,
+the end of the initialized data; and `_end`, the end of the bss and
+commons, which is where `sbrk` starts the break.
+
+## 7. Archives
+
+An argument that begins `!<arch>` is an archive in the common format, as
+the host's `ar` and 2.11BSD's write it: 60-byte member headers, BSD's
+`#1/len` long names and GNU's `name/` ones, and members padded to an
+even offset. A `__.SYMDEF` member (a ranlib index) is skipped: `ld` finds
+what a member defines by reading it. A member is linked if it defines a
+global, or a common, that a linked object refers to and nothing linked
+defines; that is repeated until no more members are wanted, so archives
+may come anywhere on the command line and in any order, and need no
+index or `lorder`. A linked member is an object like any other, named
+`archive(member)` in messages. `cc/ld/test/ldtest.py` checks the choice.
+
 
 `-f flat` writes the segments as separate files, for a loader that only
 needs them contiguous — the test harness boots `OUT.text` at one segment

@@ -276,7 +276,7 @@ the saved context) above the context itself, and resumes the process at
 the trampoline with the handler's address in `ax`. The trampoline calls
 `ax`, then makes `sigreturn` with the context's address, which restores
 every register and flag (and refuses a context that would set IOPL or
-NT). `user/sys.s` is the reference for all of this.
+NT). `lib/libc/i286/sys/sigaction.s` is the reference for all of this.
 
 The gate, the trap handler, and libc's wrappers are the only places that
 know this convention. User code and kernel syscall bodies continue to use

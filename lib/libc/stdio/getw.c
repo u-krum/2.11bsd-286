@@ -19,7 +19,7 @@ register FILE *iop;
 	return(w);
 }
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 long
 getlw(iop)
 register FILE *iop;

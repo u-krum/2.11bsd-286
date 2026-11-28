@@ -132,8 +132,9 @@ clkstart()
 }
 
 /*
- * The time of day from the AT's clock, which keeps local time; 0 if it
- * is not running.
+ * The time of day from the AT's clock, which keeps Greenwich time (as
+ * QEMU's does unless told otherwise, and as 4.4BSD on the PC assumed);
+ * 0 if it is not running.
  */
 static
 bcd(reg)
@@ -179,7 +180,6 @@ toyclk()
 	}
 	days += day - 1;
 	t = days * 86400L + hour * 3600L + min * 60L + sec;
-	t += tz.tz_minuteswest * 60L;		/* local time to GMT */
 	return (t);
 }
 

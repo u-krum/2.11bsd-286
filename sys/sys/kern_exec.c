@@ -475,7 +475,14 @@ getxfile(ip, ep, nargc, uid, gid)
 		startc = btoc(ep->a_data);	/* clear BSS only */
 		if (startc != 0)
 			startc--;
-		numc = ds - startc;
+		/*
+		 * 286 port: and everything above it, to the stack. The data
+		 * segment is all of 64K (vm286.c), so what is above the
+		 * break is the process's from here on: sbrk() does not
+		 * clear it, and fork() copies it (sbrk() in kern_mman.c
+		 * says why).
+		 */
+		numc = DSEG_CLICKS - startc;
 		clear(u.u_procp->p_daddr + startc, numc);
 	}
 	expand(ss, S_STACK);

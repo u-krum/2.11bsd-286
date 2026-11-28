@@ -113,11 +113,14 @@ build/gen/%.o: build/gen/%.c $(GEN) $(HEADERS) build/include
 
 build/include:
 	@mkdir -p build/include
-	@ln -sfn ../../h build/include/sys
-	@ln -sfn ../../i286 build/include/machine
+	@rm -f build/include/sys build/include/machine
+	@ln -s ../../h build/include/sys
+	@ln -s ../../i286 build/include/machine
 
 # The root file system (../user builds what goes in it), on a disk with
-# partition a the root and b swap (i286/hd.c's fixed layout).
+# partition a the root and b swap (i286/hd.c's fixed layout). The root
+# is made new when anything in it changes; the disk keeps what the
+# system writes to it (make disk starts it again).
 $(ROOTFS): userland
 	python3 -I $(ROOT)/tools/mkfs211.py $@ 4096 512 ../user/proto.build
 
@@ -128,17 +131,30 @@ $(DISK): $(ROOTFS)
 	dd if=/dev/zero of=$@ bs=512 count=16384 2>/dev/null
 	dd if=$(ROOTFS) of=$@ conv=notrunc 2>/dev/null
 
-# Boot it in QEMU, and check that init ran and the system came down cleanly.
-boot: $(KERNEL) $(DISK)
-	python3 -I $(ROOT)/tools/run286/run286.py -t 30 --image $(KERNEL) \
-		--hda $(DISK) > build/boot.out; echo "exit $$?" >> build/boot.out
-	cat build/boot.out
+disk:
+	rm -f $(DISK)
+	$(MAKE) $(DISK)
 
-test: boot
-	@grep -q '^init: running' build/boot.out || \
-		{ echo "FAIL: init did not run"; exit 1; }
-	@grep -q '^halted' build/boot.out || \
-		{ echo "FAIL: the system did not halt"; exit 1; }
+# Boot it with its console on this terminal: single-user first, as
+# 2.11BSD comes up; end of file (control-D) goes multi-user, where root
+# has no password. Ctrl-A x leaves QEMU.
+run: $(KERNEL) $(DISK)
+	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
+		--hda $(DISK) -i
+
+# The boot test: a fresh copy of the root, and the session test.script
+# describes, on the console; every answer it expects must come.
+TESTDISK = build/test.raw
+
+test: $(KERNEL) $(ROOTFS) test.script
+	dd if=/dev/zero of=$(TESTDISK) bs=512 count=16384 2>/dev/null
+	dd if=$(ROOTFS) of=$(TESTDISK) conv=notrunc 2>/dev/null
+	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
+		--hda $(TESTDISK) -s test.script -t 240 -w 30 \
+		--debug build/test.debug > build/test.out; \
+		status=$$?; cat build/test.out; \
+		[ $$status = 0 ] || { echo "FAIL: boot test, exit $$status"; \
+		exit 1; }
 	@echo "boot test passed"
 
 sweep: $(GEN)
@@ -147,5 +163,5 @@ sweep: $(GEN)
 clean:
 	rm -rf build
 
-.PHONY: all test boot kernel objects config sweep userland \
+.PHONY: all test run disk kernel objects config sweep userland \
 	header-smoke header-deps clean

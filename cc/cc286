@@ -1,0 +1,122 @@
+#!/bin/sh
+#
+# cc286 - the C compiler driver for 286 programs, on the host: what
+# 2.11BSD's bin/cc.c does, with the port's cpp, c0, c1, as and ld.
+#
+#	cc286 [-c] [-S] [-E] [-o out] [-Dname[=def]] [-Uname] [-Idir]
+#	      [-w] [-O] [-m map] file.c|file.s|file.o|lib.a... [-lname]
+#
+# i286 is predefined, as 2.11BSD's cc predefines pdp11: upstream's
+# "#ifdef pdp11" mostly means a machine with 16-bit ints and a 64K data
+# space, and the port says "|| defined(i286)" where that is so.
+#
+# A .c file goes through cpp, c0, c1 and as; a .s file through as. Without
+# -c, -S or -E the objects are linked after crt0.o into a 0411 executable
+# (ld -f aout), with libc.a last. -lname is libname.a in the library
+# directory. -O is accepted and ignored: c1 always optimises.
+#
+# The include and library directories are those of the userland build,
+# $LIB286 (default: user/build at the top of the tree): $LIB286/include
+# and $LIB286/lib.
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+CPP=$ROOT/cc/cpp/cpp
+C0=$ROOT/cc/c0/c0
+C1=$ROOT/cc/c1/c1
+AS=$ROOT/cc/as/as
+LD=$ROOT/cc/ld/ld
+LIB286=${LIB286:-$ROOT/user/build}
+INC=$LIB286/include
+LIBDIR=$LIB286/lib
+
+mode=link
+out=
+cppflags=-Di286
+c0flags=
+map=
+inputs=
+libs=
+nostd=
+tmp=${TMPDIR:-/tmp}/cc286.$$
+trap 'rm -f $tmp.*' 0 1 2 15
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-c)	mode=obj ;;
+	-S)	mode=asm ;;
+	-E)	mode=cpp ;;
+	-o)	shift; out=$1 ;;
+	-D*|-U*|-I*)
+		cppflags="$cppflags '$1'" ;;
+	-w)	c0flags=-w ;;
+	-O*|-g|-s|-n|-i|-X|-x)
+		;;
+	-m)	shift; map=$1 ;;
+	-nostdlib)
+		nostd=1 ;;
+	-l*)	libs="$libs $LIBDIR/lib${1#-l}.a" ;;
+	-*)	echo "cc286: unknown option $1" >&2; exit 2 ;;
+	*)	inputs="$inputs $1" ;;
+	esac
+	shift
+done
+
+[ -n "$inputs" ] || { echo "usage: cc286 [-c|-S|-E] [-o out] file..." >&2; exit 2; }
+
+status=0
+objs=
+
+for f in $inputs; do
+	case "$f" in
+	*.c)
+		b=$(basename "$f" .c)
+		if [ $mode = cpp ]; then
+			eval $CPP $cppflags "-I$INC" '"$f"' || status=1
+			continue
+		fi
+		eval $CPP -P $cppflags "-I$INC" '"$f"' $tmp.i || { status=1; continue; }
+		$C0 $tmp.i $tmp.1 $tmp.2 $c0flags || { status=1; continue; }
+		if [ $mode = asm ]; then
+			s=${out:-$b.s}
+		else
+			s=$tmp.s
+		fi
+		$C1 $tmp.1 $tmp.2 $s || { status=1; continue; }
+		[ $mode = asm ] && continue
+		if [ $mode = obj ]; then
+			o=${out:-$b.o}
+		else
+			o=$tmp.$b.o
+		fi
+		$AS -o $o $s || { status=1; continue; }
+		objs="$objs $o"
+		;;
+	*.s)
+		b=$(basename "$f" .s)
+		[ $mode = asm ] || [ $mode = cpp ] && continue
+		if [ $mode = obj ]; then
+			o=${out:-$b.o}
+		else
+			o=$tmp.$b.o
+		fi
+		$AS -o $o "$f" || { status=1; continue; }
+		objs="$objs $o"
+		;;
+	*)
+		objs="$objs $f" ;;
+	esac
+done
+
+[ $status = 0 ] || exit $status
+[ $mode = link ] || exit 0
+
+if [ -n "$nostd" ]; then
+	start=
+	std=
+else
+	start=$LIBDIR/crt0.o
+	std=$LIBDIR/libc.a
+fi
+mapopt=
+[ -n "$map" ] && mapopt="-m $map"
+exec $LD -f aout -e _start -o "${out:-a.out}" $mapopt $start $objs $libs $std

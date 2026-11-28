@@ -302,7 +302,7 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen)
 
 	switch (name[0]) {
 	case HW_MACHINE:
-		return (sysctl_rdstring(oldp, oldlenp, newp, "pdp11"));
+		return (sysctl_rdstring(oldp, oldlenp, newp, "i286"));	/* 286 port */
 	case HW_MODEL:
 		return (sysctl_rdstring(oldp, oldlenp, newp,
 				cpu2str(c,sizeof (c))));

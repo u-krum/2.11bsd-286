@@ -89,12 +89,13 @@ layer does not compile at all.
 | | |
 |---|---|
 | cpp, c0, c1, as, ld, lib286 | done for user programs; `make -C cc test` passes |
-| operator coverage | 36,174 generated cases agree with the PDP-11, through both toolchains |
-| kernel | boots in QEMU: mounts its root, runs `/sbin/init` from it in ring 3, which forks, execs, pipes, catches signals and halts; `make -C sys test` |
+| operator coverage | 38,290 generated cases agree with the PDP-11, through both toolchains |
+| kernel | boots in QEMU to 2.11BSD's init, single-user and multi-user; `make -C sys test` drives a session on its console (`sys/test.script`), `make -C sys run` gives the console to the terminal |
 | kernel machine layer | `sys/i286`: locore, descriptor tables, traps and system calls, the u-area switch, process memory, console (serial and debug port, keyboard), clock, IDE disk, `/dev/mem` |
 | multi-segment linking | selectors, stubs that keep every register, function pointers as segment-0 addresses, B286EXE boot done |
-| user programs | `ld -f aout` (0411); `user/`: a crt0, system call stubs, and the boot test's programs |
-| libc, real userland, self-hosting | not started |
+| libc | upstream's, with `lib/libc/i286` for the 286: startup, system call stubs, setjmp, printf's engine; `ld` reads archives |
+| userland | upstream's Bourne shell, init, getty, login, and some 60 commands, in `bin`, `sbin`, `ucb`, `usr.bin`, `usr.sbin`, `libexec`; `user/` builds them and the root (docs/USERLAND.md) |
+| self-hosting | not started |
 
 ---
 
@@ -360,9 +361,10 @@ Smaller C. Each step is a boot test.
   1.7's `label_t`. Gate: process 1 runs a program from the root.
 - [x] **4.6 Signals**: `kern_sig.c`, `sendsig` and the signal trampoline,
   with 1.7's decision about the floating-point state.
-- [ ] **4.7 The tty layer** (the console is a tty and init writes to it;
-  the gate, a shell prompt, waits for libc and a shell): `tty.c`, `tty_subr.c`, `tty_tty.c`,
+- [x] **4.7 The tty layer**: `tty.c`, `tty_subr.c`, `tty_tty.c`,
   `tty_conf.c`, behind the console and keyboard. Gate: a shell prompt.
+  The boot test types at it: erase and kill, an interrupt that ends a
+  `sleep` and not the shell, end of file, getty and login.
 - [ ] **4.8 The rest of what upstream configures** (all of it compiles
   and links; little is exercised beyond what `user/systest.c` checks): `kern_time.c`,
   `kern_resource.c`, `kern_prot*.c`, `kern_acct.c`, `kern_sysctl.c`,
@@ -395,19 +397,48 @@ Smaller C. Each step is a boot test.
 
 PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
 
-- [ ] **5.1 libc**: `old-bsd-port/ref/2.11bsd/lib/libc` (`gen`, `stdio`,
-  `stdlib`, `string`, `pdp` for the assembly). The PDP-11 assembly in
-  `lib/libc/pdp` is rewritten for the 286, and the system call stubs to
-  1.6's interface. `printf`'s floating-point formatting needs a way to
-  be chosen now that `fltused` is not referenced (ABI §8).
-- [x] **5.2 The startup file and `a.out`** (`ld -f aout`, `user/crt0.s`,
-  and the stubs in `user/sys.s`, which libc's `pdp/sys` replaces): how the kernel's `exec`
-  loads a user program (the earlier port's `bsd/tools/mkaout.py` and
-  `userbuild.py` are hints), and a `crt0`.
+- [x] **5.1 libc**: upstream's `gen`, `stdio`, `stdlib`, `string` and
+  `compat-*`, with `lib/libc/i286` in place of `pdp` (docs/USERLAND.md).
+  `printf` always formats floating point. Not built: `nlist` and
+  `nsym` (they read PDP-11 a.out symbol tables), `net`, `inet`, `ns`.
+- [x] **5.2 The startup file and `a.out`**: `ld -f aout`,
+  `lib/libc/i286/csu/crt0.s`.
+- [x] **5.4 A userland to use**: the Bourne shell, init, getty, login,
+  mkpasswd, fsck, update and the everyday commands, on a root
+  `user/Makefile` makes; single-user and multi-user, as 2.11BSD comes up.
+- [ ] **5.5 More of the userland**, each as a verbatim import and a port
+  commit, added to `user/Makefile` and `user/proto`: termcap and
+  curses (`usr.lib/libtermlib`, `libcurses`), then `more`, `vi` (`ucb/ex`,
+  overlaid on the PDP-11, so it may need splitting or a diet), `csh`;
+  `ps`, `w` and `dmesg`, which read the kernel's memory by symbol and so
+  need an `nlist` for the B286EXE image, and the image on the root;
+  `awk`, `make`, `diff`; `newfs`, `mkfs`, `mount` of a second disk.
+- [ ] **5.6 The floating-point state across a signal** (ABI §8 says
+  the kernel saves the helpers' 100 bytes, `fltstate` to
+  `fltstate_end`, in the signal frame; `sendsig` does not yet). Needs
+  the a.out header to say where they are, or a fixed place.
 - [ ] **5.3 The tools themselves on the 286**: cpp, c0, c1, as and ld
   are host-built K&R C so that they can be built by this compiler; build
   them for the 286 and run them there. The goal of the project is a
   2.11BSD that builds itself.
+
+### What the userland taught, for what comes next
+
+- **`exit` does not end an interactive 2.11BSD shell**, on the PDP-11
+  either (checked there): end of file does. The boot test leaves
+  single-user with control-D.
+- **The Bourne shell writes above its break** and relied on a fault to
+  grow it. The kernel keeps what is above the break as the process's
+  (USERLAND.md); a program that misbehaves the same way gets the same.
+- **Set the owner with the mode.** A setuid program is setuid to its
+  owner: login owned by bin ran as bin, and quietly could not read the
+  real password. `user/proto` gives each file upstream's owner.
+- **The kernel can trace a process's system calls** with a few lines in
+  `trap.c`'s `syscall()` (number, arguments, result, error, for a given
+  `u.u_comm`); it found the login problem in one run, after several
+  experiments on the program had only moved it about.
+- **Look for the PDP-11's word order** where a long meets an int:
+  USERLAND.md has the one case found (`dd`).
 
 ## Toolchain follow-ups that are not on the kernel's path
 

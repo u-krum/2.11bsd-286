@@ -38,6 +38,24 @@
 
 #include <sys/exec.h>
 
+#ifdef i286
+/*
+ * 286 port: there are no overlays (sys/exec.h), so no struct xexec, and
+ * every offset is a sum of the header's sizes. a_flag set means the
+ * relocation information is not there, which is how ld -f aout writes.
+ */
+#include <sys/types.h>
+
+#define	N_BADMAG(x) \
+	((x).a_magic!=A_MAGIC1 && (x).a_magic!=A_MAGIC2 && \
+	(x).a_magic!=A_MAGIC3)
+#define	N_TXTOFF(x)	((off_t)sizeof (struct exec))
+#define	N_DATOFF(x)	(N_TXTOFF(x) + (x).a_text)
+#define	N_TRELOC(x)	(N_DATOFF(x) + (x).a_data)
+#define	N_DRELOC(x)	(N_TRELOC(x) + ((x).a_flag ? 0 : (x).a_text))
+#define	N_SYMOFF(x)	(N_DRELOC(x) + ((x).a_flag ? 0 : (x).a_data))
+#define	N_STROFF(x)	(N_SYMOFF(x) + (x).a_syms)
+#else
 #define	N_BADMAG(x) \
 	(((x).a_magic)!=A_MAGIC1 && ((x).a_magic)!=A_MAGIC2 && \
 	((x).a_magic)!=A_MAGIC3 && ((x).a_magic)!=A_MAGIC4 && \
@@ -65,6 +83,8 @@ off_t	n_stroff(), n_symoff(), n_datoff(), n_dreloc(), n_treloc();
 #define	N_DATOFF(e) (n_datoff(&e))
 #define	N_DRELOC(e) (n_dreloc(&e))
 #define	N_TRELOC(e) (n_treloc(&e))
+
+#endif /* i286 */
 
 #define	_AOUT_INCLUDE_
 #include <nlist.h>

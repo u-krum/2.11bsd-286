@@ -43,7 +43,7 @@ char *s;
  * an older PDP-11 kernel.  Maybe it's still a bug in the current kernel.
  * We'll probably never know ...
  */
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #	define GRANULE 64
 #else
 #	define GRANULE 0

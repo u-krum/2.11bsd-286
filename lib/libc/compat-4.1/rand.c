@@ -18,7 +18,7 @@ unsigned x;
 
 rand()
 {
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 	return(((randx = randx * 1103515245 + 12345)>>16) & 0x7fff);
 #else
 	return((randx = randx * 1103515245 + 12345) & 0x7fffffff);

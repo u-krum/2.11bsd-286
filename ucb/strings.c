@@ -22,7 +22,13 @@ static char sccsid[] = "@(#)strings.c	5.1.2 (2.11BSD GTE) 2/25/94";
  * strings
  */
 
+#ifdef i286
+struct	exec	header;		/* 286 port: no overlays, so no xexec */
+#define	HDR	header
+#else
 struct	xexec header;
+#define	HDR	header.e
+#endif
 
 char	*infile = "Standard input";
 int	oflg;
@@ -75,13 +81,13 @@ main(argc, argv)
 		fseek(stdin, (long) 0, L_SET);
 		if (asdata ||
 		    fread((char *)&header, sizeof header, 1, stdin) != 1 || 
-		    N_BADMAG(header.e)) {
+		    N_BADMAG(HDR)) {
 			fseek(stdin, (long) 0, L_SET);
 			find((long) 100000000L);
 			continue;
 		}
-		fseek(stdin, (long) N_DATOFF(header), L_SET);
-		find((long) header.e.a_data);
+		fseek(stdin, (long) N_DATOFF(HDR), L_SET);
+		find((long) HDR.a_data);
 	} while (argc > 0);
 }
 

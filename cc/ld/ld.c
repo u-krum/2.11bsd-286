@@ -198,40 +198,22 @@ long off;
 	return (strtab + off);
 }
 
-static void readobj(name)
+/*
+ * Parse the object in buf (size bytes) into o. 0 if it is not one.
+ */
+static int parseobj(o, name, buf, size)
+struct obj *o;
 char *name;
+unsigned char *buf;
+long size;
 {
-	FILE *f;
-	long size;
-	unsigned char *buf;
 	long symoff, reloff, stroff;
 	int nsec, nsym, nrel, i;
-	struct obj *o;
 
-	f = fopen(name, "rb");
-	if (f == NULL) {
-		err2("cannot open ", name);
-		return;
-	}
-	fseek(f, 0, 2);
-	size = ftell(f);
-	fseek(f, 0, 0);
-	buf = (unsigned char *)xmalloc(size + 1);
-	if (fread(buf, 1, size, f) != (unsigned)size) {
-		err2("cannot read ", name);
-		fclose(f);
-		return;
-	}
-	fclose(f);
 	if (size < 32 || memcmp(buf, "B286", 4) != 0) {
 		err2("not a BSD286 object: ", name);
-		return;
+		return (0);
 	}
-	if (nobj == MAXOBJ) {
-		error("too many objects");
-		return;
-	}
-	o = &objs[nobj++];
 	o->name = savestr(name);
 	o->seg = 0;
 	nsec = get16(buf + 8);
@@ -287,6 +269,166 @@ char *name;
 		o->rel[i].type = p[8];
 		o->rel[i].sec = p[9];
 	}
+	return (1);
+}
+
+/*
+ * Archives: the common "!<arch>" format, as the host's ar and 2.11BSD's
+ * write it, with BSD's "#1/len" long names and GNU's "name/". A member
+ * is linked if it defines a global some linked object refers to and
+ * nothing defines yet (a common counts, as it did for upstream's ld), and so on until no more are wanted (loadarchives),
+ * so the archives may come in any order on the command line.
+ */
+#define MAXAMEM	1024
+#define ARMAG	"!<arch>\n"
+#define SARMAG	8
+#define ARHDR	60
+
+static struct obj amems[MAXAMEM];
+static int namem;
+static char aused[MAXAMEM];
+
+static void readarchive(name, buf, size)
+char *name;
+unsigned char *buf;
+long size;
+{
+	long off, msize;
+	unsigned char *h, *m;
+	char mname[256], full[512];
+	int i, nl;
+
+	off = SARMAG;
+	while (off + ARHDR <= size) {
+		h = buf + off;
+		if (h[58] != '`' || h[59] != '\n') {
+			err2("bad archive member header in ", name);
+			return;
+		}
+		msize = strtol((char *)h + 48, NULL, 10);
+		m = h + ARHDR;
+		if (memcmp(h, "#1/", 3) == 0) {
+			nl = (int)strtol((char *)h + 3, NULL, 10);
+			if (nl > 255)
+				nl = 255;
+			memcpy(mname, m, nl);
+			mname[nl] = 0;
+			m += nl;
+			msize -= nl;
+		} else {
+			memcpy(mname, h, 16);
+			mname[16] = 0;
+			for (i = 15; i >= 0 && (mname[i] == ' ' ||
+			    mname[i] == '/'); i--)
+				mname[i] = 0;
+		}
+		if (off + ARHDR + strtol((char *)h + 48, NULL, 10) > size) {
+			err2("truncated archive ", name);
+			return;
+		}
+		if (mname[0] && strncmp(mname, "__.SYMDEF", 9) != 0) {
+			if (namem == MAXAMEM) {
+				error("too many archive members");
+				return;
+			}
+			sprintf(full, "%s(%s)", name, mname);
+			if (parseobj(&amems[namem], full, m, msize))
+				namem++;
+		}
+		off += ARHDR + strtol((char *)h + 48, NULL, 10);
+		if (off & 1)
+			off++;
+	}
+}
+
+static int definedg(name)
+char *name;
+{
+	int i, k;
+
+	for (i = 0; i < nobj; i++)
+		for (k = 0; k < objs[i].nsym; k++)
+			if (objs[i].sym[k].bind && objs[i].sym[k].sec != 0 &&
+			    strcmp(objs[i].sym[k].name, name) == 0)
+				return (1);
+	return (0);
+}
+
+static int wanted(name)
+char *name;
+{
+	int i, k;
+
+	for (i = 0; i < nobj; i++)
+		for (k = 0; k < objs[i].nsym; k++)
+			if (objs[i].sym[k].sec == 0 &&
+			    strcmp(objs[i].sym[k].name, name) == 0)
+				return (!definedg(name));
+	return (0);
+}
+
+static void loadarchives()
+{
+	int i, k, more;
+	struct obj *a;
+
+	do {
+		more = 0;
+		for (i = 0; i < namem; i++) {
+			if (aused[i])
+				continue;
+			a = &amems[i];
+			for (k = 0; k < a->nsym; k++)
+				if (a->sym[k].bind && (a->sym[k].sec > 0 ||
+				    a->sym[k].sec == -2) &&
+				    wanted(a->sym[k].name))
+					break;
+			if (k == a->nsym)
+				continue;
+			if (nobj == MAXOBJ) {
+				error("too many objects");
+				return;
+			}
+			objs[nobj++] = *a;
+			aused[i] = 1;
+			more = 1;
+		}
+	} while (more);
+}
+
+static void readobj(name)
+char *name;
+{
+	FILE *f;
+	long size;
+	unsigned char *buf;
+
+	f = fopen(name, "rb");
+	if (f == NULL) {
+		err2("cannot open ", name);
+		return;
+	}
+	fseek(f, 0, 2);
+	size = ftell(f);
+	fseek(f, 0, 0);
+	buf = (unsigned char *)xmalloc(size + 1);
+	if (fread(buf, 1, size, f) != (unsigned)size) {
+		err2("cannot read ", name);
+		fclose(f);
+		return;
+	}
+	fclose(f);
+	if (size >= SARMAG && memcmp(buf, ARMAG, SARMAG) == 0) {
+		readarchive(name, buf, size);
+		free((char *)buf);
+		return;
+	}
+	if (nobj == MAXOBJ) {
+		error("too many objects");
+		return;
+	}
+	if (parseobj(&objs[nobj], name, buf, size))
+		nobj++;
 	free((char *)buf);
 }
 
@@ -1115,7 +1257,7 @@ static void usage()
 {
 	fprintf(stderr, "usage: ld [-o out] [-f flat|image|aout] [-m map] [-T recipe]"
 			" [-e entry] [-l loadbase] [-S selector-base]"
-			" [-v] obj...\n");
+			" [-v] obj|archive...\n");
 	exit(2);
 }
 
@@ -1151,6 +1293,7 @@ char **argv;
 		else
 			readobj(argv[i]);
 	}
+	loadarchives();
 	if (nobj == 0)
 		usage();
 	if (selectorbase > 0xffff || (selectorbase >= 0 &&
@@ -1262,6 +1405,17 @@ char **argv;
 	for (j = 0; j < nseg; j++)
 		if (segs[j].type == 0)
 			segs[j].filelen = segs[j].len;
+	/*
+	 * The classic ends, for a program that asks for them: _etext of
+	 * code segment 0, and _edata and _end of the data segment (sbrk's
+	 * first break is _end).
+	 */
+	if (findg("_etext") == NULL)
+		defgenerated("_etext", 0, segs[0].len);
+	if (findg("_edata") == NULL)
+		defgenerated("_edata", dataseg, segs[dataseg].filelen);
+	if (findg("_end") == NULL)
+		defgenerated("_end", dataseg, segs[dataseg].len);
 
 	for (i = 0; i < nobj; i++) {
 		struct obj *ob;

@@ -16,7 +16,7 @@ register FILE *iop;
 	return(ferror(iop));
 }
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 putlw(w, iop)
 long w;
 register FILE *iop;

@@ -8,7 +8,7 @@ static	char *sccsid = "@(#)sort.c	4.11 (Berkeley) 6/3/86";
 #define	L	1024
 #define	N	7
 #define	C	20
-#ifndef pdp11
+#if !defined(pdp11) && !defined(i286)
 #define	MEM	(128*2048)
 #else
 #define	MEM	(16*2048)

@@ -1,0 +1,139 @@
+# The userland
+
+What runs above the kernel: the headers, libc, the programs, and the root
+file system they are put on. Everything here is 2.11BSD's (patch level
+431), imported verbatim in a commit of its own and changed after, so
+`git log -p` on any upstream file shows exactly what the port did to it.
+This file says what was changed and why, by class.
+
+## Where it comes from
+
+| here | upstream | what |
+|---|---|---|
+| `include/` | the distribution's installed `/usr/include` (`file6.tar.gz`) | the headers programs include |
+| `lib/libc/` | `lib/libc` | libc: `gen`, `stdio`, `stdlib`, `string`, the three `compat-*` directories, and `pdp/` for reference |
+| `lib/libc/i286/` | (new) | the 286's part of libc, in place of `pdp/` |
+| `bin/`, `sbin/`, `ucb/`, `usr.bin/`, `usr.sbin/`, `libexec/` | the same | the programs the port builds |
+| `usr.lib/` | `usr.lib/libutil`, `liberrlst` | `login()` and `logwtmp()`; `sys_errlist[]` for mkerrlst |
+| `etc/` | `etc` | `/etc`, adapted to the 286 |
+
+`include/` is the installed headers and not the source tree's
+`include/`, which in the reference tree is older than the rest of it: its
+`syscall.h` is from 1994 and numbers the system calls differently from
+the patch 431 kernel, and it has no `stdlib.h`, `unistd.h`, `limits.h` or
+`errlst.h`, which 431's libc includes. The installed headers match the
+kernel and libc.
+
+`user/Makefile` builds it all with the port's compiler (`cc/cc286`,
+docs/TOOLCHAIN.md), and writes `user/proto.build`, from which
+`tools/mkfs211.py` makes the root file system (`sys/Makefile`).
+
+## libc's 286 part (`lib/libc/i286`)
+
+What upstream has in PDP-11 assembly, written again:
+
+- `csu/crt0.s`: the start. Sets `environ`, and `__progname` to the last
+  component of `argv[0]`, at address 0 of the data segment as upstream
+  keeps it (so no object is at the null pointer); calls `main`, then
+  `exit`. The common epilogue `cret` (docs/ABI.md section 4) is here.
+- `sys/`: the system call stubs, by docs/ABI.md section 8. `mksys.sh`
+  writes the ones upstream generates with `SYSCALL(name, kind)`, from the
+  same lists and `include/syscall.h`; the rest are written out: `cerror`
+  (and `errno`, a common), `_exit`, `fork` and `vfork` (the 286's vfork is
+  fork: every process has its own data segment), `pipe`, `brk` and
+  `sbrk` (starting from `_end`, which `ld` defines), the exec family,
+  `sigaction` with its trampoline, `sigreturn`, `ptrace`, `setlogin`.
+- `gen/setjmp.s`: `setjmp`/`longjmp` and `_setjmp`/`_longjmp`, with the
+  `jmp_buf` docs/ABI.md section 8 describes; `gen/alloca.s`; `gen/modf.c`,
+  `modf` and `ldexp` for IEEE doubles.
+- `stdio/doprnt.c`: printf's engine, in C (upstream's is
+  `pdp/stdio/doprnt.s`): upstream's conversions, with `D O X U` the long
+  forms (2.11BSD's `%X` is long hex), and the flags and `*` widths;
+  floating point always, through `ecvt`/`fcvt`.
+
+The `long` and floating-point helpers (`cc/lib286`) are members of
+`libc.a`, as `pdp/crt` was.
+
+## What the port changed in upstream's code, and why
+
+**`#ifdef pdp11` that means 16 bits.** 2.11BSD's cc predefines `pdp11`,
+and upstream code uses it for what is true of any machine with 16-bit
+ints and a 64K data space: a buffer that fits (`tail`, `sort`), a
+`printf` format for a 16-bit `ino_t` (`find`), `rand()`'s 15-bit result,
+`ndbm`'s 512-byte directory blocks, `malloc`'s granule, `valloc`, the
+long `getw`/`putw`. `cc286` predefines `i286`, and each such place says
+`#if defined(pdp11) || defined(i286)`. Places where `pdp11` means the
+PDP-11 itself (init's `autoconfig`, overlays, the PDP-11's word order)
+are left alone.
+
+**No networking.** The kernel is configured without INET, as a 2.11BSD
+without the network was: `socket` fails, and `connect`, `send` and the
+rest are `nosys`, which raises SIGSYS. `syslog()` takes its `pdp11` path,
+which was upstream's answer to the same thing: with no socket it writes
+to `/usr/adm/messages`, or the console. `date` does not offer the new
+time to a time daemon.
+
+**No overlays, so no `struct xexec`.** `include/a.out.h`'s offsets
+(`N_TXTOFF` and the rest) are sums of the header's sizes for the 286, and
+`strings` uses `struct exec`.
+
+**Word order.** A `long` is low word first on the 286 and high word first
+on the PDP-11, so code that passes a long where an int is declared gets
+the other word. On the PDP-11 that is a bug that works only when the high
+word happens to be the right int: `dd`'s `number(BIG)`, where the high
+word of 2147483647 is 32767. `dd`'s `BIG` is 32767 on the 286, which is
+what the PDP-11 saw. A search of every source built for a long constant
+over 32767 passed to a function found no other.
+
+**The tty's control characters.** The earlier port had changed
+`sys/h/ttychars.h` and `ttydefaults.h` to `CTRL(x) ((x)&037)`, for Smaller
+C; upstream's `('x'&037)` is back, which the port's cpp (2.11BSD's)
+expands, and which `stty` and the kernel's `tty_pty.c` rely on.
+
+**`/etc`.** `rc` is upstream's without what the port does not have
+(fsck at boot, quotas, networking and its daemons, accounting, savecore,
+cron), and it builds the password data base the first time it runs
+(below). `rc.local` starts nothing; `fstab` names `hd0a`; `motd` says
+what this is.
+
+## The root file system
+
+`user/proto` lists it: the directories, `/dev`, `/etc`, every program, and
+a few files the programs expect to find (`/var/run/utmp`,
+`/usr/adm/wtmp`, `lastlog`, `messages`). Owners and modes are upstream's
+install's: programs owned by bin, login setuid root.
+
+Two files 2.11BSD makes by running a program cannot be made that way,
+because the root is made on the host before anything runs:
+
+- **`/etc/syserrlst`**, the error messages, which `strerror` and `perror`
+  read rather than keeping them in every program's data. `tools/mkerrlst.py`
+  writes it as `mkerrlst(1)` would on the 286, from liberrlst's
+  `sys_errlist[]`; the boot test runs the real `mkerrlst` and compares.
+- **The password data base**, `/etc/passwd.dir` and `.pag`, which
+  `getpwnam` needs: without it libc reads `master.passwd` directly but
+  still takes the password field for an offset into it, so every
+  password is wrong. `/etc/rc` builds it with `mkpasswd` the first time
+  the system goes multi-user, as `vipw` does.
+
+## The process's memory, and the Bourne shell
+
+A 286 process has all of its 64K data segment from its first exec (the
+stack is at the top of it, docs/ABI.md section 1), and QEMU does not
+enforce segment limits, so a program can write above its break and
+nothing faults. The Bourne shell does that deliberately: it grows its
+stack area past the break and counted on the PDP-11's memory fault to
+make it call `sbrk` (`bin/sh/fault.c`). For it to work, the kernel treats
+what is above the break as the process's own: exec clears the whole
+segment, `sbrk` does not clear what it adds, and `fork` copies the whole
+segment (`sys/sys/kern_mman.c`, `sys/i286/vm286.c`).
+
+## What 2.11BSD does that may surprise
+
+- Booted with no flags, init comes up single-user. Control-D (end of
+  file) goes multi-user; `exit` does not end an interactive shell, here
+  or on the PDP-11.
+- 2.11BSD's `tr` has no `\n`: say `\012`. Its `date` has no `+format`.
+- The console line is 8 bits with no parity; getty writes even parity
+  for the terminals of its day, and the console driver drops the eighth
+  bit unless the tty is in 8-bit mode (`LITOUT` or `PASS8`).

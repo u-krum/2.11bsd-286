@@ -18,6 +18,14 @@ file.c ──cpp──> file.i ──c0──> file.1, file.2 ──c1──> fi
 | `as` | `cc/as` | the assembler: nasm's subset in, a BSD286 object out | **done** for the language c1 and the runtime use |
 | `ld` | `cc/ld` | the linker: objects in, a flat pair of files or an image out | **done** for one code segment; the kernel's several segments are next |
 
+For a program, `cc/cc286` is the driver, as 2.11BSD's `cc` is: it runs
+the passes over each `.c`, `as` over each `.s`, and links the objects after
+the userland's `crt0.o` with its `libc.a` (from `user/build/lib`, which
+`make -C user libc` makes), into a 0411 executable. It takes `-c`, `-S`,
+`-E`, `-o`, `-D`, `-U`, `-I`, `-lname` and `-m map`, and predefines
+`i286`, as the PDP-11's `cc` predefines `pdp11`. Yacc programs go through
+upstream's yacc, built for the host (`user/Makefile`).
+
 ## Building it
 
 ```
@@ -44,7 +52,7 @@ real inputs the port uses:
 | `cc/lib286/test/fptest.py` | every floating-point helper in `float.s`, on generated cases | the host's IEEE arithmetic |
 | `cc/tests286/run.sh` | what each test program prints and its exit status | what the same program did on a PDP-11 |
 | `tools/kernsweep.py` | a kernel tree's sources through `cpp`, `c0`, `c1` and `as` | that they compile at all: a measure, not a test |
-| `sys`'s `make test` | the kernel booted in QEMU from a root `tools/mkfs211.py` makes of `user/`'s programs | what `user/init.c` and `user/systest.c` say they saw: exec, fork, wait, pipes, signals, preemption, and a clean halt |
+| `sys`'s `make test` | the system booted in QEMU from a root `tools/mkfs211.py` makes of the userland, its console driven by `sys/test.script` | every answer the script waits for: `user/systest.c`'s checks of exec, fork, wait, pipes, signals and preemption; the shell and the commands; an fsck of the root; multi-user, a login, and a clean halt |
 
 `tools/kaddr.py` names the kernel function a code address is in, from
 `ld`'s map; the kernel's trap report and its stack dumps give addresses.

@@ -34,9 +34,9 @@ against what it is expected to do:
 | `as` | `cc/as` | the port's assembler: the nasm subset c1 writes, out to a BSD286 object |
 | `ld` | `cc/ld` | the port's linker: one code segment and a 0411 executable for programs; several code segments for the kernel, with generated stubs between them |
 | runtime | `cc/lib286` | `long` multiply and divide, and IEEE floating point in software |
-| kernel | `sys` | boots in QEMU from its own root file system and runs `/sbin/init` in user mode: fork, exec, wait, pipes, signals, preemption, sync and halt |
-| user programs | `user` | a crt0, system call stubs, and the boot test's init and programs |
-| libc, userland | | not started |
+| kernel | `sys` | boots in QEMU from its own root file system to 2.11BSD's init, single-user and multi-user |
+| libc | `lib/libc` | upstream's, with the 286's startup, system call stubs, `setjmp`, `printf` engine and float helpers in `lib/libc/i286` |
+| userland | `bin`, `sbin`, `ucb`, `usr.bin`, `usr.sbin`, `libexec`, `etc` | upstream's: the Bourne shell, init, getty and login, and some 60 commands (ls, cp, ed, sed, grep, sort, tar, find, fsck, ...); `user/` builds them and the root file system |
 | self-hosting | | not started |
 
 The kernel work builds on an earlier attempt, the separate repository
@@ -55,8 +55,17 @@ On macOS with Homebrew:
 brew install nasm qemu x86_64-elf-binutils open-simh
 make -C cc          # cpp, c0, c1, as, ld
 make -C cc test     # every test
-make -C sys test    # build the kernel and a root disk, and boot it
+make -C sys test    # build the kernel, libc, the userland and a root disk,
+                    # and boot it through a scripted session
+make -C sys run     # boot it with its console on this terminal
 ```
+
+`make -C sys run` comes up single-user, as 2.11BSD does when booted with
+no flags: a root shell on the console. Control-D there runs `/etc/rc` and
+goes multi-user, to getty's `login:`; root has no password. `halt` syncs
+the disk and ends QEMU; so does Ctrl-A x, without the sync. The disk,
+`sys/build/hd.raw`, keeps what is written to it; `make -C sys disk`
+starts it again from the built root.
 
 `make -C cc test` runs:
 
@@ -66,9 +75,15 @@ make -C sys test    # build the kernel and a root disk, and boot it
 - every floating-point helper against the host's IEEE arithmetic;
 - the 286 test programs in QEMU, built once through nasm and GNU ld and
   once through the port's own `as` and `ld`, each time compared with what
-  the PDP-11 printed: ten written by hand, and some 36,000 generated
+  the PDP-11 printed: ten written by hand, and some 38,000 generated
   cases (`cc/tests286/genops.py`) covering every operator, type and
   operand shape c1 has a code table for.
+
+`make -C sys test` boots the system and drives its console from
+`sys/test.script`: the kernel's own test program, the shell, files,
+filters, the editor, tar and find, an fsck of the root afterwards, an
+interrupt from the keyboard, then multi-user, a login, and halt. Every
+answer the script waits for must come.
 
 The tests that need the PDP-11 (cpp's, and regenerating
 `cc/tests286/expect`) need the reference system set up as
@@ -84,11 +99,19 @@ cc/            the compiler, assembler, linker and runtime; cc/Makefile builds t
   lib286       the runtime: long.s, float.s
   tests286     programs run in QEMU, with the PDP-11's output as expected
 sys/           the kernel: 2.11BSD's sys/sys and sys/h, and i286, the machine layer
-user/          the programs on the boot test's root file system
+include/       2.11BSD's /usr/include (the installed one, from the distribution)
+lib/libc/      2.11BSD's libc; i286/ is the 286's part of it
+bin/ sbin/ ucb/ usr.bin/ usr.sbin/ usr.lib/ libexec/ etc/
+               2.11BSD's programs, libraries and /etc, those the port builds
+user/          builds the userland and the root file system's proto;
+               hello.c and systest.c are the kernel's test programs
 docs/          what the parts must agree on
 tools/
   pdp11        the 2.11BSD reference system in SIMH, and how to drive it
-  run286       boot 16-bit code in QEMU and capture what it prints
+  run286       boot 16-bit code in QEMU and capture what it prints;
+               session.py, the system with its console on a terminal or a script
+  mkfs211.py   a 2.11BSD file system made on the host, from a proto file
+  mkerrlst.py  /etc/syserrlst, the error messages, as mkerrlst would write it
   c0compare.py, c1compare.py   a pass on the host against the same pass on the PDP-11
   argorder.py  calls whose result may depend on argument order
 ref/pdp11/     the reference system's disks (not committed)
@@ -103,6 +126,8 @@ ref/pdp11/     the reference system's disks (not committed)
   format, and how the linker places code segments.
 - [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md): the pipeline from C to an
   image, how each tool is tested, and what the kernel still needs.
+- [`docs/USERLAND.md`](docs/USERLAND.md): libc and the programs, what
+  the port changed in upstream's and why, and how the root is made.
 - [`tools/pdp11/README.md`](tools/pdp11/README.md): the reference system.
 - [`docs/TODO.md`](docs/TODO.md): the work queue, what is left in the
   order it has to be done, and the rules the work follows.

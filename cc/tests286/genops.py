@@ -112,6 +112,9 @@ def rval(t, shape, role="r"):
 #	unless the value is passed as an argument; x = x / 1 and
 #	sink = (x /= 1) are the same.  Each leaves x as it was, so the
 #	PDP-11 is given x = x
+#   an unsigned long x / 1 and x % -7 tested, x at or above 2**31: false
+#	(the bug of /= and %= above); for the values the tests use both
+#	are x, so the PDP-11 tests x
 #   an unsigned long converted to or from a float or double: wrong
 #	values, and a division by zero when it is the divisor; the
 #	values the tests use fit in a long, so through (long)
@@ -182,7 +185,7 @@ class Gen:
         f["body"].append((reset, num(stmts), num(pdp) if pdp else None))
         f.setdefault("weights", []).append(self.weight(stmts))
 
-    def write(self):
+    def write(self, files=True):
         listing = []
         out = []
         for f in self.files:
@@ -200,9 +203,10 @@ class Gen:
             for k, idx in enumerate(parts):
                 name = f["name"] if len(parts) == 1 else \
                        "%s%d" % (f["name"], k + 1)
-                path = os.path.join(self.outdir, name + ".c")
-                with open(path, "w") as fp:
-                    fp.write(program(name, [cases[i] for i in idx]))
+                if files:
+                    path = os.path.join(self.outdir, name + ".c")
+                    with open(path, "w") as fp:
+                        fp.write(program(name, [cases[i] for i in idx]))
                 out.append(name)
                 for i in idx:
                     listing.append("%s %d %s" % (name, i, f["cases"][i]))
@@ -375,6 +379,28 @@ def gen_mixed(g):
                            ["if (%s) pc(@N, 1L); else pc(@N, 0L);" % e],
                            pdp=["if (%s) pc(@N, 1L); else pc(@N, 0L);" % pe]
                            if alt else None)
+
+
+def gen_tested(g):
+    """A binary operator's value tested, as in if (a & b): & is c0's TAND,
+    which only cctab can compile, so every shape pair; the others fall
+    back to computing the value, so the shapes that need it computed."""
+    for t in INTS:
+        g.start("o_tst_" + t)
+        for op in ops_for(t, BINOPS, FBINOPS):
+            lefts = lshapes(t) + ["call", "expr"] if op == "&" else \
+                ["call", "expr"]
+            for ls in lefts:
+                le = lval(t, ls) if ls in LVAL else rval(t, ls, "l")
+                rights = [rval(t, rs) for rs in rshapes(t)] + consts(t, op)
+                for re in rights:
+                    e = "%s %s %s" % (le, op, re)
+                    pdp = None
+                    if t == "ul" and (op, re) in (("/", "1"), ("%", "-7")):
+                        pdp = ["if (%s) pc(@N, 1L); else pc(@N, 0L);" % le]
+                    g.case("tested %s: %s" % (T[t][1], e),
+                           ["if (%s) pc(@N, 1L); else pc(@N, 0L);" % e],
+                           pdp=pdp)
 
 
 def gen_compare(g):
@@ -565,10 +591,11 @@ def main():
     g = Gen(a.o)
     gen_binary(g)
     gen_compare(g)
+    gen_tested(g)
     gen_assign(g)
     gen_mixed(g)
     gen_convert(g)
-    names, listing = g.write()
+    names, listing = g.write(files=not a.l)
     if a.l:
         print("\n".join(listing))
     else:
