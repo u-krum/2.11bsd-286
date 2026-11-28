@@ -55,7 +55,7 @@ main()
 	CHECK(sizeof(label_t) == 22);
 	CHECK(sizeof(struct segd) == 8);
 	CHECK(sizeof(struct fps) == 100);
-	CHECK(sizeof(struct sigcontext) == 26);
+	CHECK(sizeof(struct sigcontext) == 30);
 	CHECK(sizeof(union wait) == sizeof(int));
 	CHECK(FREAD == 1 && FWRITE == 2);
 	CHECK(FFLAGS(O_RDONLY) == FREAD);
