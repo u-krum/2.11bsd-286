@@ -132,7 +132,7 @@ PARTITIONS = a:8192:0:2.11BSD b:8192:8192:swap c:24576:0:unused \
 MKDISK = dd if=/dev/zero of=$@ bs=512 count=$(DISKSECTORS) 2>/dev/null && \
 	dd if=$(ROOTFS) of=$@ conv=notrunc 2>/dev/null && \
 	$(LABEL) $@ $(PARTITIONS)
-$(ROOTFS): userland
+$(ROOTFS): userland $(KERNEL)
 	python3 -I $(ROOT)/tools/mkfs211.py $@ 4096 512 ../user/proto.build
 
 userland:

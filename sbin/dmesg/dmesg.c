@@ -41,7 +41,7 @@ char **argv;
 	int mem;
 	register char *mp, *omp, *mstart;
 	int samef, sawnl, ignore;
-#ifdef	pdp11
+#if defined(pdp11) || defined(i286)
 	char msgb[MSG_BSIZE];
 #endif
 
@@ -58,7 +58,7 @@ char **argv;
 		lseek(of, 0L, 0);
 	}
 	sflg = 0;
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 	nlist(argc>2? argv[2]:"/unix", nl);
 #else
 	nlist(argc>2? argv[2]:"/vmunix", nl);
@@ -67,15 +67,30 @@ char **argv;
 		done("Can't get kernel namelist\n");
 	if ((mem = open((argc>1? argv[1]: "/dev/mem"), 0)) < 0)
 		done("Can't read kernel memory\n");
+#ifdef i286
+	/*
+	 * 286: the kernel's data segment is not at physical 0, so the
+	 * structure is read from kmem and only its buffer from mem.
+	 */
+	{
+		int kmem;
+
+		if ((kmem = open("/dev/kmem", 0)) < 0)
+			done("Can't read kernel memory\n");
+		lseek(kmem, (long)nl[0].n_value, 0);
+		read(kmem, &msgbuf, sizeof (msgbuf));
+	}
+#else
 	lseek(mem, (long)nl[0].n_value, 0);
 	read(mem, &msgbuf, sizeof (msgbuf));
+#endif
 	if (msgbuf.msg_magic != MSG_MAGIC)
 		done("Magic number wrong (namelist mismatch?)\n");
 	if (msgbuf.msg_bufx >= MSG_BSIZE)
 		msgbuf.msg_bufx = 0;
 	if (omesg.msg_bufx >= MSG_BSIZE)
 		omesg.msg_bufx = 0;
-#ifdef	pdp11
+#if defined(pdp11) || defined(i286)
 	msgbuf.msg_bufc = msgb;
 	lseek(mem, (long)ctob((long)msgbuf.msg_click), 0);
 	read(mem, msgbuf.msg_bufc, MSG_BSIZE);

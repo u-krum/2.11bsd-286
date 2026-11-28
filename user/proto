@@ -23,6 +23,8 @@
 /usr/share/ktest.out	f 644 3 20 @E@/../user/ktest/ktest.out
 /usr/share/cmds.sh	f 644 3 20 @E@/../user/cmdtest/cmds.sh
 /usr/share/cmds.out	f 644 3 20 @E@/../user/cmdtest/cmds.out
+# the running kernel, for its symbols
+/unix			f 644 0 0 @E@/../sys/build/I286.exe
 /var			d 755 0 0
 /var/run		d 755 0 0
 
@@ -80,6 +82,8 @@
 /dev/rhd0c		c 640 0 5 3 2
 /dev/hd0d		b 640 0 5 1 3
 /dev/rhd0d		c 640 0 5 3 3
+# swap, which ps and w read what is swapped out from; kmem's group
+/dev/swap		b 640 0 2 1 1
 
 /etc/passwd		f 644 0 0 @E@/passwd
 /etc/master.passwd	f 600 0 0 @E@/master.passwd
@@ -127,6 +131,10 @@
 /sbin/disklabel      f 755 0 0 @R@/sbin/disklabel
 /sbin/newfs          f 755 0 0 @R@/sbin/newfs
 /sbin/mkfs           f 755 0 0 @R@/sbin/mkfs
+/bin/ps              f 2755 3 2 @R@/bin/ps
+/usr/ucb/w           f 2755 3 2 @R@/usr/ucb/w
+/usr/ucb/uptime      h /usr/ucb/w
+/sbin/dmesg          f 2755 3 2 @R@/sbin/dmesg
 /bin/hello           f 755 3 20 @R@/bin/hello
 /bin/hostname        f 755 3 20 @R@/bin/hostname
 /bin/kill            f 755 3 20 @R@/bin/kill

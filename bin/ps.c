@@ -427,7 +427,11 @@ savcom(puid)
 	txtsiz = ctob(up->u_tsize);	/* set up address maps for user pcs */
 	datsiz = ctob(up->u_dsize);
 	stksiz = ctob(up->u_ssize);
+#ifdef i286
+	septxt = 1;	/* 286: data starts at 0 of its own segment */
+#else
 	septxt = up->u_sep;
+#endif
 	datmap.b1 = (septxt ?  0 : round(txtsiz, TXTRNDSIZ));
 	datmap.e1 = datmap.b1 + datsiz;
 	datmap.f1 = daddr;
@@ -626,7 +630,11 @@ nlist()
 	register struct nlist *nnn;
 	int	flag, nsyms;
 	struct nlist	nbuf;
+#ifdef i286
+	off_t	symsize;
+#else
 	struct xexec	hbuf;
+#endif
 	char	name[MAXSYMLEN + 2];
 	int	nllen;
 	off_t	sa, stroff;
@@ -636,6 +644,16 @@ nlist()
 	if	(!(nlistf_fp = fopen(nlistf,"r")))
 		perrexit(nlistf);
 	strfp = fopen(nlistf, "r");
+#ifdef i286
+	/* 286: the kernel is a B286EXE image, its symbols at its end */
+	if	(symtab286(nlistf_fp, &sa, &symsize))
+		{
+		fprintf(stderr,"%s: no symbols\n",nlistf);
+		exit(1);
+		}
+	nsyms = symsize / sizeof (struct nlist);
+	stroff = sa + symsize;
+#else
 	if	(fread(&hbuf,sizeof(hbuf),1,nlistf_fp) != 1)
 		{
 		fputs("Invalid symbol table\n",stderr);
@@ -654,9 +672,12 @@ nlist()
 		}
 	sa = N_SYMOFF(hbuf);
 	stroff = N_STROFF(hbuf);
+#endif
 	fseek(nlistf_fp, sa, L_SET);
 
+#ifndef i286
 	addchan("u", 0140000);		/* XXX - see comment below */
+#endif
 	while	(nsyms--)
 		{
 		fread(&nbuf,sizeof(nbuf),1,nlistf_fp);

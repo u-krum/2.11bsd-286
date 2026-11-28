@@ -38,7 +38,7 @@ $(INC)/.made: $(wildcard $(ROOT)/include/*.h $(ROOT)/sys/h/*.h \
 	@mkdir -p $(INC)
 	@for f in $(abspath $(wildcard $(ROOT)/include/*.h)); do \
 		ln -sfn $$f $(INC)/; done
-	@for d in arpa protocols; do \
+	@for d in arpa protocols OLD; do \
 		ln -sfn $(TOP)/include/$$d $(INC)/$$d; done
 	@for f in errno.h signal.h syslog.h; do \
 		ln -sfn sys/$$f $(INC)/$$f; done
@@ -55,7 +55,7 @@ $(INC)/.made: $(wildcard $(ROOT)/include/*.h $(ROOT)/sys/h/*.h \
 GEN = abort alarm atoi atol calloc closedir crypt ctime ctype_ daemon \
 	devname disklabel err execvp fakcu fstab gcvt getenv getgrent \
 	getgrgid getgrnam getlogin getgrouplist gethostname getpagesize \
-	getpass getpwent getloadavg getmntinfo getttyent getttynam \
+	getpass getpwent getloadavg getmntinfo getttyent getttynam nlist \
 	getusershell getwd initgroups isatty malloc mktemp ndbm opendir \
 	perror popen psignal qsort random readdir regex scandir seekdir \
 	setmode sethostname setenv siglist signal siginterrupt sigsetops \
@@ -81,7 +81,7 @@ COMPATSYS5 = memccpy memchr memcmp memcpy memset strchr strrchr tmpnam
 # helpers.
 SYSS = $(wildcard $(M)/sys/*.s)
 MDS = $(M)/gen/setjmp.s $(M)/gen/alloca.s
-MDC = $(M)/gen/modf.c $(M)/stdio/doprnt.c
+MDC = $(M)/gen/modf.c $(M)/gen/symtab286.c $(M)/stdio/doprnt.c
 
 LO = $(B)/libc
 COBJS = $(GEN:%=$(LO)/gen/%.o) $(PDPGEN:%=$(LO)/pdp/gen/%.o) \
@@ -268,6 +268,7 @@ PROGS = \
 	ar:bin:bin/ar/append.c,bin/ar/ar.c,bin/ar/archive.c,bin/ar/contents.c,bin/ar/delete.c,bin/ar/extract.c,bin/ar/misc.c,bin/ar/move.c,bin/ar/print.c,bin/ar/replace.c,bin/ar/strmode.c \
 	disklabel:sbin:bin/disklabel/disklabel.c:-lutil \
 	newfs:sbin:sbin/newfs/newfs.c mkfs:sbin:sbin/mkfs/mkfs.c \
+	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
 	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c
 

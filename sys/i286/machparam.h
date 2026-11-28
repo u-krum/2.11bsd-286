@@ -60,6 +60,10 @@
  * start286.asm has the layout and the same size.
  */
 #define USIZE 96
+/* Where a process's stack is, for ps and w: the top of its data's 64K. */
+#define TXTRNDSIZ 8192L
+#define stacktop(siz) (0x10000L)
+#define stackbas(siz) (0x10000L-(siz))
 
 /*
  * A 286 process's data and stack are one segment: the data at the bottom,

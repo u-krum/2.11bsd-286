@@ -449,8 +449,8 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
 
 - [x] **5.1 libc**: upstream's `gen`, `stdio`, `stdlib`, `string` and
   `compat-*`, with `lib/libc/i286` in place of `pdp` (docs/USERLAND.md).
-  `printf` always formats floating point. Not built: `nlist` and
-  `nsym` (they read PDP-11 a.out symbol tables), `net`, `inet`, `ns`.
+  `printf` always formats floating point. Not built: `nsym` (it reads
+  PDP-11 a.out symbol tables), `net`, `inet`, `ns`.
 - [x] **5.2 The startup file and `a.out`**: `ld -f aout`,
   `lib/libc/i286/csu/crt0.s`.
 - [x] **5.4 A userland to use**: the Bourne shell, init, getty, login,
@@ -468,6 +468,8 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   Done so far: termcap, curses and `more`; `diff`, `make`, `ar`;
   `disklabel`, `newfs`, `mkfs`, and a second file system on `hd0d`.
   `user/cmdtest` compares `diff`, `make` and `ar` with the PDP-11.
+  `ps`, `w` and `dmesg`, with `nlist` and the kernel on the root.
+  Left: `awk` (it needs upstream's `lex` for the host), `csh`, `vi`.
 - [x] **5.6 The floating-point state across a signal**: the a.out
   header's seventh word is `fltstate`'s address, and `sendsig` and
   `sigreturn` save and restore it (ABI §8; `user/systest.c`'s

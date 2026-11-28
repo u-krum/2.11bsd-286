@@ -128,8 +128,9 @@
 > more /usr/share/misc/more.help; echo more done
 ? --More--
 > q
-# q is read before the newline after it, which the shell gets.
-? more done\n# (\n?# )?$
+# q is read before the newline after it, which the shell gets, and when
+# that is echoed varies.
+? more done\n[\n# ]*# $
 
 # An interrupt from the keyboard ends what is running, not the shell.
 > sleep 30
@@ -148,6 +149,17 @@
 ? \n# $
 > who | sed 's/ .*//'; tty
 ? root\n/dev/console\n# $
+
+# ps and w read the kernel's memory, by the symbols of /unix and what rc's
+# "ps -U" saved of them and of /dev; dmesg finds the message buffer.
+> sleep 20 & sleep 1; ps alx > /tmp/ps; grep init /tmp/ps; grep 'sleep 20' /tmp/ps; kill $!
+? 0 +1 +0 .* proc +\? +[0-9]+:[0-9]+ /sbin/init *\n[^\n]* selwait +co +[0-9]+:[0-9]+ sleep 20 *\n(.*\n)?# $
+> ps aux | grep swapper | grep -v grep
+? root +0 [^\n]*swapper\n# $
+> w; uptime
+? up .*1 user.*load averages:.*\nUser +tty[^\n]*what\nroot +console [^\n]* w *\n[^\n]*load averages[^\n]*\n# $
+> dmesg | grep 'phys mem'
+? \nphys mem  = [0-9]+\n# $
 
 # halt syncs the disks and stops the machine, which ends QEMU.
 > halt

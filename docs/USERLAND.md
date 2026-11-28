@@ -127,6 +127,23 @@ the serial line; `/etc/ttys` says `vt100`, which login puts in `TERM`.
 In single-user, say `TERM=vt100; export TERM`.  `/bin/cursestest`
 (`user/cursestest.c`) is the boot test's check.
 
+## Looking into the kernel
+
+`ps` and `dmesg` read the kernel's memory by symbol; `w` (and `uptime`,
+a link to it) reads processes' own pages.  All are setgid kmem.
+
+- The running kernel is on the root as `/unix`, put there by the build,
+  so it is the one booted.  Its symbols are at the end of the image
+  (OBJECT.md section 4); `nlist(3)` reads those or an `a.out`'s, through
+  `lib/libc/i286/gen/symtab286.c`.
+- `ps` names ttys from `/var/run/psdatabase`, which `/etc/rc` makes with
+  `ps -U`, as upstream's does.  Without it, as in a first single-user
+  boot, `ps` shows a process's tty as unknown and lists little: say
+  `ps -U` once.
+- The kernel's data segment is not at physical address 0, so `dmesg`
+  reads the message buffer's structure from `/dev/kmem` and the buffer
+  from `/dev/mem`.
+
 ## The disks
 
 | device | block | raw | what |

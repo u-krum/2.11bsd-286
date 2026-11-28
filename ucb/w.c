@@ -433,7 +433,11 @@ register struct smproc *smp;
 		txtsiz = ctob(up.u_tsize);
 		datsiz = ctob(up.u_dsize);
 		stksiz = ctob(up.u_ssize);
+#ifdef i286
+		septxt = 1;	/* 286: data starts at 0 of its own segment */
+#else
 		septxt = up.u_sep;
+#endif
 		datmap.b1 = (septxt ? 0 : round(txtsiz,TXTRNDSIZ));
 		datmap.e1 = datmap.b1+datsiz;
 		datmap.f1 = daddr;

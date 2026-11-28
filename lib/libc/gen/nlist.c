@@ -36,7 +36,12 @@ nlist(name, list)
 	NLIST *list;
 {
 	register NLIST *p, *s;
+#ifdef i286
+	/* 286: a kernel image, or an a.out without overlays */
+	struct exec ebuf;
+#else
 	struct xexec ebuf;
+#endif
 	FILE *fstr, *fsym;
 	NLIST nbuf;
 	off_t strings_offset, symbol_offset, symbol_size, lseek();
@@ -47,6 +52,19 @@ nlist(name, list)
 
 	if (!(fsym = fopen(name, "r")))
 		return(-1);
+#ifdef i286
+	if (symtab286(fsym, &symbol_offset, &symbol_size) == 0)
+		strings_offset = symbol_offset + symbol_size;
+	else {
+		rewind(fsym);
+		if (fread((char *)&ebuf, sizeof(ebuf), 1, fsym) != 1 ||
+		    N_BADMAG(ebuf))
+			goto done1;
+		symbol_offset = N_SYMOFF(ebuf);
+		symbol_size = ebuf.a_syms;
+		strings_offset = N_STROFF(ebuf);
+	}
+#else
 	if (fread((char *)&ebuf, 1, sizeof(ebuf), fsym) < sizeof (ebuf.e) ||
 	    N_BADMAG(ebuf.e))
 		goto done1;
@@ -54,6 +72,7 @@ nlist(name, list)
 	symbol_offset = N_SYMOFF(ebuf);
 	symbol_size = ebuf.e.a_syms;
 	strings_offset = N_STROFF(ebuf);
+#endif
 	if (fseek(fsym, symbol_offset, L_SET))
 		goto done1;
 
