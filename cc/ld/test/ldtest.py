@@ -294,6 +294,39 @@ def common_definition(work):
     return 0
 
 
+def too_big(work):
+    """A segment over 64K has no 16-bit offsets: ld must refuse it, not
+    write sizes that have wrapped. Code, and initialized data with bss."""
+    bad = 0
+    cases = {
+        "code": "\tsection\t.text\n\tglobal\t_start\n_start:\tret\n"
+                "\ttimes\t40000 nop\n",
+        "data": "\tsection\t.text\n\tglobal\t_start\n_start:\tret\n"
+                "\tsection\t.data\n\ttimes\t30000 db 0\n"
+                "\tsection\t.bss\n\tresb\t30000\n",
+    }
+    for name, body in cases.items():
+        objects = []
+        for n in ("first", "second"):
+            src = os.path.join(work, "big_%s_%s.s" % (name, n))
+            with open(src, "w") as f:
+                f.write("\tcpu\t286\n\tbits\t16\n" +
+                        (body if n == "first"
+                         else body.replace("\tglobal\t_start\n_start:", "")))
+            objects.append(src[:-1] + "o")
+            run([AS, "-o", objects[-1], src])
+        for inputs, ok in ((objects[:1], True), (objects, False)):
+            r = subprocess.run([LD, "-f", "aout", "-o",
+                                os.path.join(work, "big")] + inputs,
+                               capture_output=True, text=True)
+            if (r.returncode == 0) != ok or \
+                    (not ok and "more than" not in r.stderr):
+                print("FAIL too big (%s, %d objects): status %d, %r"
+                      % (name, len(inputs), r.returncode, r.stderr))
+                bad += 1
+    return bad
+
+
 def archives(work):
     """Archive members are linked when, and only when, something wants them:
     a member another pulled-in member needs (a chain), one that defines a
@@ -388,6 +421,7 @@ def main():
         bad += bridge_boot(work)
         bad += common_definition(work)
         bad += archives(work)
+        bad += too_big(work)
         print("%d failures" % bad)
         return 1 if bad else 0
     finally:

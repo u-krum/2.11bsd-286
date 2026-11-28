@@ -1355,6 +1355,27 @@ static void writeaout()
 
 /* --------------------------------------------------------------- the link */
 
+/*
+ * An offset is 16 bits: a segment holds at most 64K.  An a.out's sizes
+ * are words besides, so there it is a byte less.
+ */
+static void checksizes()
+{
+	unsigned limit;
+	char msg[96];
+	int i;
+
+	limit = strcmp(format, "aout") ? 0x10000 : 0xffff;
+	for (i = 0; i < nseg; i++) {
+		if (segs[i].len <= limit)
+			continue;
+		sprintf(msg, "%s segment %d is %u bytes, more than %u",
+		    segs[i].type == 1 ? "data" : "code", i, segs[i].len,
+		    limit);
+		error(msg);
+	}
+}
+
 static void usage()
 {
 	fprintf(stderr, "usage: ld [-o out] [-f flat|image|aout] [-m map] [-T recipe]"
@@ -1629,6 +1650,8 @@ char **argv;
 		}
 	}
 
+	if (strcmp(format, "flat"))
+		checksizes();
 	if (errors)
 		exit(1);
 
