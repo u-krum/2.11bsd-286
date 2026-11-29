@@ -9,6 +9,7 @@
  */
 
 #include "c0.h"
+#include <signal.h>
 
 int	isn	= 1;
 int	peeksym	= -1;
@@ -55,6 +56,21 @@ struct kwtab {
 union	tree *cmst[CMSIZ];
 union	tree **cp = cmst;
 int	Wflag;			/* print warning messages */
+
+/*
+ * 286 port: a fault after an error is the error's doing (giveup(),
+ * c01.c); one without is c0's own, and is left to happen.
+ */
+static void
+fault(sig)
+int sig;
+{
+	if (nerror) {
+		write(2, "c0: giving up after errors\n", 27);
+		_exit(1);
+	}
+	signal(sig, SIG_DFL);
+}
 
 main(argc, argv)
 int	argc;
@@ -114,6 +130,10 @@ char	*argv[];
 		i = hash(ip->kwname);
 		kwhash[i/LNBPW] |= 1 << (i%LNBPW);
 	}
+	signal(SIGSEGV, fault);
+#ifdef SIGBUS
+	signal(SIGBUS, fault);
+#endif
 	coremax = locbase = sbrk(0);
 	while(!eof)
 		extdef();

@@ -580,6 +580,8 @@ error(char *s, ...)
 	vfprintf(stderr, s, ap);
 	va_end(ap);
 	fprintf(stderr, "\n");
+	if (nerror >= MAXERR)
+		giveup();
 	return(0);
 }
 #else
@@ -606,8 +608,22 @@ char *s;
 	fprintf(stderr, "%d: ", line);
 	fprintf(stderr, s, p1, p2, p3, p4, p5, p6);
 	fprintf(stderr, "\n");
+	if (nerror >= MAXERR)
+		giveup();
 }
 #endif
+
+/*
+ * 286 port: after errors c0 reads what it has half built, and the PDP-11's
+ * dumped core on enough of them, as this one did, or looped.  Nothing uses
+ * its output then, so it stops: after MAXERR of them, or at a fault once
+ * there has been one (c00.c).
+ */
+giveup()
+{
+	fprintf(stderr, "c0: too many errors\n");
+	exit(1);
+}
 
 /*
  * Generate a node in an expression tree,

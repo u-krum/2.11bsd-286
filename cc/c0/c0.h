@@ -233,6 +233,7 @@ struct	nmlist	*csym;
 tint	cval;
 LTYPE	lcval;
 int	nchstr;
+#define	MAXERR	20	/* 286 port: errors before c0 gives up (c01.c) */
 int	nerror;
 struct	nmlist *paraml;
 struct	nmlist *parame;
