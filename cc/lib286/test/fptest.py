@@ -14,8 +14,9 @@ The generator leans on the cases that matter: random bit patterns over
 the whole exponent range, so overflow, underflow and subnormals come up;
 subtractions of nearby and of far smaller values, where cancellation and
 rounding with lost bits happen; exact halfway cases; zeros of both signs,
-infinities and the extremes.  Cases whose IEEE result is a NaN are left
-out, since float.s treats a NaN as an infinity (docs/ABI.md section 5).
+infinities, NaNs and the extremes.  float.s has one NaN to give
+(docs/ABI.md section 5), which is what a case expects wherever IEEE gives
+any; a comparison with one says "greater".
 
 A run holds about 2300 cases (the data segment is under 64K), so -n
 larger than that is several runs.  -f tests another copy of float.s.  Exit status 0 means every case
@@ -60,8 +61,14 @@ def words(b, n=4):
     return [(b >> (16 * i)) & 0xFFFF for i in range(n)]
 
 
+NAN = 0x7FF8000000000000
+FNAN = 0x7FC00000
+
+
 def tofloat(x):
     """The host C conversion of a double to float: nearest, overflow to inf."""
+    if math.isnan(x):
+        return FNAN
     return struct.unpack("<I", struct.pack("<f", ctypes.c_float(x).value))[0]
 
 
@@ -81,6 +88,7 @@ def rnd_double(r):
 
 
 SPECIAL = [0.0, -0.0, 1.0, -1.0, math.inf, -math.inf,
+           bitsd(NAN), bitsd(0xFFF8000000000000), bitsd(0x7FF0000000000001),
            5e-324, -5e-324, 2.2250738585072014e-308, 1.7976931348623157e308,
            -1.7976931348623157e308, 0.5, 3.0]
 
@@ -90,7 +98,7 @@ def operand(r):
 
 
 def ieee(op, a, b):
-    """The IEEE result, or None for a NaN or a case float.s defines otherwise."""
+    """The bits of the IEEE result; NAN for any NaN."""
     try:
         if op == "fadd":
             v = a + b
@@ -98,15 +106,16 @@ def ieee(op, a, b):
             v = a - b
         elif op == "fmul":
             v = a * b
+        elif b == 0:
+            if a == 0 or math.isnan(a):
+                v = math.nan
+            else:
+                v = math.copysign(math.inf, a) * math.copysign(1, b)
         else:
-            if b == 0:
-                return None
             v = a / b
     except OverflowError:
-        return None
-    if math.isnan(v):
-        return None
-    return v
+        v = math.copysign(math.inf, a) * math.copysign(1, b)
+    return NAN if math.isnan(v) else dbits(v)
 
 
 def tie_with_lost_bits(r, op):
@@ -159,9 +168,7 @@ def gen_bin(r, op):
             b = operand(r)
         if not (math.isfinite(a) and math.isfinite(b)) and r.random() < 0.5:
             continue
-        v = ieee(op, a, b)
-        if v is not None:
-            return a, dbits(b), words(dbits(v))
+        return a, dbits(b), words(ieee(op, a, b))
 
 
 def gen(r, op):
@@ -174,16 +181,18 @@ def gen(r, op):
         b = a if r.random() < 0.1 else operand(r)
         if r.random() < 0.2:
             b = bitsd(dbits(a) ^ r.choice([1, 1 << 63, 1 << 40]))
-            if math.isnan(b):
-                b = a
         c = (a > b) - (a < b)
+        if math.isnan(a) or math.isnan(b):
+            c = 1
         return dbits(a), words(dbits(b)), [c & 0xFFFF]
     if op == "fldf":
         f = r.getrandbits(32)
-        if ((f >> 23) & 0xFF) == 0xFF and f & 0x7FFFFF:
-            f &= ~0x7FFFFF          # an infinity, not a NaN
+        if r.random() < 0.05:       # infinities and NaNs
+            f |= 0x7F800000
+            if r.random() < 0.5:
+                f &= ~0x7FFFFF
         v = struct.unpack("<f", struct.pack("<I", f))[0]
-        return f, [0] * 4, words(dbits(v))
+        return f, [0] * 4, words(NAN if math.isnan(v) else dbits(v))
     if op == "fstf":
         a = operand(r)
         k = r.random()

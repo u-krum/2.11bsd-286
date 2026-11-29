@@ -10,7 +10,8 @@
 ;
 ;	fadd(a, v)	fsub(a, v)	fmul(a, v)	fdiv(a, v)
 ;		*a = *a op v, v the double at [bp+6]
-;	fcmp(a, v)	fcmpres = -1, 0 or 1 as *a is <, == or > v
+;	fcmp(a, v)	fcmpres = -1, 0 or 1 as *a is <, == or > v,
+;			1 if either is a NaN
 ;	fneg(a)		*a = -*a
 ;	fzero(a)	*a = 0.0
 ;	fldd(a, p)	*a = *(double *)p
@@ -33,8 +34,8 @@
 ; is ORed into its lowest bit (a "jammed" sticky bit), which keeps it
 ; below the rounding position and lets a subtraction borrow from it; the
 ; last rounding to 53 bits is to nearest, ties to even.  Arithmetic saturates to infinity
-; and underflows to zero or a subnormal; a NaN is treated as an
-; infinity.
+; and underflows to zero or a subnormal.  What IEEE makes a NaN, or any
+; operation on one, gives one NaN, the quiet positive one.
 
 	cpu	286
 	bits	16
@@ -54,9 +55,11 @@
 %define	R_EXP	10
 %define	RSIZE	12
 
-; Exponent markers: a zero, and an infinity or NaN.
+; Exponent markers: a zero, an infinity, and a NaN, which is above
+; E_HUGE so that "huge or more" takes it too.
 %define	E_ZERO	0x8000
 %define	E_HUGE	0x4000
+%define	E_NAN	0x7000
 
 ; Keep every register a table entry might be holding a value in.  c1
 ; keeps values in ax, cx and dx (and si and di are register variables),
@@ -239,6 +242,13 @@ sf_unpk:
 	jmp	.done
 .huge:
 	mov	word [di+R_EXP],E_HUGE
+	mov	ax,[di+R_M3]
+	and	ax,0x7fff
+	or	ax,[di+R_M0]
+	or	ax,[di+R_M1]
+	or	ax,[di+R_M2]
+	jz	.done
+	mov	word [di+R_EXP],E_NAN
 .done:
 	pop	cx
 	pop	bx
@@ -253,9 +263,21 @@ sf_pack:
 	push	cx
 	push	dx
 	cmp	word [di+R_EXP],E_ZERO
-	je	.zero
+	jne	.nonzero
+	jmp	.zero
+.nonzero:
+	cmp	word [di+R_EXP],E_NAN
+	jne	.number
+	mov	word [si+6],0x7ff8
+	mov	word [si+4],0
+	mov	word [si+2],0
+	mov	word [si],0
+	jmp	.done
+.number:
 	cmp	word [di+R_EXP],E_HUGE
-	jge	.inf
+	jl	.finite
+	jmp	.inf
+.finite:
 	call	sf_norm
 	mov	dx,[di+R_EXP]
 	add	dx,1023
@@ -419,6 +441,11 @@ fldf:
 	jmp	.pack
 .huge:
 	mov	word [di+R_EXP],E_HUGE
+	mov	ax,[di+R_M3]
+	and	ax,0x7fff
+	or	ax,[di+R_M2]
+	jz	.pack
+	mov	word [di+R_EXP],E_NAN
 .pack:
 	mov	di,ua
 	mov	si,[bp+4]
@@ -431,10 +458,21 @@ fstf:
 	mov	si,[bp+4]
 	mov	di,ua
 	call	sf_unpk
+	cmp	word [di+R_EXP],E_NAN
+	jne	.number
+	mov	si,[bp+6]
+	mov	word [si+2],0x7fc0
+	mov	word [si],0
+	jmp	.done
+.number:
 	cmp	word [di+R_EXP],E_ZERO
-	je	.zero
+	jne	.nonzero
+	jmp	.zero
+.nonzero:
 	cmp	word [di+R_EXP],E_HUGE
-	jge	.inf
+	jl	.finite
+	jmp	.inf
+.finite:
 	call	sf_norm
 	mov	dx,[di+R_EXP]
 	add	dx,127
@@ -521,10 +559,41 @@ fstf:
 
 ; --- comparison ---
 
+; carry set if the double at si is a NaN
+sf_isnan:
+	push	ax
+	mov	ax,[si+6]
+	and	ax,0x7fff
+	cmp	ax,0x7ff0
+	ja	.yes
+	jb	.no
+	mov	ax,[si]
+	or	ax,[si+2]
+	or	ax,[si+4]
+	jnz	.yes
+.no:
+	pop	ax
+	clc
+	ret
+.yes:
+	pop	ax
+	stc
+	ret
+
 fcmp:
 	fenter
 	mov	si,[bp+4]
 	lea	di,[bp+6]
+	call	sf_isnan
+	jc	.unordered
+	xchg	si,di
+	call	sf_isnan
+	xchg	si,di
+	jnc	.ordered
+.unordered:
+	mov	ax,1			; no answer is right: "greater"
+	jmp	.ret
+.ordered:
 	mov	ax,[si+6]
 	xor	ax,[di+6]
 	test	ax,0x8000
@@ -608,6 +677,14 @@ sf_addsub:
 	je	.nosub
 	xor	word [ub+R_SGN],1
 .nosub:
+	cmp	word [ua+R_EXP],E_NAN
+	je	.isnan
+	cmp	word [ub+R_EXP],E_NAN
+	jne	.nonan
+.isnan:
+	mov	word [ua+R_EXP],E_NAN
+	jmp	.packa
+.nonan:
 	cmp	word [ub+R_EXP],E_ZERO
 	jne	.bnz
 	; b is zero: the answer is a, and for two zeros -0 only if both are
@@ -701,6 +778,14 @@ sf_addsub:
 	call	sf_pack
 	jmp	.done
 .hugea:
+	; two infinities of opposite signs have no sum
+	cmp	word [ub+R_EXP],E_HUGE
+	jne	.packhugea
+	mov	ax,[ua+R_SGN]
+	cmp	ax,[ub+R_SGN]
+	je	.packhugea
+	mov	word [ua+R_EXP],E_NAN
+.packhugea:
 	mov	di,ua
 	mov	si,[bp+4]
 	call	sf_pack
@@ -722,10 +807,26 @@ fmul:
 	lea	si,[bp+6]
 	mov	di,ub
 	call	sf_unpk
+	cmp	word [ua+R_EXP],E_NAN
+	je	.nan
+	cmp	word [ub+R_EXP],E_NAN
+	je	.nan
+	; nothing times an infinity has no value
 	cmp	word [ub+R_EXP],E_ZERO
-	je	.zero
+	jne	.bnz
+	cmp	word [ua+R_EXP],E_HUGE
+	je	.nan
+	jmp	.zero
+.bnz:
 	cmp	word [ua+R_EXP],E_ZERO
-	je	.zero
+	jne	.anz
+	cmp	word [ub+R_EXP],E_HUGE
+	je	.nan
+	jmp	.zero
+.nan:
+	mov	word [ua+R_EXP],E_NAN
+	jmp	.pack
+.anz:
 	cmp	word [ua+R_EXP],E_HUGE
 	jge	.huge
 	cmp	word [ub+R_EXP],E_HUGE
@@ -837,9 +938,18 @@ fdiv:
 	lea	si,[bp+6]
 	mov	di,ub
 	call	sf_unpk
+	cmp	word [ua+R_EXP],E_NAN
+	je	.nan
+	cmp	word [ub+R_EXP],E_NAN
+	je	.nan
 	cmp	word [ub+R_EXP],E_ZERO
 	jne	.nz
+	cmp	word [ua+R_EXP],E_ZERO
+	je	.nan			; 0 / 0
 	mov	word [ua+R_EXP],E_HUGE
+	jmp	.sign
+.nan:
+	mov	word [ua+R_EXP],E_NAN
 	jmp	.sign
 .nz:
 	cmp	word [ua+R_EXP],E_ZERO
@@ -870,6 +980,8 @@ fdiv:
 	mov	word [ua+R_EXP],E_ZERO
 	jmp	.sign
 .huge:
+	cmp	word [ub+R_EXP],E_HUGE
+	je	.nan			; infinity / infinity
 	mov	word [ua+R_EXP],E_HUGE
 .sign:
 	mov	ax,[ua+R_SGN]

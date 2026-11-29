@@ -182,7 +182,15 @@ _doprnt(fmt, args, iop)
 			ap += sizeof (double);
 			if (prec < 0)
 				prec = 6;
-			len = fltfmt(buf, d, c, prec, alt, &prefix);
+			if ((((unsigned *)&d)[3] & 0x7ff0) == 0x7ff0) {
+				/*
+				 * an infinity or a NaN: ecvt() would run off
+				 * its buffer looking for the digits
+				 */
+				len = special(buf, (unsigned *)&d, &prefix);
+				zfill = 0;
+			} else
+				len = fltfmt(buf, d, c, prec, alt, &prefix);
 			if (*prefix == '\0') {
 				if (plus)
 					prefix = "+";
@@ -212,6 +220,23 @@ _doprnt(fmt, args, iop)
 		for (; pad > 0; pad--, n++)
 			putc(' ', iop);
 	}
+}
+
+/* "inf" or "nan" for such a double's words w, and "-" for -inf. */
+static
+special(buf, w, prefix)
+	char *buf;
+	unsigned *w;
+	char **prefix;
+{
+	if (w[0] || w[1] || w[2] || (w[3] & 0x0f)) {
+		strcpy(buf, "nan");
+		*prefix = "";
+	} else {
+		strcpy(buf, "inf");
+		*prefix = (w[3] & 0x8000) ? "-" : "";
+	}
+	return (3);
 }
 
 /*
