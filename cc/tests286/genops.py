@@ -625,9 +625,8 @@ def gen_calldest(g):
     g.start("o_cdst_bits")
     for m in ("b_i", "b_u"):
         le = "bsf()->%s" % m
-        # the PDP-11 has no other assignment operator on a field; nor,
-        # yet, has the 286 &= (docs/TODO.md)
-        for op in ("=", "+=", "-=", "|=", "^="):
+        # the PDP-11 has no other assignment operator on a field
+        for op in ("=", "+=", "-=", "&=", "|=", "^="):
             for re in ("rg_i", "ra_i", "lr_i", "rf_i()", "3"):
                 if re == "lr_i" and op in ("/=", "%=", "<<=", ">>="):
                     continue

@@ -578,7 +578,9 @@ lvfield(t)
 register union tree *t;
 {
 	register union tree *t1, *t2;
+	int andasg;
 
+	andasg = t->t.op==ASAND;
 	switch (t->t.op) {
 
 	case ASSIGN:
@@ -591,6 +593,14 @@ register union tree *t;
 		t2->t.tr2 = t->t.tr2;
 		t = t2;
 
+	/*
+	 * 286 port: c1 keeps &= (the PDP-11's c1 had made it an and-not of
+	 * the complement, which this table has no code for).  The field's
+	 * operand, shifted into place, has zeros around it, which would
+	 * clear the other fields: it is complemented before it is shifted
+	 * and again after, for ones there.
+	 */
+	case ASAND:
 	case ASANDN:
 	case ASPLUS:
 	case ASMINUS:
@@ -605,6 +615,11 @@ register union tree *t;
 		t->t.tr1 = t1->t.tr1;
 		t1->t.tr1 = t->t.tr2;
 		t->t.tr2 = t1;
+		if (andasg) {
+			t1->t.tr1 = tnode(COMPL, t1->t.tr1->t.type,
+				t1->t.tr1, TNULL);
+			t->t.tr2 = tnode(COMPL, UNSIGN, t1, TNULL);
+		}
 		t1 = t1->t.tr2;
 		t1 = tnode(COMMA, INT, tconst(t1->t.tr1->c.value, INT),
 			tconst(t1->t.tr2->c.value, INT));
