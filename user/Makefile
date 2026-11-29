@@ -327,6 +327,12 @@ $(ROOT)/user/$(B)/gen/cpy.c: $(ROOT)/cc/cpp/cpy.y $(YACC)
 	cd $(B)/gen/cpy.d && $(abspath $(YACC)) $(abspath $<)
 	mv $(B)/gen/cpy.d/y.tab.c $@
 
+# lex's grammar, for the lex that runs on the 286.
+$(ROOT)/user/$(B)/gen/lexgram.c: $(LEXDIR)/parser.y $(YACC)
+	@mkdir -p $(B)/gen/lexgram.d
+	cd $(B)/gen/lexgram.d && $(abspath $(YACC)) $(abspath $<)
+	mv $(B)/gen/lexgram.d/y.tab.c $@
+
 # ex (vi), as its Makefile makes it: mkstr, built for the host, takes the
 # error messages out of the sources into exstrings, which ex reads, and
 # leaves their places there in the copies that are compiled.
@@ -407,6 +413,8 @@ PROGS = \
 	cc:bin:bin/cc.c \
 	ld:bin:cc/ld/ld.c \
 	as:bin:cc/as/as.c,cc/as/ins.c,cc/as/obj.c \
+	yacc:usr/bin:usr.bin/yacc/y1.c,usr.bin/yacc/y2.c,usr.bin/yacc/y3.c,usr.bin/yacc/y4.c \
+	lex:usr/bin:usr.bin/lex/lmain.c,user/build/gen/lexgram.c,usr.bin/lex/sub1.c,usr.bin/lex/sub2.c,usr.bin/lex/header.c \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
 	ifconfig:sbin:sbin/ifconfig/ifconfig.c route:sbin:sbin/route/route.c \
@@ -476,6 +484,7 @@ $(B)/obj/unzip/unzip286.o: $(ROOT)/usr.bin/unzip/unzip286.s $(DRIVER)
 	$(AS) -o $@ $<
 CFLAGS_cpp = -Dunix=1 -DFLEXNAMES -I$(ROOT)/cc/cpp
 CFLAGS_c1 = -I$(ROOT)/cc/c1
+CFLAGS_lex = -Dunix -I$(ROOT)/usr.bin/lex
 # ftp has more code than a segment: its modules are compiled to call
 # through pointers from any (-M), and ftp.recipe places them.
 CFLAGS_ftp = -M -I$(ROOT)/ucb/ftp

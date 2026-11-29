@@ -15,7 +15,7 @@ This file says what was changed and why, by class.
 | `lib/libc/i286/` | (new) | the 286's part of libc, in place of `pdp/` |
 | `bin/`, `sbin/`, `ucb/`, `usr.bin/`, `usr.sbin/`, `libexec/` | the same | the programs the port builds |
 | `usr.lib/` | `usr.lib/libutil`, `liberrlst`, `libtermlib`, `libcurses`, `libom` | `login()` and `logwtmp()`; `sys_errlist[]` for mkerrlst; termcap, curses, and libm (`libom`) |
-| `usr.bin/yacc`, `usr.bin/lex` | the same | built for the host, to make the sources of `expr`, `make` and `awk` |
+| `usr.bin/yacc`, `usr.bin/lex` | the same | built for the host, to make the sources of `expr`, `make` and `awk`; and for the 286, at `/usr/bin` |
 | `etc/` | `etc` | `/etc`, adapted to the 286 |
 
 `include/` is the installed headers and not the source tree's

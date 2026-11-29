@@ -95,7 +95,7 @@ layer does not compile at all.
 | multi-segment linking | selectors, stubs that keep every register, function pointers as segment-0 addresses, B286EXE boot done |
 | libc | upstream's, with `lib/libc/i286` for the 286: startup, system call stubs, setjmp, printf's engine; `ld` reads archives |
 | userland | upstream's Bourne shell, init, getty, login, and some 60 commands, in `bin`, `sbin`, `ucb`, `usr.bin`, `usr.sbin`, `libexec`; `user/` builds them and the root (docs/USERLAND.md) |
-| self-hosting | not started |
+| self-hosting | the toolchain, yacc and lex build themselves on the 286 (`make -C sys selftest`); the libraries, programs and kernel do not yet (Phase 6) |
 
 ---
 
@@ -531,6 +531,43 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   experiments on the program had only moved it about.
 - **Look for the PDP-11's word order** where a long meets an int:
   USERLAND.md has the one case found (`dd`).
+
+## Phase 6: the system builds itself
+
+5.3 left the toolchain building itself.  What follows is what the host
+still does in a build, in the order it can be taken over; each step ends
+with something built on the 286 that comes out as the host built it, in
+`make -C sys selftest` or a test beside it.
+
+- [x] **6.1 yacc and lex.**  Upstream's, on the root with `yaccpar`,
+  `ncform` and `nrform` where upstream installs them.  The self-build
+  makes `yacc` and `lex` there, `cpp` from `cpy.y` with that yacc, and
+  has lex make awk's scanner as the host's did.
+- [ ] **6.2 The other programs a build runs.**  `cvopt`, which makes
+  `c1`'s `table.c` (the self-build still copies the host's); `mkstr`, for
+  `ex` and `battlestar`; awk's `proc`; warp's `sm`; 2.11BSD's `strfile`
+  and `initdeck`, in place of `tools/gamedata.py`; `mkerrlst` (on the
+  root already) in place of `tools/mkerrlst.py`.  Try `mksys.sh`,
+  `mkconf.sh` and `newvers.sh` under the 286's shell.
+- [ ] **6.3 The sources on the 286.**  A source tree, laid out as here, on
+  a file system of its own with room for the objects; the root has a few
+  megabytes free.
+- [ ] **6.4 Makefiles that its `make` reads.**  `user/Makefile` and
+  `sys/Makefile` are GNU make's (`foreach`, `eval`, patterns).  Decide
+  between upstream's per-directory Makefiles, ported, and ones generated
+  from the host's lists.
+- [ ] **6.5 The libraries**, with the 286's `ar`: see that `ld` takes its
+  archives.
+- [ ] **6.6 The userland**, every program, compared with the host's.
+- [ ] **6.7 The kernel**, installed and booted.  `ld` links it in a 64K
+  data segment; the boot loader (`tools/run286`) is assembled by the
+  host's `nasm`; `tools/segcheck.py` needs a stand-in.
+- [ ] **6.8 A disk that boots**, made there with `disklabel`, `newfs` and
+  what installs the loader.
+
+Suspected, not confirmed: a host build with a long path in a generated
+`# line` made the 286's `c0` fail; its `filename[64]` is the likely
+cause.  Step 6.3 should find out.
 
 ## Toolchain follow-ups that are not on the kernel's path
 

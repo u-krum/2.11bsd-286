@@ -20,6 +20,12 @@
 /usr/share/misc		d 755 0 0
 /usr/share/misc/termcap	f 444 3 20 @E@/../share/termcap/termcap.src
 /usr/share/misc/more.help	f 444 3 20 @E@/../ucb/more/more.help
+# yacc's parser and lex's drivers, where each looks for them
+/usr/share/misc/yaccpar	f 444 3 20 @E@/../usr.bin/yacc/yaccpar
+/usr/libdata		d 755 0 0
+/usr/libdata/lex	d 755 0 0
+/usr/libdata/lex/ncform	f 444 3 20 @E@/../usr.bin/lex/ncform
+/usr/libdata/lex/nrform	f 444 3 20 @E@/../usr.bin/lex/nrform
 /etc/termcap		l 755 0 0 ../usr/share/misc/termcap
 /usr/share/ktest.out	f 644 3 20 @E@/../user/ktest/ktest.out
 /usr/share/cmds.sh	f 644 3 20 @E@/../user/cmdtest/cmds.sh
@@ -223,6 +229,8 @@
 /usr/bin/tsort       f 755 3 20 @R@/usr/bin/tsort
 /usr/bin/tty         f 755 3 20 @R@/usr/bin/tty
 /usr/bin/uname       f 755 3 20 @R@/usr/bin/uname
+/usr/bin/yacc        f 755 3 20 @R@/usr/bin/yacc
+/usr/bin/lex         f 755 3 20 @R@/usr/bin/lex
 /usr/bin/uniq        f 755 3 20 @R@/usr/bin/uniq
 /usr/bin/xargs       f 755 3 20 @R@/usr/bin/xargs
 /usr/bin/fetch       f 755 3 20 @R@/usr/bin/fetch
