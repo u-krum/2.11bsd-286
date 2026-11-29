@@ -113,8 +113,8 @@
 
 # The raw disk: all of the root partition, whose last transfer is cut
 # short at its end, and all of swap; and fsck through it.
-> sync; dd if=/dev/rhd0a bs=10k 2>&1 >/dev/null | tr '\012' ' '; echo
-? 1638\+1 records in 1638\+1 records out \n# $
+> sync; dd if=/dev/rhd0a bs=12k 2>&1 >/dev/null | tr '\012' ' '; echo
+? 8533\+1 records in 8533\+1 records out \n# $
 > fsck /dev/rhd0a
 ? Phase 5 - Check Free List\n[0-9]+ files, [0-9]+ used, [0-9]+ free\n# $
 > dd if=/dev/rhd0b bs=16k 2>&1 >/dev/null | tr '\012' ' '; echo
@@ -128,11 +128,11 @@
 # A file system made on partition d: newfs from the disk label, mounted,
 # written, unmounted and checked.  The swap partition is refused.
 > disklabel hd0 | grep swap
-? b: +8192 +32768 +swap[^\n]*\n# $
+? b: +8192 +204800 +swap[^\n]*\n# $
 > mount /dev/hd0b /mnt
 ? /dev/hd0b on /mnt: Incorrect super block\.\n# $
 > newfs hd0d
-? newfs: /sbin/mkfs [^\n]*-s 12288 /dev/rhd0d\nisize = [0-9]+\nm/n = [0-9 ]+\n# $
+? newfs: /sbin/mkfs [^\n]*-s 16384 /dev/rhd0d\nisize = [0-9]+\nm/n = [0-9 ]+\n# $
 > mount /dev/hd0d /mnt && cp /etc/motd /mnt/m && cmp /etc/motd /mnt/m && df | tail -1 | sed 's/ .*//'
 ? \n/dev/hd0d\n# $
 # (upstream's umount exits 1 when it succeeds)

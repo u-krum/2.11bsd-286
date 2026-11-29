@@ -162,19 +162,19 @@ build/include:
 	@ln -s ../../h build/include/sys
 	@ln -s ../../i286 build/include/machine
 
-# The root file system (../user builds what goes in it), on a 32MB disk
+# The root file system (../user builds what goes in it), on a 120MB disk
 # whose label (../tools/disklabel.py) makes partition a the root, b swap,
-# c the whole of it and d room for another file system. The root is made new when anything in it
-# changes; the disk keeps what the system writes to it (make disk starts
-# it again).
-# The root is 16MB, room for the sources of what it builds; swap 4MB, and
-# d 12MB.
-DISKSECTORS = 65536
-ROOTBLOCKS = 16384
-ROOTINODES = 2048
+# c the whole of it and d room for another file system. The root is made
+# new every time; the disk is made from it only when there is none, and
+# keeps what the system writes to it (make disk starts it again).
+# The root is 100MB, swap 4MB, and d 16MB.  More inodes than this and
+# fsck, in its 64K, needs a scratch file to check the root.
+DISKSECTORS = 245760
+ROOTBLOCKS = 102400
+ROOTINODES = 8192
 LABEL = python3 -I $(ROOT)/tools/disklabel.py
-PARTITIONS = a:32768:0:2.11BSD b:8192:32768:swap c:65536:0:unused \
-	d:24576:40960:2.11BSD
+PARTITIONS = a:204800:0:2.11BSD b:8192:204800:swap c:245760:0:unused \
+	d:32768:212992:2.11BSD
 MKDISK = dd if=/dev/zero of=$@ bs=512 count=$(DISKSECTORS) 2>/dev/null && \
 	dd if=$(ROOTFS) of=$@ conv=notrunc 2>/dev/null && \
 	$(LABEL) $@ $(PARTITIONS)
@@ -185,7 +185,8 @@ $(ROOTFS): userland $(KERNEL)
 userland:
 	$(MAKE) -C ../user
 
-$(DISK): $(ROOTFS) $(ROOT)/tools/disklabel.py
+# After |: a newer root does not replace a disk that is there.
+$(DISK): | $(ROOTFS)
 	$(MKDISK)
 
 disk:

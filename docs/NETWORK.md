@@ -91,6 +91,17 @@ A connection this end closed first stays in TIME_WAIT for a minute,
 holding four mbufs. When mbufs run out, upstream's `tcp_drain()` gives
 those connections up.
 
+With many connections busy at once, most mbufs are their sockets and
+control blocks, little is left for data, and transfers crawl.
+
+Upstream's TCP, finding no mbuf for a segment, set no timer to try again:
+on a connection with nothing else to stir it the queued data stayed for
+good, as FTP's "226 Transfer complete" did now and then, and a writer got
+ENOBUFS for data that had been taken. The retransmit timer tries again
+now (`tcp_output.c`). It was checked by making every fifth short segment
+find no mbuf: upstream's code hung in the first FTP session, and the fixed
+code finished eighty transfers. No test in the tree does this.
+
 The kernel has four code segments, each held under 0xf000 bytes, loaded
 one after another from 0x10000 on 4K boundaries, then the data segment.
 All of it must end below 0x60000, where the boot loader reads the image

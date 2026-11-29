@@ -213,9 +213,9 @@ extern	int errno;
 long	lseek();
 
 /* the disk's partitions, in sectors (sys/Makefile) */
-#define	ASEC	32768L		/* a, the root */
+#define	ASEC	204800L		/* a, the root */
 #define	NSEC	8192L		/* b, swap */
-#define	DSEC	24576L
+#define	DSEC	32768L
 #define	NBIG	9		/* sectors in one long raw transfer */
 
 char	wbuf[NBIG * 512], rbuf[NBIG * 512];

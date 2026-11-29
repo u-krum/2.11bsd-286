@@ -213,7 +213,7 @@ send:
 	 */
 	MGET(m, M_DONTWAIT, MT_HEADER);
 	if (m == NULL)
-		return (ENOBUFS);
+		goto nobufs;
 	m->m_off = MMAXOFF - sizeof (struct tcpiphdr);
 	m->m_len = sizeof (struct tcpiphdr);
 	if (len) {
@@ -227,8 +227,14 @@ send:
 			tcpstat.tcps_sndbyte += len;
 		}
 		m->m_next = m_copy(so->so_snd.sb_mb, off, len);
-		if (m->m_next == 0)
-			len = 0;
+		/*
+		 * 286: upstream sent the header alone, which could carry a
+		 * FIN past the data left out.
+		 */
+		if (m->m_next == 0) {
+			(void) m_free(m);
+			goto nobufs;
+		}
 	} else if (tp->t_flags & TF_ACKNOW)
 		tcpstat.tcps_sndacks++;
 	else if (flags & (TH_SYN|TH_FIN|TH_RST))
@@ -274,7 +280,7 @@ send:
 		if (m->m_next == 0) {
 			(void) m_free(m);
 			m_freem(m0);
-			return (ENOBUFS);
+			goto nobufs;
 		}
 		m->m_next->m_next = m0;
 		m0 = m->m_next;
@@ -417,6 +423,19 @@ send:
 	tp->t_flags &= ~(TF_ACKNOW|TF_DELACK);
 	if (sendalot)
 		goto again;
+	return (0);
+
+	/*
+	 * 286: there was no mbuf to send with.  Upstream returned ENOBUFS
+	 * and set no timer, so that on a connection with nothing else to
+	 * stir it, what was queued stayed there for good, and a writer was
+	 * told of an error for data that had been taken.  Have the
+	 * retransmit timer try again.
+	 */
+nobufs:
+	if (tp->t_timer[TCPT_REXMT] == 0 && tp->t_timer[TCPT_PERSIST] == 0 &&
+	    (so->so_snd.sb_cc || flags & (TH_SYN|TH_FIN)))
+		tp->t_timer[TCPT_REXMT] = tp->t_rxtcur;
 	return (0);
 }
 
