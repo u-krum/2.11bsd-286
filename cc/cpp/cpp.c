@@ -100,7 +100,8 @@ char *ptrtab;
 #define isnum(a) ((fastab+COFF)[a]&NB)
 #define iscom(a) ((fastab+COFF)[a]&CB)
 #define isquo(a) ((fastab+COFF)[a]&QB)
-#define iswarn(a) ((fastab+COFF)[a]&WB)
+/* WARN is 0xFE, negative in a signed char; make the table index unsigned */
+#define iswarn(a) ((fastab+COFF)[(unsigned char)(a)]&WB)
 
 #define eob(a) ((a)>=pend)
 #define bob(a) (pbeg>=(a))
@@ -114,7 +115,7 @@ char buffer[NCPS+BUFSIZ+BUFSIZ+NCPS];
 short	sbff[SBSIZE/2];
 # define sbf ((char *)sbff)
 #else !pdp11
-# define SBSIZE 60000		/* std = 12000, wnj aug 1979 */
+# define SBSIZE 200000	/* host stdio's BUFSIZ is 8192, not 512 */
 char	sbf[SBSIZE];
 #endif pdp11
 char	*savch	= sbf;
@@ -878,7 +879,8 @@ ppsym(s) char *s; {/* kluge */
 }
 
 /* VARARGS1 */
-pperror(s,x,y) char *s; {
+/* x and y may be pointers (%s); leave them pointer-sized on a 64-bit host. */
+pperror(s,x,y) char *s; char *x, *y; {
 	if (fnames[ifno][0]) fprintf(stderr,
 # if gcos
 			"*%c*   \"%s\", line ", exfail >= 0 ? 'F' : 'W',
@@ -892,11 +894,11 @@ pperror(s,x,y) char *s; {
 	++exfail;
 }
 
-yyerror(s,a,b) char *s; {
+yyerror(s,a,b) char *s; char *a, *b; {
 	pperror(s,a,b);
 }
 
-ppwarn(s,x) char *s; {
+ppwarn(s,x) char *s; char *x; {
 	int fail = exfail;
 	exfail = -1;
 	pperror(s,x);
@@ -1093,7 +1095,7 @@ main(argc,argv)
 # endif
 		while (c= *p++) (fastab+COFF)[c] |= QB;
 	p="*\n"; while (c= *p++) (fastab+COFF)[c] |= CB;
-	(fastab+COFF)[warnc] |= WB;
+	(fastab+COFF)[(unsigned char)warnc] |= WB;
 	(fastab+COFF)['\0'] |= CB|QB|SB|WB;
 	for (i=ALFSIZ; --i>=0; ) slotab[i]=fastab[i]|SB;
 	p=" \t\013\f\r";	/* note no \n;	\v not legal for vertical tab? */

@@ -3,6 +3,11 @@ static char sccsid[] = "@(#)proc.c	4.3 8/11/83";
 #endif
 
 #include "awk.h"
+
+/* tokname lives in token.c; declare it before use (the 286 has 32-bit
+ * pointers, but this generator also runs on a 64-bit host). */
+char *tokname();
+
 #define NULL 0
 struct xx
 {	int token;

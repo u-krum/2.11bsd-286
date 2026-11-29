@@ -22,6 +22,8 @@ static char sccsid[] = "@(#)mkstr.c	5.1 (Berkeley) 5/31/85";
 
 #include <stdio.h>
 
+long hashit();
+
 #define	ungetchar(c)	ungetc(c, stdin)
 
 long	ftell();
@@ -139,7 +141,6 @@ copystr()
 	register c, ch;
 	char buf[512];
 	register char *cp = buf;
-	long hashit();
 
 	for (;;) {
 		c = getchar();

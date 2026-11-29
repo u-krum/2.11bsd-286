@@ -9,6 +9,14 @@
 #		and kept here, as c1 keeps its table.c from cvopt.
 #   cpp.c	"STATIC FILE *fout = stdout;" and "-1 / 0" style constants
 #		do not initialise on the host, so fout is set in main.
+#		the WARN marker is 0xFE; on a host with signed char its
+#		use as a table index is undefined, so it is cast to
+#		unsigned char before indexing the tables.
+#		the side buffer is enlarged on the host, whose stdio.h
+#		uses BUFSIZ 8192 as the reserve for refilling.
+#		pperror and friends declare their arguments pointer-sized;
+#		as K&R functions they truncated %s arguments on a 64-bit
+#		host.
 #   CFLAGS	-Wno-int-conversion: pperror is called with fewer, and
 #		differently typed, arguments than its K&R definition names,
 #		which a modern compiler rejects and 2.11BSD's cpp never
