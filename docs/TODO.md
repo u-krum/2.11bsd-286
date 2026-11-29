@@ -535,33 +535,23 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
 
 Real, smaller, and independent; take them when convenient.
 
-- [ ] **c0 crashes on a cascade of errors.** Fed the earlier port's
-  ANSI headers, c0 crashed (SIGSEGV, SIGBUS) on 51 sources and hung on two,
-  all after reporting real errors. Find out whether the PDP-11's c0 does
-  the same on the same input (`tools/c0compare.py` runs both); if it
-  does not, the host build has a bug, probably a table overrun; if it
-  does, consider stopping after a number of errors.
-- [ ] **`ltest()` is unexercised.** c1's fallback for testing a long's
-  truth in `cctab` (`cc/c1/c10.c`, `ltest`) was fixed by reading, but no
-  generated case is known to reach it. Find a case that does (an
-  expression whose cctab entry is missing for a long), add it to
-  `genops.py`, and confirm it against the PDP-11.
-- [ ] **2.11BSD's own c0 semantics for `unsigned long`.** `ul /= (ul + ul)`
-  divides signed on both machines (the operator test
-  `value: la_ul /= (rg_ul + z_ul)`; `genops.py -l` finds it): c0 types a
-  sum of unsigned longs as `long`. That is the oracle's behaviour and ours
-  matches it, but it is surprising; document it in ABI §2, and look at
-  whether c0's `unsigned long` handling has other such places.
-- [ ] **`&=` on a bit-field has no code.**  `b.a &= x` stops c1 with
-  "Unimplemented field operator" for any destination.  The PDP-11
-  compiles it; `genops.py`'s `o_cdst_bits` leaves it out until c1 does.
-- [ ] **NaN.** `float.s` has none: a NaN read is an infinity, and what
-  IEEE would make a NaN is an infinity or zero (ABI §5). Fine for the
-  kernel, which has no floating point; revisit for libc's `printf` and
-  `atof`.
-- [ ] **ldtest's corpus.** `cc/ld/test/ldtest.py` links the nine
-  hand-written tests both ways; the 254 operator tests are linked only by
-  run.sh through the port's `ld`. Adding them to ldtest's byte-for-byte
-  comparison costs a minute of test time; decide whether it is worth it.
-- [ ] **cpp has no `#elif`**, as 2.11BSD's never did (cpptest's `t2.c`).
-  Upstream's kernel does not use it; ported code from elsewhere may.
+- [x] **c0 crashes on a cascade of errors.** The PDP-11's c0 dumps core
+  on the same input.  c0 now stops after 20 errors, or at a fault once it
+  has reported one (`cc/c0/c01.c`, `giveup()`).
+- [x] **`ltest()` is unexercised.** Looked for: forty shapes of long
+  condition, every source in the tree and every test reach it never.  The
+  one table entry that asks for flags in a register (`F?`, optable's
+  pointer difference) is for ints, and a long's truth is compiled as a
+  comparison before any table is tried.  It stays as a guard.
+- [x] **2.11BSD's own c0 semantics for `unsigned long`.** The cause is
+  the cast, not the sum: `(long)(a / b)` divides signed.  In ABI.md §2,
+  with the other place found (mixing with `long` takes the left operand's
+  type).  Left as the PDP-11 has it.
+- [x] **`&=` on a bit-field** (`cc/c1/c12.c`, `lvfield`); the operator
+  tests compare it with the PDP-11.
+- [x] **NaN.** `float.s` has one quiet NaN (ABI.md §5), checked against
+  the host; `printf` writes it and the infinities, over which it looped.
+  A comparison with a NaN still says "greater", as c1 has three answers.
+- [x] **ldtest's corpus** includes the operator tests.
+- [x] **cpp has `#elif`** now, which 2.11BSD's never did, checked against
+  the host's (`cc/cpp/test/input/elif.c`).

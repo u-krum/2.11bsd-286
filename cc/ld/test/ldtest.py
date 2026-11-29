@@ -40,13 +40,20 @@ def sources(work):
     c0 = os.path.join(TOP, "cc", "c0", "c0")
     c1 = os.path.join(TOP, "cc", "c1", "c1")
     tests = os.path.join(TOP, "cc", "tests286")
-    names = [n[:-2] for n in sorted(os.listdir(tests))
+    paths = [os.path.join(tests, n) for n in sorted(os.listdir(tests))
              if n.endswith(".c") and n not in ("pdpout.c", "lib.c")]
+    # and the operator tests genops.py makes
+    gen = os.path.join(work, "gen")
+    os.makedirs(gen, exist_ok=True)
+    run([sys.executable, "-I", os.path.join(tests, "genops.py"), "-o", gen])
+    paths += [os.path.join(gen, n) for n in sorted(os.listdir(gen))
+              if n.endswith(".c")]
     out = []
-    for name in names:
+    for path in paths:
+        name = os.path.basename(path)[:-2]
         base = os.path.join(work, name)
         run([CC, "-E", "-P", "-traditional-cpp", "-nostdinc", "-x", "c",
-             os.path.join(tests, name + ".c"), "-o", base + ".i"])
+             path, "-o", base + ".i"])
         run([c0, base + ".i", base + ".1", base + ".2"])
         run([c1, base + ".1", base + ".2", base + ".s"])
         out.append((name, base + ".s"))

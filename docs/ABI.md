@@ -58,6 +58,19 @@ is converted to exactly the same bits by the cross compiler and by the native
 one. That removes the one difference the PDP-11 comparison could not: the
 host's 53-bit doubles against the PDP-11's 56-bit ones.
 
+**`unsigned long` is less unsigned than in C today**, because the compiler
+is 2.11BSD's and does what the PDP-11's did:
+
+- Mixing `long` and `unsigned long` gives the type of the **left** operand:
+  `l / ul` divides signed, `ul / l` unsigned.
+- A cast to `long` of an expression of unsigned longs retypes the
+  expression itself, so `(long)(a / b)` and `(long)(a % b)` divide signed,
+  and so does `(long)(a /= b)`. A second cast in between does not help.
+
+Where the operation must be unsigned, assign its result to an
+`unsigned long` variable and cast that. `int` and `unsigned` divide as
+expected under a cast.
+
 ## 3. Registers
 
 c1 numbers its registers; on the PDP-11 the number was the register's name.
@@ -214,11 +227,13 @@ the PDP-11.
 
   Arithmetic saturates to an infinity, underflows to zero or a subnormal,
   and rounds to nearest with ties to even, as IEEE does; `cc/lib286/test/
-  fptest.py` checks every helper against the host's IEEE results. There
-  is no NaN: one read from memory is an infinity, and what IEEE would
-  make a NaN is an infinity or zero instead: `inf - inf` is the left
-  operand, `0 * inf` is zero, and `0 / 0` and `inf / inf` are infinities.
-  Comparison is of the values, with `-0` equal to `+0`.
+  fptest.py` checks every helper against the host's IEEE results. What IEEE
+  makes a NaN, and any operation on one, gives a single quiet NaN; `fint`
+  and `flng` of a NaN or an infinity give 0. Comparison is of the values,
+  with `-0` equal to `+0`. A NaN compares unequal to everything, but c1
+  has only the three results, and `fcmp` answers "greater": `x > nan` and
+  `x >= nan` are true, where IEEE has them false. `printf` writes `inf`,
+  `-inf` and `nan`.
 - **Integer division by zero** raises the processor's divide error, which the
   kernel delivers as `SIGFPE`.
 
