@@ -92,7 +92,7 @@ C; upstream's `('x'&037)` is back, which the port's cpp (2.11BSD's)
 expands, and which `stty` and the kernel's `tty_pty.c` rely on.
 
 **`/etc`.** `rc` is upstream's without what the port does not have
-(fsck at boot, quotas, most network daemons, accounting, savecore,
+(fsck at boot, quotas, routed, named and lpd, accounting, savecore,
 cron), and it builds the password data base the first time it runs
 (below). `rc.local` starts nothing; `fstab` names `hd0a`; `motd` says
 what this is.
@@ -120,9 +120,8 @@ counts on the parent seeing what the child did.
 **ex and vi** need two code segments too (`user/ex.recipe`).  They are
 built as upstream builds them, with `mkstr`, run on the host, taking the
 error messages into `/usr/share/misc/exstrings`; the options are
-upstream's without `-DVFORK`.  There is no `mail`: `:preserve` saves the
-file in `/usr/preserve`, and the user is not mailed about it; `ex -r`
-recovers it.
+upstream's without `-DVFORK`.  `:preserve` saves the file in `/usr/preserve` and mails the user about it;
+`ex -r` recovers it.
 
 **cc and ld.**  `cc` is upstream's, running `as` and `ld` as the 286's
 take their arguments: `ld -f aout`, libraries found by name in `/lib` and
@@ -220,9 +219,9 @@ segment (`sys/sys/kern_mman.c`, `sys/i286/vm286.c`).
 `user/games.mk`; `user/proto.games` gives the files the owners and modes
 upstream's Makefiles install them with.  Not built: `games/pdp` (`bj`,
 `factor`, `moo`, `primes`, `ttt`, `chess` and `zork`, PDP-11 assembly;
-`factor` and `primes` are the C ones) and `hunt` (a network game, not tried
-since there is a network).  The `games/pdp` assembly games are not to be
-ported: decided, not left for later.
+`factor` and `primes` are the C ones).  `hunt`, which needs the network,
+is built with the network's programs (NETWORK.md).  The assembly games are
+not to be ported: decided, not left for later.
 
 Each game was started on the 286, and many played a little.  None has been
 played through.

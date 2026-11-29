@@ -178,7 +178,7 @@
 # password data base the first time, and init starts getty.
 ^ D
 ? building the password data base
-? standard daemons: update inetd\.
+? standard daemons: syslogd update inetd\.
 ? login: $
 > root
 ? \n# $

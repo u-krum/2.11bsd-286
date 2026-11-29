@@ -246,6 +246,17 @@
 /.profile		f 644 0 0 @E@/root/dot.profile
 /bin/expr		f 755 3 20 @R@/bin/expr
 /usr/adm/messages	f 644 0 0 /dev/null
+# syslogd writes only to files that exist (/etc/syslog.conf)
+/usr/adm/cron		f 644 0 0 /dev/null
+/usr/adm/lpd-errs	f 644 0 0 /dev/null
+/usr/adm/daemonlog	f 644 0 0 /dev/null
+/usr/adm/debuglog	f 644 0 0 /dev/null
+/usr/spool		d 755 0 0
+/usr/spool/mail		d 755 0 0
+/usr/spool/mqueue	d 755 0 0
+/usr/spool/mqueue/syslog f 644 0 0 /dev/null
+/usr/spool/rwho		d 755 0 0
+/etc/syslog.conf	f 644 0 0 @E@/syslog.conf
 /usr/bin/mkerrlst	f 755 3 20 @R@/usr/bin/mkerrlst
 # the networking's programs (docs/NETWORK.md)
 /sbin/ifconfig       f 755 3 20 @R@/sbin/ifconfig
@@ -265,3 +276,22 @@
 /usr/libexec/ftpd    f 755 3 20 @R@/usr/libexec/ftpd
 /usr/libexec/rlogind f 755 3 20 @R@/usr/libexec/rlogind
 /usr/libexec/rshd    f 755 3 20 @R@/usr/libexec/rshd
+# more of the network's services (docs/NETWORK.md)
+/usr/sbin/syslogd    f 755 0 20 @R@/usr/sbin/syslogd
+/usr/ucb/logger      f 755 3 20 @R@/usr/ucb/logger
+/bin/mail            f 4755 0 20 @R@/bin/mail
+/usr/ucb/biff        f 755 3 20 @R@/usr/ucb/biff
+/usr/ucb/from        f 755 3 20 @R@/usr/ucb/from
+/usr/libexec/comsat  f 755 0 20 @R@/usr/libexec/comsat
+/usr/ucb/finger      f 755 3 20 @R@/usr/ucb/finger
+/usr/libexec/fingerd f 755 0 20 @R@/usr/libexec/fingerd
+/usr/ucb/whois       f 755 3 20 @R@/usr/ucb/whois
+/usr/ucb/tftp        f 755 3 20 @R@/usr/ucb/tftp
+/usr/libexec/tftpd   f 755 0 20 @R@/usr/libexec/tftpd
+/usr/libexec/rexecd  f 755 0 20 @R@/usr/libexec/rexecd
+/usr/libexec/ntalkd  f 755 0 20 @R@/usr/libexec/ntalkd
+/usr/ucb/talk        f 2755 3 4 @R@/usr/ucb/talk
+/usr/ucb/rwho        f 755 3 20 @R@/usr/ucb/rwho
+/usr/ucb/ruptime     f 755 3 20 @R@/usr/ucb/ruptime
+/usr/sbin/rwhod      f 755 0 20 @R@/usr/sbin/rwhod
+/usr/sbin/traceroute f 4551 0 20 @R@/usr/sbin/traceroute

@@ -419,7 +419,11 @@ char **argv;
 	for (vp = argv, ap = newargv + 1; (*ap = *vp++) != 0; ap++)
 		if (ap[0][0] == '-' && ap[0][1] == 'd')
 			dflag++;
-	if (!dflag) {
+	/*
+	 * 286 port: there is no sendmail yet; without one, mail delivers to
+	 * this machine's users itself, as -d has it do.
+	 */
+	if (!dflag && access(_PATH_SENDMAIL, 1) == 0) {
 		/* give it to sendmail, rah rah! */
 		unlink(lettmp);
 		ap = newargv+1;

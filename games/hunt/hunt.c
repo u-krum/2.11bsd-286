@@ -407,6 +407,9 @@ FLAG	do_startup;
 get_response:
 	namelen = DAEMON_SIZE;
 	oldsigalrm = signal(SIGALRM, sigalrm);
+	/* 286 port: signal()'s handlers restart a recvfrom, and with no
+	   driver running to answer, this waited for ever */
+	(void) siginterrupt(SIGALRM, 1);
 	errno = 0;
 	(void) alarm(1);
 # ifndef OLDIPC

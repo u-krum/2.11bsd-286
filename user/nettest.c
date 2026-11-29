@@ -5,7 +5,7 @@
  * non-blocking sockets, and, given a port, a TCP exchange with an echo
  * server on the host (10.0.2.2 on QEMU's network).
  *
- * usage: nettest [-h port | -u port | -f | -l | -d | -g]
+ * usage: nettest [-h port | -u port | -f | -l | -d | -g | -x user password]
  *
  *	-h	TCP with an echo server on the host's port
  *	-u	UDP with one, in datagrams longer than the Ethernet's
@@ -16,6 +16,7 @@
  *	-d	the resolver, against a name server this plays itself on
  *		127.0.0.1, which /etc/resolv.conf must name
  *	-g	TCP connections with SO_DEBUG, for trpt to show
+ *	-x	rexec(3) of a command here, as user
  */
 #include <sys/types.h>
 #include <sys/time.h>
@@ -517,6 +518,23 @@ resolver()
 	wait((int *)0);
 }
 
+remote(user, password)
+	char *user, *password;
+{
+	struct servent *sp;
+	char *h = "localhost", buf[64];
+	int fd, n;
+
+	sp = getservbyname("exec", "tcp");
+	fd = sp ? rexec(&h, sp->s_port, user, password,
+	    "echo run by rexecd", (int *)0) : -1;
+	check(fd >= 0, "rexec");
+	n = readn(fd, buf, sizeof (buf) - 1);
+	buf[n < 0 ? 0 : n] = '\0';
+	check(strncmp(buf, "run by ", 7) == 0, "what it ran");
+	printf("nettest: %s", buf);
+}
+
 names()
 {
 	struct servent *sp;
@@ -546,6 +564,8 @@ main(argc, argv)
 		resolver();
 	else if (argc > 1 && strcmp(argv[1], "-g") == 0)
 		debugged();
+	else if (argc > 3 && strcmp(argv[1], "-x") == 0)
+		remote(argv[2], argv[3]);
 	else {
 		order();
 		names();

@@ -3,7 +3,7 @@
 #	@(#)rc	2.1 (2.111BSD) 1996/10/21
 #
 #	286 port: upstream's, without what the port does not have (quotas,
-#	a RAM disk, most network daemons, accounting, savecore,
+#	a RAM disk, routed, named and lpd, accounting, savecore,
 #	dev_mkdb and cron), and without the boot-time fsck
 #	(fsck is there to run by hand).
 #
@@ -62,8 +62,14 @@ if [ -f /etc/netstart ]; then
 fi
 
 			echo -n standard daemons:	>/dev/console 2>&1
+rm -f /dev/log
+/usr/sbin/syslogd; echo -n ' syslogd'		>/dev/console 2>&1
 update;		echo -n ' update'		>/dev/console 2>&1
 /usr/sbin/inetd; echo -n ' inetd'		>/dev/console 2>&1
+# $rwhod is from /etc/netstart; unless it is NO, rwhod is run.
+if [ "${rwhod-NO}" != NO ]; then
+	/usr/sbin/rwhod; echo -n ' rwhod'	>/dev/console 2>&1
+fi
 			echo '.'			>/dev/console 2>&1
 
 /etc/rc.local

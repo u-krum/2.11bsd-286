@@ -16,7 +16,8 @@
 # include	<sys/ioctl.h>
 # include	<sys/time.h>
 
-# ifndef pdp11
+/* 286 port: a 16-bit int, as the PDP-11's */
+# if !defined(pdp11) && !defined(i286)
 # define	RN	(((Seed = Seed * 11109 + 13849) >> 16) & 0xffff)
 # else pdp11
 # define	RN	((Seed = Seed * 11109 + 13849) & 0x7fff)

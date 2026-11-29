@@ -7,8 +7,11 @@
 # session.py --net), where the host is 10.0.2.2 and a name server
 # 10.0.2.3. Addresses are given as numbers: the name server cannot be
 # asked until there is a route to it. There is no testnet, hostid,
-# routed or rwhod.
+# routed. rwhod, which /etc/rc starts, broadcasts this machine's load
+# and users every few minutes for ruptime and rwho; QEMU's network has no
+# other to hear them, so it is off.
 
+rwhod=NO
 hostname=bsd286
 address=10.0.2.15
 netmask=255.255.255.0

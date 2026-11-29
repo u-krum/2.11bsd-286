@@ -30,7 +30,6 @@ static char sccsid[] = "@(#)table.c	5.2.1 (2.11BSD GTE) 1/1/94";
 
 extern	int debug;
 struct	timeval tp;
-struct	timezone *txp;
 
 typedef struct table_entry TABLE_ENTRY;
 
@@ -57,7 +56,9 @@ find_match(request)
 	register TABLE_ENTRY *ptr;
 	long current_time;
 
-	gettimeofday(&tp, &txp);
+	/* 286 port: upstream passed the address of a pointer, here and
+	   below, for the time zone to be written to */
+	gettimeofday(&tp, (struct timezone *)0);
 	current_time = tp.tv_sec;
 	if (debug)
 		print_request("find_match", request);
@@ -91,7 +92,7 @@ find_request(request)
 	register TABLE_ENTRY *ptr;
 	long current_time;
 
-	gettimeofday(&tp, &txp);
+	gettimeofday(&tp, (struct timezone *)0);
 	current_time = tp.tv_sec;
 	/*
 	 * See if this is a repeated message, and check for
@@ -129,7 +130,7 @@ insert_table(request, response)
 	register TABLE_ENTRY *ptr;
 	long current_time;
 
-	gettimeofday(&tp, &txp);
+	gettimeofday(&tp, (struct timezone *)0);
 	current_time = tp.tv_sec;
 	request->id_num = new_id();
 	response->id_num = htonl(request->id_num);

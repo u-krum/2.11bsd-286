@@ -1,6 +1,7 @@
 # 2.11BSD's games, in ../games, as their Makefiles build them; Makefile
-# includes this.  PDP-11 assembly (games/pdp) and hunt, which needs the
-# network, are not built.  docs/USERLAND.md, "The games".
+# includes this.  PDP-11 assembly (games/pdp) is not built; hunt, which
+# needs the network, is in Makefile with the network's programs.
+# docs/USERLAND.md, "The games".
 
 PROGS += \
 	arithmetic:usr/games:games/arithmetic.c \

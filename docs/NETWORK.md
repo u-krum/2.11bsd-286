@@ -28,9 +28,18 @@ port to anything but 127.0.0.1.
 QEMU's network passes TCP and UDP; ICMP beyond the gateway depends on the
 host.
 
-Programs: `ifconfig`, `route`, `ping`, `netstat`, `arp`, `trpt`, `telnet`,
-`ftp`, `rlogin`, `rsh`, `rcp`, `inetd`, `telnetd`, `ftpd`, `rlogind`,
-`rshd`.
+Programs: `ifconfig`, `route`, `ping`, `netstat`, `arp`, `trpt`,
+`traceroute`, `telnet`, `ftp`, `tftp`, `rlogin`, `rsh`, `rcp`, `talk`,
+`finger`, `whois`, `rwho`, `ruptime`, `hunt` (in `/usr/games`); the daemons
+`inetd`, `telnetd`, `ftpd`, `tftpd`, `rlogind`, `rshd`, `rexecd`,
+`fingerd`, `ntalkd`, `comsat`, `rwhod` and `syslogd`; and `logger`, `mail`,
+`from` and `biff`.
+
+`/etc/rc` starts `syslogd`, which writes what `/etc/syslog.conf` says, and
+`inetd`, which starts the rest as they are asked for. `rwhod` is off:
+set `rwhod=YES` in `/etc/netstart`. Mail is local: there is no `sendmail`,
+so `mail` delivers to this machine's users itself. `routed`, `named`,
+`sendmail`, `identd`, `timed` and `lpd` are not ported.
 
 ## How the kernel holds it
 
@@ -68,6 +77,13 @@ halved, and the system calls' names, which nothing in the kernel read,
 left out. What the network takes of it is chiefly the mbufs: `NMBUFS` is
 96 and `NMBCLUSTERS` 6 (`sys/h/mbuf.h`), against upstream's 170 and 12.
 
+Upstream's array for the clusters was up to a mbuf short of the room that
+aligning them can take, so the last one could run into whatever followed:
+here the name cache's hash table, which left `namei()` looping after a
+flood. It has one mbuf more (`uipc_mbuf.c`). Only a request made outside a
+device's interrupt may drain the protocols for mbufs (`m_atintr`), as on
+the PDP-11.
+
 A connection this end closed first stays in TIME_WAIT for a minute,
 holding four mbufs. When mbufs run out, upstream's `tcp_drain()` gives
 those connections up.
@@ -85,6 +101,13 @@ All of it must end below 0x60000, where the boot loader reads the image
   name server gives nothing, not only when there is none; upstream's
   `gethostbyaddr()` also dropped what it found there.
 - `ftpd` closed a NULL file when there was no `/etc/ftpusers`.
+- `ntalkd` had `gettimeofday()` write a time zone through the address of a
+  pointer, over its allocator, and answered no one.
+- `hunt` waited for ever for a game to answer when there was none, as
+  `signal()`'s handlers restart what they interrupt.
+- `strftime()`'s `%h` gave the month's full name, so `syslogd` did not
+  know the time in what `syslog()` sent it; `syslog()` sends to
+  `syslogd` again.
 - A pty's master no longer discards the program's unread output for a
   `TIOCSETN` between modes that are not raw, and `telnetd` uses that: a
   client that refused its echo could lose `login`'s prompt.
@@ -106,14 +129,19 @@ byte order, header layouts, UNIX domain sockets, UDP, TCP, `select`.
 server on the host; datagrams in fragments, to the host and over the
 loopback; TCP over a loopback that loses every fifth packet (`ifconfig lo0
 debug`); the resolver, against a name server `nettest` plays; `trpt`;
-`rsh`, `rcp`, `telnet`, `rlogin` and `ftp` over the loopback; and the host
-flooding the datagram echo server and connecting in to the telnet and FTP
+`rsh`, `rcp`, `telnet`, `rlogin` and `ftp` over the loopback; the log,
+mail, `finger`, `tftp`, `traceroute`, `rexec`, `rwhod`, `talk`'s call and
+`hunt`'s start; and the host flooding the datagram echo server and connecting in to the telnet and FTP
 servers. It needs nothing outside the machine it runs on. By hand, a name
 server's answers and a connection beyond QEMU's network have worked
-(`telnet` to telehack.com).
+(`telnet` to telehack.com). `whois`, which needs a server beyond this
+machine, has not been tried, nor a conversation in `talk` or a second
+player in `hunt`.
 
-Not tested: loss on the Ethernet itself, and the card's receive ring
-overflowing, neither of which QEMU can be made to do here.
+Not tested: loss on the Ethernet itself, and the card saying its receive
+ring overflowed, which QEMU's never does. A flood can fill QEMU's ring,
+which it then writes over; the driver finds the header that is not one and
+starts the ring again.
 
 ## Follow-ups
 

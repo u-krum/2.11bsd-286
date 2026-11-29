@@ -1,11 +1,11 @@
 # The network test (make nettest; ../tools/run286/nettest.py): the host
 # runs an echo server on @ECHO@, which the guest reaches at 10.0.2.2, and
-# connects to the guest's telnet and ftp servers while it sleeps.
+# connects to the guest's telnet and ftp servers ("! connect").
 
 # end of file: multi-user, where rc runs /etc/netstart and inetd
 ? \n# $
 ^ D
-? standard daemons: update inetd\.
+? standard daemons: syslogd update inetd\.
 ? login: $
 > root
 ? \n# $
@@ -64,7 +64,7 @@
 
 # the servers, from this side, over the loopback
 > netstat -an | grep LISTEN | grep -c .
-? \n7\n# $
+? \n9\n# $
 > echo 'localhost root' > /.rhosts; chmod 600 /.rhosts
 ? \n# $
 > rsh localhost echo from-rsh
@@ -108,11 +108,51 @@
 > cmp /unix /tmp/u && echo ftp-same
 ? \nftp-same\n# $
 
-# the host connects in, to port 23 and port 21
-> echo ready-for-the-host
-? \nready-for-the-host\n# $
-> sleep 45; echo slept
-? \nslept\n# $
+# the other services (docs/NETWORK.md): the system log
+> logger -t nettest from logger; sleep 2; grep -c 'bsd286 nettest: from logger' /usr/adm/messages
+? \n1\n# $
+
+# mail, delivered here, with comsat telling who asked to be told
+> biff y; echo 'mail body' | mail root; sleep 3
+? New mail for root@bsd286[\s\S]*has arrived[\s\S]*# $
+> biff n; from
+? \nFrom root [^\n]*\n# $
+> echo d | mail > /dev/null; from | grep -c .
+? \n0\n# $
+
+# finger, tftp, traceroute and rexec
+> finger root@localhost
+? \[localhost\]\nLogin: root[\s\S]*On since[^\n]*console[\s\S]*# $
+> echo 'by tftp' > /tmp/tf; chmod 644 /tmp/tf; cd /tmp; (echo get /tmp/tf tf.got; echo quit) | tftp localhost; cat tf.got; cd /
+? Received 9 bytes[\s\S]*by tftp\n# $
+> traceroute 127.0.0.1
+? \n 1  localhost \(127\.0\.0\.1\)[^\n]*\n# $
+> nettest -x ftptest secret
+? run by rexecd\nnettest: passed\n# $
+
+# rwhod hears its own broadcasts, for ruptime and rwho
+> /usr/sbin/rwhod; sleep 5; ruptime; rwho
+? \nbsd286 +up [^\n]*load[\s\S]*root +bsd286:console[\s\S]*# $
+
+# talk asks its daemon to call the other user, here ourselves
+> talk root@localhost
+? talk: connection requested by root@bsd286[\s\S]*talk: respond with:
+^ C
+? # $
+
+# hunt finds no game, starts one, and draws the maze
+> TERM=vt100; export TERM; /usr/games/hunt
+? code name: $
+> tester
+? Ammo:
+< q
+? Really quit\?
+< y
+? # $
+
+# the host floods the datagram echo server, and connects in to port 23 and
+# port 21
+! connect
 > netstat -in | grep '^ne0'
 ? ne0 +1500 +10\.0\.2 +10\.0\.2\.15 +[1-9][0-9]* +[0-9]+ +[1-9][0-9]* +0
 ? \n# $

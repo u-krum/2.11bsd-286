@@ -422,6 +422,23 @@ PROGS = \
 	rshd:usr/libexec:libexec/rshd/rshd.c \
 	ftpd:usr/libexec:libexec/ftpd/ftpd.c,user/build/gen/ftpcmd.c,libexec/ftpd/glob.c,libexec/ftpd/logwtmp.c,libexec/ftpd/popen.c,libexec/ftpd/vers.c \
 	nettest:bin:user/nettest.c \
+	syslogd:usr/sbin:usr.sbin/syslogd/syslogd.c \
+	logger:usr/ucb:ucb/logger.c mail:bin:bin/mail.c \
+	biff:usr/ucb:ucb/biff.c from:usr/ucb:ucb/from.c \
+	comsat:usr/libexec:libexec/comsat/comsat.c \
+	finger:usr/ucb:ucb/finger/finger.c,ucb/finger/lprint.c,ucb/finger/net.c,ucb/finger/sprint.c,ucb/finger/util.c \
+	fingerd:usr/libexec:libexec/fingerd/fingerd.c \
+	whois:usr/ucb:ucb/whois.c \
+	tftp:usr/ucb:ucb/tftp/main.c,ucb/tftp/tftp.c,ucb/tftp/tftpsubs.c \
+	tftpd:usr/libexec:libexec/tftpd/tftpd.c,libexec/tftpd/tftpsubs.c \
+	rexecd:usr/libexec:libexec/rexecd/rexecd.c \
+	ntalkd:usr/libexec:libexec/talkd/announce.c,libexec/talkd/print.c,libexec/talkd/process.c,libexec/talkd/table.c,libexec/talkd/talkd.c \
+	talk:usr/ucb:ucb/talk/talk.c,ucb/talk/get_names.c,ucb/talk/display.c,ucb/talk/io.c,ucb/talk/ctl.c,ucb/talk/init_disp.c,ucb/talk/msgs.c,ucb/talk/get_addrs.c,ucb/talk/ctl_transact.c,ucb/talk/invite.c,ucb/talk/look_up.c:-lcurses,-ltermcap \
+	rwho:usr/ucb:ucb/rwho.c ruptime:usr/ucb:ucb/ruptime.c \
+	rwhod:usr/sbin:usr.sbin/rwhod/rwhod.c \
+	traceroute:usr/sbin:usr.sbin/traceroute/traceroute.c \
+	hunt:usr/games:games/hunt/hunt.c,games/hunt/connect.c,games/hunt/playit.c,games/hunt/pathname.c:-lcurses,-ltermcap \
+	hunt.driver:usr/games/lib:games/hunt/answer.c,games/hunt/driver.c,games/hunt/draw.c,games/hunt/execute.c,games/hunt/expl.c,games/hunt/makemaze.c,games/hunt/shots.c,games/hunt/terminal.c,games/hunt/extern.c,games/hunt/pathname.c:-lcurses,-ltermcap \
 	ex:usr/ucb:user/build/gen/ex/x/ex.c,user/build/gen/ex/x/ex_addr.c,user/build/gen/ex/x/ex_cmds.c,user/build/gen/ex/x/ex_cmds2.c,user/build/gen/ex/x/ex_cmdsub.c,user/build/gen/ex/x/ex_data.c,user/build/gen/ex/x/ex_extern.c,user/build/gen/ex/x/ex_get.c,user/build/gen/ex/x/ex_io.c,user/build/gen/ex/x/ex_put.c,user/build/gen/ex/x/ex_re.c,user/build/gen/ex/x/ex_set.c,user/build/gen/ex/x/ex_subr.c,user/build/gen/ex/x/ex_tagio.c,user/build/gen/ex/x/ex_temp.c,user/build/gen/ex/x/ex_tty.c,user/build/gen/ex/x/ex_unix.c,user/build/gen/ex/x/ex_v.c,user/build/gen/ex/x/ex_vadj.c,user/build/gen/ex/x/ex_vget.c,user/build/gen/ex/x/ex_vmain.c,user/build/gen/ex/x/ex_voper.c,user/build/gen/ex/x/ex_vops.c,user/build/gen/ex/x/ex_vops2.c,user/build/gen/ex/x/ex_vops3.c,user/build/gen/ex/x/ex_vput.c,user/build/gen/ex/x/ex_vwind.c,user/build/gen/ex/x/printf.c:-ltermcap \
 	exrecover:usr/sbin:ucb/ex/exrecover.c,ucb/ex/ex_extern.c \
 	expreserve:usr/sbin:ucb/ex/expreserve.c \
@@ -453,6 +470,11 @@ CFLAGS_ftp = -M -I$(ROOT)/ucb/ftp
 LDFLAGS_ftp = -T $(ROOT)/user/ftp.recipe
 $(R)/usr/ucb/ftp: ftp.recipe
 CFLAGS_ftpd = -DSETPROCTITLE -I$(ROOT)/libexec/ftpd
+CFLAGS_finger = -DSECSPERDAY=86400 -DDAYSPERNYEAR=365
+# hunt's DEFS, as its Makefile has them.
+CFLAGS_hunt = -I$(ROOT)/games/hunt -DBROADCAST -DRANDOM -DREFLECT \
+	-DMONITOR -DINTERNET -DOOZE -DFLY -DVOLCANO
+CFLAGS_hunt.driver = $(CFLAGS_hunt)
 
 # What a program of several code segments gives ld: the recipe that
 # places its modules (docs/MEDIUM.md).

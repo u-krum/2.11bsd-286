@@ -5,6 +5,8 @@
 # daemon, whom the setuid games run as: rogue makes its score lock here
 /usr/games/lib		d 755 1 20
 /usr/games/lib/phantasia d 755 3 20
+/usr/games/hunt f 755 3 20 @R@/usr/games/hunt
+/usr/games/lib/hunt.driver f 755 3 20 @R@/usr/games/lib/hunt.driver
 /usr/games/arithmetic f 755 3 20 @R@/usr/games/arithmetic
 /usr/games/banner f 755 3 20 @R@/usr/games/banner
 /usr/games/bcd f 755 3 20 @R@/usr/games/bcd

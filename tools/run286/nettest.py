@@ -7,17 +7,15 @@ usage: nettest.py --image KERNEL --hda DISK -s SCRIPT
 SCRIPT is session.py's.  @ECHO@ in it becomes the port of an echo server
 run here, which the guest reaches at 10.0.2.2, and @UDP@ that of one for
 datagrams.  Ports here are
-forwarded to the guest's telnet, ftp and datagram echo servers, and once
-the console has printed "ready-for-the-host" at the start of a line, the
-echo server is flooded, and must answer afterwards, and the others are
-connected to and must greet.  Everything stays on this machine: QEMU's user network,
+forwarded to the guest's telnet, ftp and datagram echo servers, and at the
+script's "! connect" the echo server is flooded, and must answer
+afterwards, and the others are connected to and must greet.  Everything stays on this machine: QEMU's user network,
 and sockets on 127.0.0.1.
 
 The exit status is 0 if the session ran to a clean halt and both servers
 answered.
 """
 import argparse
-import io
 import os
 import socket
 import sys
@@ -129,22 +127,6 @@ def flood(port, packets=3000, timeout=30):
     return 'no echo after the flood'
 
 
-class Tee(io.TextIOBase):
-    """The console's output, passed on and watched."""
-
-    def __init__(self, out, ready):
-        self.out, self.ready, self.seen = out, ready, ''
-
-    def write(self, text):
-        self.seen = (self.seen + text)[-200:]
-        if '\nready-for-the-host' in self.seen:
-            self.ready.set()
-        return self.out.write(text)
-
-    def flush(self):
-        self.out.flush()
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--image', required=True)
@@ -154,19 +136,13 @@ def main():
     echo = echo_server()
     udp = udp_echo_server()
     telnet, ftp, echo7 = free_port(), free_port(), free_port()
-    ready = threading.Event()
     results = {}
-
-    # the refusing client again and again: the prompt it could lose was
-    # lost now and then
     tries = [('telnet', telnet, b'login:', True, True)]
     tries += [('telnet, echo refused %d' % n, telnet, b'login:', True, False)
               for n in range(1, 7)]
     tries += [('ftp', ftp, b'FTP server', False, False)]
 
     def connect_in():
-        if not ready.wait(300):
-            return
         try:
             results['flood'] = flood(echo7)
         except OSError as e:
@@ -178,8 +154,6 @@ def main():
             except OSError as e:
                 results[name] = str(e)
 
-    thread = threading.Thread(target=connect_in, daemon=True)
-    thread.start()
     with tempfile.TemporaryDirectory(prefix='nettest.') as work:
         script = os.path.join(work, 'script')
         with open(a.s) as f, open(script, 'w') as g:
@@ -190,13 +164,8 @@ def main():
             image, a.hda, None, os.path.join(work, 'debug'), True,
             ['tcp:127.0.0.1:%d-:23' % telnet, 'tcp:127.0.0.1:%d-:21' % ftp,
              'udp:127.0.0.1:%d-:7' % echo7])
-        out = sys.stdout
-        sys.stdout = Tee(out, ready)
-        try:
-            status = session.scripted(cmd, session.parse(script), 400, 60)
-        finally:
-            sys.stdout = out
-    thread.join(30)
+        status = session.scripted(cmd, session.parse(script), 600, 60,
+                                  {'connect': connect_in})
     for name in ['flood'] + [t[0] for t in tries]:
         got = results.get(name, 'not tried')
         print('\nnettest.py: the host to %s: %s' %

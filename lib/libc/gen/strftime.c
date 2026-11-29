@@ -106,7 +106,9 @@ _fmt(format, t)
 			case 'h':
 				if (t->tm_mon < 0 || t->tm_mon > 11)
 					return(0);
-				if	(ch == 'b')
+				/* 286 port: %h is %b, which syslog() and
+				   syslogd count on; upstream gave %B's */
+				if	(ch == 'b' || ch == 'h')
 					{
 					bcopy(Bfmt[t->tm_mon], junk, 3);
 					junk[3] = '\0';

@@ -22,6 +22,7 @@ line:
     > TEXT      type TEXT and a carriage return
     < TEXT      type TEXT alone
     ^ X         type control-X alone (^ D is end of file, ^ ? is DEL)
+    ! NAME      have the caller do its part NAME (nettest.py)
     # ...       a comment
 
 What the console printed is copied to stdout as it comes, with carriage
@@ -38,6 +39,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -73,7 +75,9 @@ def parse(path):
         line = line.rstrip("\n")
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        if line.startswith("? "):
+        if line.startswith("! "):
+            steps.append(("call", line[2:], n))
+        elif line.startswith("? "):
             steps.append(("expect", re.compile(line[2:]), n))
         elif line.startswith("> "):
             steps.append(("send", line[2:], n))
@@ -136,7 +140,7 @@ class Console:
             self.pump(0)
 
 
-def scripted(cmd, steps, total, step_timeout):
+def scripted(cmd, steps, total, step_timeout, calls={}):
     deadline = time.time() + total
     p = subprocess.Popen(cmd + ["-serial", "stdio"], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -144,7 +148,15 @@ def scripted(cmd, steps, total, step_timeout):
     status = 0
     try:
         for kind, arg, n in steps:
-            if kind == "send":
+            if kind == "call":
+                # the console must go on being read meanwhile, or the
+                # emulator waits for it to be
+                part = threading.Thread(target=calls[arg], daemon=True)
+                part.start()
+                while part.is_alive() and time.time() < deadline:
+                    if not con.pump(0.1):
+                        break
+            elif kind == "send":
                 con.send(arg)
             elif kind == "ctrl":
                 con.send(arg, cr=False)
