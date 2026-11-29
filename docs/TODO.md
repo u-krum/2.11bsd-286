@@ -498,7 +498,8 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   and the sources on a disk.
 - [x] **5.8 The games**: upstream's `games/` on the root, except the PDP-11
   assembly ones and `hunt` (docs/USERLAND.md, "The games").  All start;
-  they have not been played through.
+  they have not been played through.  The PDP-11 assembly games
+  (`games/pdp`) are not to be ported (decided 2026-11-28).
 
 ### What the userland taught, for what comes next
 

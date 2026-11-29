@@ -220,7 +220,9 @@ segment (`sys/sys/kern_mman.c`, `sys/i286/vm286.c`).
 `user/games.mk`; `user/proto.games` gives the files the owners and modes
 upstream's Makefiles install them with.  Not built: `games/pdp` (`bj`,
 `factor`, `moo`, `primes`, `ttt`, `chess` and `zork`, PDP-11 assembly;
-`factor` and `primes` are the C ones) and `hunt` (a network game, not tried since there is a network).
+`factor` and `primes` are the C ones) and `hunt` (a network game, not tried
+since there is a network).  The `games/pdp` assembly games are not to be
+ported: decided, not left for later.
 
 Each game was started on the 286, and many played a little.  None has been
 played through.
