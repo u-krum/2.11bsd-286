@@ -27,6 +27,7 @@ struct op {
 	int	base, index;	/* memory registers, or -1 */
 	struct expr e;		/* immediate, or displacement */
 	int	far;		/* immediate is seg:off */
+	int	over;		/* [es:...]: 1 + the segment register, or 0 */
 	struct expr sege;
 };
 
@@ -321,6 +322,14 @@ struct op *o;
 			while (isid((unsigned char)*s) && i < 63)
 				name[i++] = *s++;
 			name[i] = 0;
+			if (*s == ':' && sregno(name) >= 0) {
+				/* a segment override, before the address */
+				if (o->over)
+					bad("two segment registers");
+				o->over = 1 + sregno(name);
+				s++;
+				continue;
+			}
 			n = regno(name);
 			if (n >= 0) {
 				if (sign < 0) {
@@ -349,6 +358,12 @@ struct op *o;
 				if (!t.ok) {
 					bad("bad expression in memory operand");
 					t = econst(0L);
+				}
+				if (s == save) {
+					/* nothing here to read: give up */
+					bad("bad memory operand");
+					s += strlen(s);
+					break;
 				}
 				if (sign < 0) {
 					if (t.sym) {
@@ -1165,6 +1180,13 @@ char *args;
 		return (here() - start);
 	}
 	parseops(args, &a, &b, &c, &n);
+	/* the override of a memory operand goes before the instruction */
+	for (i = 0; i < n; i++) {
+		struct op *o = i == 0 ? &a : i == 1 ? &b : &c;
+
+		if (o->over)
+			outb(0x26 + 8 * (o->over - 1));	/* es cs ss ds */
+	}
 
 	for (i = 0; alutab[i].name; i++)
 		if (strcmp(mnem, alutab[i].name) == 0) {

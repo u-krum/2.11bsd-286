@@ -115,6 +115,14 @@ def compare(src, work):
 
 
 SNIPPETS = r"""
+call [es:si]
+mov ax,[es:bx+4]
+mov [cs:bx],ax
+add word [ss:bp],1
+mov al,[ds:di]
+push word [es:bx+si-2]
+inc byte [es:100]
+jmp [es:bx]
 add ax,1
 add word [bx],1
 add ax,200

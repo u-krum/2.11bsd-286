@@ -900,6 +900,20 @@ char *name;
 	return (g);
 }
 
+/*
+ * A name that one object uses as an uninitialized variable and another
+ * defines as code is two things, not one: bound together, every store to
+ * the variable lands in data at the function's offset.
+ */
+static void notdata(name, o)
+char *name;
+int o;
+{
+	fprintf(stderr, "ld: %s is a common in one object and code in %s\n",
+	    name, objs[o]->name);
+	errors++;
+}
+
 static void defglobal(name, o, sec, val)
 char *name;
 int o;
@@ -917,6 +931,8 @@ unsigned val;
 		return;
 	}
 	if (g->common) {		/* a definition beats a common */
+		if (objs[o]->sec[sec - 1].flags & S_EXEC)
+			notdata(name, o);
 		g->obj = o;
 		g->sec = sec;
 		g->val = val;
@@ -947,6 +963,9 @@ int align;
 		g->align = align;
 		return;
 	}
+	if (!g->common && g->obj >= 0 && g->sec > 0 &&
+	    (objs[g->obj]->sec[g->sec - 1].flags & S_EXEC))
+		notdata(name, g->obj);
 	if (g->common && size > g->val) {
 		g->val = size;
 		if (align > g->align)

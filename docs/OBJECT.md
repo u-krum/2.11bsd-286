@@ -76,6 +76,8 @@ Common symbols are the assembler's `common` and the compiler's
 uninitialized globals: the linker allocates them in the data segment,
 aligned to `align`, after all `.bss`, and any definition in an object
 beats a common.
+A definition in code does not: `ld` refuses a name that is a common in
+one object and code in another, whichever comes first.
 
 ### Relocation (12 bytes)
 

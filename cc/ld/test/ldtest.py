@@ -442,6 +442,33 @@ def common_definition(work):
     return 0
 
 
+def common_over_code(work):
+    """A common may not be satisfied by code, whichever comes first."""
+    common = os.path.join(work, "cover.s")
+    code = os.path.join(work, "ccode.s")
+    with open(common, "w") as f:
+        f.write("\tcpu\t286\n\tbits\t16\n"
+                "\tsection\t.text\n\textern\t_x\n\tglobal\t_start\n"
+                "_start:\tmov\tax,[_x]\n\tret\n"
+                "\tsection\t.bss\n\tcommon\t_x 2:2\n")
+    with open(code, "w") as f:
+        f.write("\tcpu\t286\n\tbits\t16\n\tsection\t.text\n"
+                "\tglobal\t_x\n_x:\tret\n")
+    objects = [os.path.join(work, n + ".o") for n in ("cover", "ccode")]
+    run([AS, "-o", objects[0], common])
+    run([AS, "-o", objects[1], code])
+    bad = 0
+    for order in (objects, objects[::-1]):
+        r = subprocess.run([LD, "-f", "flat", "-o",
+                            os.path.join(work, "common-code")] + order,
+                           capture_output=True, text=True)
+        if r.returncode == 0 or "_x is a common" not in r.stderr:
+            print("FAIL common over code: status %d, %r"
+                  % (r.returncode, r.stderr))
+            bad += 1
+    return bad
+
+
 def too_big(work):
     """A segment over 64K has no 16-bit offsets: ld must refuse it, not
     write sizes that have wrapped. Code, and initialized data with bss."""
@@ -571,6 +598,7 @@ def main():
         bad += deep_boot(work)
         bad += aout_segments(work)
         bad += common_definition(work)
+        bad += common_over_code(work)
         bad += archives(work)
         bad += too_big(work)
         print("%d failures" % bad)
