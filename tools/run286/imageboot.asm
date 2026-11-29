@@ -7,7 +7,7 @@
 
 SPT	equ	18
 LOADER	equ	0x0800
-IMAGE	equ	0x5000
+IMAGE	equ	0x6000
 TRIES	equ	3
 
 start:

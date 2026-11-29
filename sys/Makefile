@@ -24,7 +24,9 @@ MACHINE_OBJS = build/i286/locore.o build/i286/pm286.o build/i286/trap.o \
 	build/i286/libkern.o build/i286/netglue.o build/i286/netasm.o \
 	build/i286/if_ne.o build/i286/in_cksum.o
 KERNEL = build/I286.exe
-KERNEL_SRCS = $(filter-out sys/ingreslock.c sys/sys_net.c,$(wildcard sys/*.c))
+# syscalls.c is the calls' names, which nothing in the kernel reads.
+KERNEL_SRCS = $(filter-out sys/ingreslock.c sys/sys_net.c sys/syscalls.c,\
+	$(wildcard sys/*.c))
 # The networking, assembled with -m: it calls through pointers (the
 # protocol and interface switches) from whatever code segment it is in
 # (docs/OBJECT.md section 5).
@@ -34,19 +36,24 @@ SOCK_OBJS = $(patsubst %,build/sys/%.o,sys_socket uipc_domain uipc_mbuf \
 	uipc_proto uipc_socket uipc_socket2 uipc_syscalls uipc_usrreq)
 KERNEL_OBJS = $(patsubst sys/%.c,build/sys/%.o,$(KERNEL_SRCS)) \
 	$(NET_OBJS) build/gen/param.o build/gen/ioconf.o
-# tty_pty.c and kern_sysctl.c call through pointers and are in segment 1.
+# tty_pty.c calls through pointers and is in segment 1, kern_sysctl.c in
+# segment 2.
 $(NET_OBJS) $(SOCK_OBJS) build/sys/tty_pty.o build/sys/kern_sysctl.o: \
 	MFLAG = -m
-# Code segment 1: modules that make no call through a pointer.
+# Code segment 1: modules that make no call through a pointer, but for
+# those assembled with -m (below).
 SEG1 = ufs_alloc ufs_bmap ufs_dsort ufs_fio ufs_inode ufs_namei \
 	ufs_syscalls ufs_syscalls2 ufs_subr tty_subr tty_pty tty_tb \
 	kern_synch kern_exec kern_exit kern_fork kern_sig kern_sig2 \
 	kern_prot kern_prot2 kern_resource kern_time kern_proc kern_acct \
 	vm_text vm_proc vm_sched vm_swap quota_kern quota_subr quota_sys \
-	quota_ufs subr_rmap uipc_usrreq kern_sysctl
-# Code segment 2: the rest of the networking.
-SEG2 = $(NET_SRCS:.c=) $(patsubst %,sys/%,uipc_domain uipc_mbuf uipc_proto \
-	uipc_socket uipc_socket2 uipc_syscalls sys_socket)
+	quota_ufs subr_rmap sys_pipe subr_log
+# Code segment 2: the sockets, the interfaces and routing, and what of the
+# kernel did not fit segment 1; code segment 3: the Internet protocols.
+SEG2 = $(filter net/%,$(NET_SRCS:.c=)) $(patsubst %,sys/%,uipc_domain \
+	uipc_mbuf uipc_proto uipc_socket uipc_socket2 uipc_syscalls \
+	uipc_usrreq sys_socket kern_sysctl)
+SEG3 = $(filter netinet/%,$(NET_SRCS:.c=))
 ROOTFS = build/root.fs
 DISK = build/hd.raw
 HEADERS = $(wildcard h/*.h i286/*.h net/*.h netinet/*.h)
@@ -96,14 +103,15 @@ build/i286/%.o: i286/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | build/i286
 
 build/I286.recipe: Makefile
 	@mkdir -p build
-	@printf 'segment 0 code\nsegment 1 code\nsegment 2 code\n' > $@
+	@printf 'segment %d code\n' 0 1 2 3 > $@
 	@for o in $(SEG1); do echo "module build/sys/$$o.o 1" >> $@; done
 	@for o in $(SEG2); do echo "module build/$$o.o 2" >> $@; done
+	@for o in $(SEG3); do echo "module build/$$o.o 3" >> $@; done
 
 build/long.o: $(ROOT)/cc/lib286/long.s $(AS)
 	$(AS) -o $@ $<
 
-# The kernel: B286EXE, code segments 0 to 2 and the data segment, with
+# The kernel: B286EXE, code segments 0 to 3 and the data segment, with
 # the loader's selectors (-S); each code segment must stop short of 64K
 # (../tools/segcheck.py), as the programs' do (../tools/ldplace.py).
 $(KERNEL): $(MACHINE_OBJS) $(KERNEL_OBJS) build/long.o build/I286.recipe $(LD)

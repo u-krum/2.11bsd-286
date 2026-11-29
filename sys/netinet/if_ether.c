@@ -42,7 +42,11 @@
 #include "if_ether.h"
 
 #define	ARPTAB_BSIZ	5		/* bucket size */
+#ifdef i286
+#define	ARPTAB_NB	7		/* number of buckets: data is short */
+#else
 #define	ARPTAB_NB	13		/* number of buckets */
+#endif
 #define	ARPTAB_SIZE	(ARPTAB_BSIZ * ARPTAB_NB)
 struct	arptab arptab[ARPTAB_SIZE];
 int	arptab_size = ARPTAB_SIZE;	/* for arp command */

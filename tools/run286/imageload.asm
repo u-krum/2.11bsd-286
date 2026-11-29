@@ -5,7 +5,7 @@
 	bits	16
 	org	0
 
-IMAGE		equ	0x5000
+IMAGE		equ	0x6000
 SEL_SEG_BASE	equ	0x18
 MAXSEG		equ	16
 HDRSIZE		equ	336

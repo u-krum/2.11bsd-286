@@ -59,7 +59,7 @@
  * The PDP-11's was the structure and a 1K stack, mapped in, not copied.
  * start286.asm has the layout and the same size.
  */
-#define USIZE 96
+#define USIZE 80
 /* Where a process's stack is, for ps and w: the top of its data's 64K. */
 #define TXTRNDSIZ 8192L
 #define stacktop(siz) (0x10000L)

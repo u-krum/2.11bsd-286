@@ -61,19 +61,21 @@ under `#ifdef NS` and `#ifdef IMP`.
 
 ## Room
 
-The data segment is 64K, with under 2K of it free. The disk buffers' data
-was moved out to make room (`sys/i286/seg.h`). What the network takes of
-it is chiefly the mbufs: `NMBUFS` is 96 and `NMBCLUSTERS` 6
-(`sys/h/mbuf.h`), against upstream's 170 and 12.
+The data segment is 64K, with about 4.7K of it free. To make room the
+disk buffers' data was moved out (`sys/i286/seg.h`), the u area made 80
+clicks, 3.5K of it kernel stack (the tests use 1.5K), the ARP table
+halved, and the system calls' names, which nothing in the kernel read,
+left out. What the network takes of it is chiefly the mbufs: `NMBUFS` is
+96 and `NMBCLUSTERS` 6 (`sys/h/mbuf.h`), against upstream's 170 and 12.
 
 A connection this end closed first stays in TIME_WAIT for a minute,
 holding four mbufs. When mbufs run out, upstream's `tcp_drain()` gives
 those connections up.
 
-The kernel has three code segments, each held under 0xf000 bytes
-(`tools/segcheck.py`, which the build runs). The loader puts the segments
-64K apart below the image at 0x50000, so a fourth code segment needs the
-loader changed first.
+The kernel has four code segments, each held under 0xf000 bytes, loaded
+one after another from 0x10000 on 4K boundaries, then the data segment.
+All of it must end below 0x60000, where the boot loader reads the image
+(`tools/segcheck.py`, which the build runs, checks both).
 
 ## Changes to the programs and the library
 
@@ -111,5 +113,4 @@ overflowing.
 
 ## Follow-ups
 
-- Room: another code segment needs `imageload.asm` and `ld` to pack the
-  segments; more mbufs need more of the data segment freed.
+- Room: more mbufs need more of the data segment freed.

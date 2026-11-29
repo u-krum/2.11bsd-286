@@ -82,7 +82,7 @@ typedef int s16;
  */
 #define U_XCALL		1024		/* offset of the shadow state */
 #define U_XCALLSIZE	(2 + 8 * 64)	/* its size: depth, 64 frames */
-#define U_KSTACK	2048		/* offset of the kernel stack */
+#define U_KSTACK	1600		/* offset of the kernel stack */
 #define KSTACK_MAGIC	0x5aa5		/* at its bottom: trap() checks it */
 
 extern u16 kdata_lo;			/* the data segment's physical base */

@@ -9,10 +9,10 @@
 	cpu	286
 	bits	16
 
-USIZE_BYTES	equ	6144		; USIZE clicks (machparam.h)
+USIZE_BYTES	equ	5120		; USIZE clicks (machparam.h)
 U_XCALL		equ	1024		; machine.h
 U_XCALLSIZE	equ	514		; machine.h: depth and 64 frames
-U_KSTACK	equ	2048
+U_KSTACK	equ	1600
 USEL_CODE	equ	0x0b		; machine.h
 USEL_DATA	equ	0x13
 LOADER_GDT	equ	0x08		; the loader's alias of its own GDT

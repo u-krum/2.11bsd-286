@@ -263,8 +263,10 @@ modules that make no call through a pointer; `bdevsw`, `linesw`,
 `sysent` and a callout's function work from wherever they were filled in.
 
 `tools/run286/imageboot.asm` reads the `imageload.asm` stage and the
-B286EXE payload. The stage 2 copies every record to its declared physical
-load address, zeroes the remainder, creates the ordered GDT at selectors
+B286EXE payload. With `-l` the linker declares the segments' load addresses
+one after another from there, each on a 4K boundary. The payload is read
+to 0x60000, so they must end below that. The stage 2 copies every record to
+its declared physical load address, zeroes the remainder, creates the ordered GDT at selectors
 `0x18 + 8*n`, and far-jumps to the image entry. `run286.py --image` uses
 this path, and the assembler test checks that both loader stages build
 identically with nasm and this project's `as`.

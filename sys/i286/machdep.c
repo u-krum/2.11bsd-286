@@ -46,14 +46,17 @@ static char bufwin[MAXBSIZE];		/* the buffer window */
 static struct buf *winbp;		/* whose data is in it */
 int	winheld;			/* and it is mapped in */
 
-/* The core outside the kernel: conventional memory above it, and up to
- * 4MB of extended memory, the most a click address reaches. */
-#define	LOWCLICK	(0x50000L >> 6)	/* above the kernel's 4 segments */
+/*
+ * The core outside the kernel: conventional memory above its data segment,
+ * which ld loads last, and up to 4MB of extended memory, the most a click
+ * address reaches.
+ */
 #define	LOWTOP		(0xa0000L >> 6)	/* the display adapters' hole */
 #define	EXTCLICK	(0x100000L >> 6)
 #define	MAXCLICK	0xffc0L
 
 long	ata_size();
+long	kvtophys();
 
 static
 cmos(reg)
@@ -65,13 +68,16 @@ cmos(reg)
 
 startup()
 {
+	memaddr lowclick;
 	register int i;
 	long ext, top;
 
 	printf("\n%s", version);
 
-	mfree(coremap, (size_t)(LOWTOP - LOWCLICK), (memaddr)LOWCLICK);
-	maxmem = LOWTOP - LOWCLICK;
+	/* past the 64K the data segment's descriptor reaches */
+	lowclick = (memaddr)((kvtophys((caddr_t)0) + 0x10000L + 63) >> 6);
+	mfree(coremap, (size_t)(LOWTOP - lowclick), lowclick);
+	maxmem = LOWTOP - lowclick;
 	physmem = LOWTOP;
 	ext = (long)cmos(0x30) | ((long)cmos(0x31) << 8);	/* KB */
 	if (ext) {
@@ -83,9 +89,9 @@ startup()
 		maxmem += (size_t)(top - EXTCLICK);
 		physmem = top;
 	}
-	clear((memaddr)LOWCLICK, (u_int)(LOWTOP - LOWCLICK));
+	clear(lowclick, (u_int)(LOWTOP - lowclick));
 	printf("mem: %D KB conventional, %D KB extended\n",
-	    (LOWTOP - LOWCLICK) / 16, ext);
+	    (LOWTOP - lowclick) / 16, ext);
 
 	if (ata_init())
 		printf("hd0: IDE disk, %D sectors\n", ata_size());

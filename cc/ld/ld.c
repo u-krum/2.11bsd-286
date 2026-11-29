@@ -2252,8 +2252,19 @@ char **argv;
 	if (errors)
 		exit(1);
 
-	for (i = 0; i < nseg; i++)
-		segs[i].load = loadbase ? loadbase + i * 0x10000L : 0;
+	/*
+	 * With -l, the segments are loaded one after another from there,
+	 * each at the next 4K boundary (QEMU has been seen to misread code
+	 * near the end of a segment that starts off one).
+	 */
+	{
+		long at = loadbase;
+
+		for (i = 0; i < nseg; i++) {
+			segs[i].load = loadbase ? at : 0;
+			at += (segs[i].len + 0xfffL) & ~0xfffL;
+		}
+	}
 
 	if (mapname)
 		writemap();
