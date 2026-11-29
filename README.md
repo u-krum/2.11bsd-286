@@ -71,6 +71,7 @@ make -C sys vgatest # boot it to its screen and keyboard and test those
 make -C sys run     # boot it, its console the VGA screen in QEMU's window
 make -C sys run QDISPLAY=curses   # that screen on this terminal
 make -C sys run-serial  # its console on this terminal, by the serial port
+make -C sys install-kernel  # put the new kernel on the disk as /unix
 ```
 
 The console is the PC's own: a VT100 on the VGA's 80 by 25 text screen,
@@ -86,6 +87,12 @@ Ctrl-A x), without the sync. The disk,
 `sys/build/hd.raw`, 120MB, keeps what is written to it (`make run` gives it a
 disk label if it has none); `make -C sys disk` starts it again from the
 built root.
+
+The system boots the kernel just built, but the disk keeps its own
+`/unix`, by whose symbols `ps`, `w`, `netstat` and `dmesg` read the kernel.
+After the kernel changes, `run` warns that they differ, and they fail (`ps:
+not enough memory for saving info`) until, with the system halted, `make -C
+sys install-kernel` puts the new one there; the rest of the disk is kept.
 
 `make -C cc test` runs:
 

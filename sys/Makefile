@@ -209,13 +209,22 @@ NETFLAGS = --net
 QDISPLAY = window
 RUN = python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
 	--hda $(DISK) $(NETFLAGS) -i
+DISKKERNEL = python3 -I $(ROOT)/tools/diskkernel.py
 run: $(KERNEL) $(DISK)
 	$(LABEL) --if-none $(DISK) $(PARTITIONS)
+	@$(DISKKERNEL) --check $(KERNEL) $(DISK)
 	$(RUN) --display $(QDISPLAY)
 
 run-serial: $(KERNEL) $(DISK)
 	$(LABEL) --if-none $(DISK) $(PARTITIONS)
+	@$(DISKKERNEL) --check $(KERNEL) $(DISK)
 	$(RUN) --serial
+
+# Make the disk's /unix the kernel just built, keeping the rest of what the
+# disk holds (../tools/diskkernel.py); the system must be halted.
+install-kernel: $(KERNEL) $(DISK)
+	$(LABEL) --if-none $(DISK) $(PARTITIONS)
+	$(DISKKERNEL) --install $(KERNEL) $(DISK)
 
 # The boot test: a fresh copy of the root, and the session test.script
 # describes, on the console; every answer it expects must come.
@@ -342,5 +351,5 @@ sweep: $(GEN)
 clean:
 	rm -rf build
 
-.PHONY: all test vttest vgatest run-serial nettest unziptest fetchtest selftest maketest run disk kernel objects config sweep userland \
+.PHONY: all test vttest vgatest run-serial install-kernel nettest unziptest fetchtest selftest maketest run disk kernel objects config sweep userland \
 	header-smoke header-deps clean
