@@ -252,6 +252,7 @@ intr(line, frame)
 
 	ps = psword(frame);
 	pic_eoi(line);
+	entropy_stir(line);
 	switch (line) {
 	case 0:
 		hardclock((dev_t)0, (caddr_t)0, 0, 0, 0, 0,

@@ -437,6 +437,7 @@ PROGS = \
 	rwho:usr/ucb:ucb/rwho.c ruptime:usr/ucb:ucb/ruptime.c \
 	rwhod:usr/sbin:usr.sbin/rwhod/rwhod.c \
 	traceroute:usr/sbin:usr.sbin/traceroute/traceroute.c \
+	fetch:usr/bin:usr.bin/fetch/fetch.c,usr.bin/fetch/tls.c,usr.bin/fetch/random.c,usr.bin/fetch/sha256.c,usr.bin/fetch/chapoly.c,usr.bin/fetch/x25519.c \
 	hunt:usr/games:games/hunt/hunt.c,games/hunt/connect.c,games/hunt/playit.c,games/hunt/pathname.c:-lcurses,-ltermcap \
 	hunt.driver:usr/games/lib:games/hunt/answer.c,games/hunt/driver.c,games/hunt/draw.c,games/hunt/execute.c,games/hunt/expl.c,games/hunt/makemaze.c,games/hunt/shots.c,games/hunt/terminal.c,games/hunt/extern.c,games/hunt/pathname.c:-lcurses,-ltermcap \
 	ex:usr/ucb:user/build/gen/ex/x/ex.c,user/build/gen/ex/x/ex_addr.c,user/build/gen/ex/x/ex_cmds.c,user/build/gen/ex/x/ex_cmds2.c,user/build/gen/ex/x/ex_cmdsub.c,user/build/gen/ex/x/ex_data.c,user/build/gen/ex/x/ex_extern.c,user/build/gen/ex/x/ex_get.c,user/build/gen/ex/x/ex_io.c,user/build/gen/ex/x/ex_put.c,user/build/gen/ex/x/ex_re.c,user/build/gen/ex/x/ex_set.c,user/build/gen/ex/x/ex_subr.c,user/build/gen/ex/x/ex_tagio.c,user/build/gen/ex/x/ex_temp.c,user/build/gen/ex/x/ex_tty.c,user/build/gen/ex/x/ex_unix.c,user/build/gen/ex/x/ex_v.c,user/build/gen/ex/x/ex_vadj.c,user/build/gen/ex/x/ex_vget.c,user/build/gen/ex/x/ex_vmain.c,user/build/gen/ex/x/ex_voper.c,user/build/gen/ex/x/ex_vops.c,user/build/gen/ex/x/ex_vops2.c,user/build/gen/ex/x/ex_vops3.c,user/build/gen/ex/x/ex_vput.c,user/build/gen/ex/x/ex_vwind.c,user/build/gen/ex/x/printf.c:-ltermcap \
@@ -462,6 +463,11 @@ CFLAGS_diff = '-DDIFF="/bin/diff"' '-DDIFFH="/usr/libexec/diffh"' \
 	'-DPR="/bin/pr"'
 CFLAGS_make = -I$(ROOT)/bin/make -I$(ROOT)/bin/ar
 CFLAGS_awk = -I$(AG) -I$(AWK)
+# fetch's cryptography has its inner loops in assembly.
+OBJS_fetch = $(B)/obj/fetch/crypto286.o
+$(B)/obj/fetch/crypto286.o: $(ROOT)/usr.bin/fetch/crypto286.s $(DRIVER)
+	@mkdir -p $(dir $@)
+	$(AS) -o $@ $<
 CFLAGS_cpp = -Dunix=1 -DFLEXNAMES -I$(ROOT)/cc/cpp
 CFLAGS_c1 = -I$(ROOT)/cc/c1
 # ftp has more code than a segment: its modules are compiled to call
@@ -493,9 +499,9 @@ $(R)/bin/csh: csh.recipe
 # with -I its own directory, as upstream's Makefiles did by running cc
 # there.
 define prog
-$(R)/$(call pdir,$(1))/$(call pname,$(1)): $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $(LIBC) $(CRT0) $(LIBS)
+$(R)/$(call pdir,$(1))/$(call pname,$(1)): $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $$(OBJS_$(call pname,$(1))) $(LIBC) $(CRT0) $(LIBS)
 	@mkdir -p $$(dir $$@)
-	$(CC) -o $$@ $$(LDFLAGS_$(call pname,$(1))) $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $(call plibs,$(1))
+	$(CC) -o $$@ $$(LDFLAGS_$(call pname,$(1))) $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $$(OBJS_$(call pname,$(1))) $(call plibs,$(1))
 $(foreach s,$(call psrcs,$(1)),
 $(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o)): $(ROOT)/$(s) $(INC)/.made $(DRIVER)
 	@mkdir -p $$(dir $$@)

@@ -240,6 +240,25 @@ nettest: $(KERNEL) $(ROOTFS) net.script
 		exit 1; }
 	@echo "network test passed"
 
+# fetch(1) against GitHub: its cryptography against the host's first
+# (../usr.bin/fetch/test), then the system, on QEMU's network, copying
+# files of FETCHREPO, which fetch.script names.  Unlike nettest, it needs
+# the Internet.
+FETCHREPO = $(shell git -C $(ROOT) remote get-url origin | \
+	sed 's|.*github\.com[:/]||; s|\.git$$||')
+fetchtest: $(KERNEL) $(ROOTFS) fetch.script
+	python3 -I $(ROOT)/usr.bin/fetch/test/cryptotest.py
+	rm -f $(TESTDISK)
+	$(MAKE) $(TESTDISK)
+	sed 's|@REPO@|$(FETCHREPO)|g' fetch.script > build/fetch.script
+	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
+		--hda $(TESTDISK) --net -s build/fetch.script -t 600 -w 120 \
+		--debug build/fetch.debug > build/fetch.out; \
+		status=$$?; cat build/fetch.out; \
+		[ $$status = 0 ] || { echo "FAIL: fetch test, exit $$status"; \
+		exit 1; }
+	@echo "fetch test passed"
+
 # The system builds its own toolchain: cpp, c0, c1, as, ld and cc, from
 # their sources, each of which must come out as the host built it
 # (../tools/selfbuild.py).
@@ -264,5 +283,5 @@ sweep: $(GEN)
 clean:
 	rm -rf build
 
-.PHONY: all test nettest selftest run disk kernel objects config sweep userland \
+.PHONY: all test nettest fetchtest selftest run disk kernel objects config sweep userland \
 	header-smoke header-deps clean

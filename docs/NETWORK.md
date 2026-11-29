@@ -35,6 +35,9 @@ Programs: `ifconfig`, `route`, `ping`, `netstat`, `arp`, `trpt`,
 `fingerd`, `ntalkd`, `comsat`, `rwhod` and `syslogd`; and `logger`, `mail`,
 `from` and `biff`.
 
+`fetch`, which is not 2.11BSD's, copies files from `https:` and `http:`
+servers; it does not authenticate them ([FETCH.md](FETCH.md)).
+
 `/etc/rc` starts `syslogd`, which writes what `/etc/syslog.conf` says, and
 `inetd`, which starts the rest as they are asked for. `rwhod` is off:
 set `rwhod=YES` in `/etc/netstart`. Mail is local: there is no `sendmail`,

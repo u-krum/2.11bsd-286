@@ -1,0 +1,93 @@
+.TH FETCH 1 "November 28, 2026"
+.UC
+.SH NAME
+fetch \- copy a file from an https or http server
+.SH SYNOPSIS
+.B fetch
+[
+.B \-kqv
+] [
+.B \-t
+seconds ] [
+.B \-o
+file |
+.B \-O
+] url
+.SH DESCRIPTION
+.I Fetch
+asks for
+.I url
+and writes what comes to the standard output.
+A URL without
+.B http://
+or
+.B https://
+is taken to be
+.BR https: .
+Redirections are followed, ten at most, but not from
+.B https:
+to
+.BR http: .
+.TP
+.BI \-o " file"
+Write to
+.IR file .
+It is not touched unless the server answers with the document,
+and is removed if the whole of it does not arrive.
+.B "\-o \-"
+is the standard output.
+.TP
+.B \-O
+Write to the file the end of the URL's path names, or
+.B index.html
+if it ends with none.
+.TP
+.BI \-t " seconds"
+Give up when the connection is silent this long.
+The default is 60.
+.TP
+.B \-k
+Do not warn that the server's certificate is not verified.
+.TP
+.B \-q
+The same.
+.TP
+.B \-v
+Say what is being done: the addresses, how long the handshake took,
+the request's path and the answer's headers.
+.SH SECURITY
+.B The server is not authenticated.
+.I Fetch
+reads the server's certificate and ignores it, as
+.B "curl \-k"
+does.
+The connection is encrypted, so one who can only listen to it learns
+nothing but the server's name and the amounts sent, but one who can
+change what passes can pose as any server, read what is asked and
+answer with anything.
+Do not send secrets through it, and do not trust what it brings without
+checking it some other way.
+.PP
+Its keys come from
+.IR /dev/entropy ,
+which holds when the machine's interrupts have come, with the time and
+the process's number.
+How much of that an attacker cannot guess has not been measured, least
+of all under an emulator.
+.PP
+The arithmetic is not claimed to run in constant time.
+.SH "WHAT IT SPEAKS"
+TLS 1.3 with X25519 and ChaCha20-Poly1305 only.
+A server that offers nothing else than TLS 1.2, or no ChaCha20, or
+that insists on another group for the key exchange, cannot be reached.
+There are no proxies, no user names or passwords, no cookies, no
+resumption of a broken transfer, and no IPv6.
+A URL must be written with its special characters already escaped.
+.SH DIAGNOSTICS
+The exit status is 0 when the whole document has been written, 1 for
+any failure, among them an answer other than success, and 2 for a bad
+command line.
+.SH FILES
+/dev/entropy
+.SH "SEE ALSO"
+ftp(1), resolver(5)

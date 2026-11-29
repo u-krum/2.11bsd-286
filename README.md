@@ -38,6 +38,7 @@ against what it is expected to do:
 | libc | `lib/libc` | upstream's, with the 286's startup, system call stubs, `setjmp`, `printf` engine and float helpers in `lib/libc/i286` |
 | userland | `bin`, `sbin`, `ucb`, `usr.bin`, `usr.sbin`, `libexec`, `etc` | upstream's: the Bourne shell, init, getty and login, and some 60 commands (ls, cp, ed, sed, grep, sort, tar, find, fsck, ...); `user/` builds them and the root file system |
 | networking | `sys/net`, `sys/netinet` | 2.11BSD's TCP/IP over loopback and an NE2000, with its programs (`docs/NETWORK.md`) |
+| HTTPS | `usr.bin/fetch` | `fetch`, new to the port: copies files over TLS 1.3 and HTTP, **without authenticating the server** (`docs/FETCH.md`) |
 | self-hosting | | not started |
 
 The kernel work builds on an earlier attempt, the separate repository
@@ -59,6 +60,7 @@ make -C cc test     # every test
 make -C sys test    # build the kernel, libc, the userland and a root disk,
                     # and boot it through a scripted session
 make -C sys nettest # boot it with a network card and test that
+make -C sys fetchtest # fetch(1) copies files from GitHub: needs the Internet
 make -C sys run     # boot it with its console on this terminal
 ```
 
@@ -133,6 +135,7 @@ ref/pdp11/     the reference system's disks (not committed)
   image, how each tool is tested, and what the kernel still needs.
 - [`docs/USERLAND.md`](docs/USERLAND.md): libc and the programs, what
   the port changed in upstream's and why, and how the root is made.
+- [`docs/FETCH.md`](docs/FETCH.md): `fetch`, its TLS and its limits.
 - [`tools/pdp11/README.md`](tools/pdp11/README.md): the reference system.
 - [`docs/TODO.md`](docs/TODO.md): the work queue, what is left in the
   order it has to be done, and the rules the work follows.

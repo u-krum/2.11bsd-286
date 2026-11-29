@@ -1,0 +1,56 @@
+# The fetch test (make fetchtest): fetch(1) copies files of this project's
+# repository on GitHub, @REPO@, and they are compared with the copies the
+# root disk has of the same files.  It needs the Internet, and the
+# repository's main branch to have those files as this tree does.
+
+# end of file: multi-user, where rc runs /etc/netstart
+? \n# $
+^ D
+? standard daemons: syslogd update inetd\.
+? login: $
+> root
+? \n# $
+
+> dd if=/dev/entropy bs=64 count=1 | od
+? \n0000040\s*\n# $
+> cd /tmp
+? \n# $
+
+# one file over TLS, with the timing
+> fetch -v -o help https://raw.githubusercontent.com/@REPO@/main/ucb/more/more.help
+? TLS 1\.3, X25519, ChaCha20-Poly1305 in [0-9]+ ms[\s\S]* bytes in [0-9]+ ms\n# $
+> cmp help /usr/share/misc/more.help && echo same-help
+? \nsame-help\n# $
+
+# a long one, -O naming it, and the warning there is without -k
+> time fetch -O https://raw.githubusercontent.com/@REPO@/main/share/termcap/termcap.src
+? the server's certificate is not verified[\s\S]*real[^\n]*\n# $
+> cmp termcap.src /usr/share/misc/termcap && echo same-termcap
+? \nsame-termcap\n# $
+
+# to the standard output
+> fetch -q https://raw.githubusercontent.com/@REPO@/main/ucb/more/more.help | cmp - /usr/share/misc/more.help && echo same-pipe
+? \nsame-pipe\n# $
+
+# from http: to https:, and from there to where the file is
+> fetch -kv -o again http://github.com/@REPO@/raw/main/ucb/more/more.help
+? redirected to https://github\.com/[\s\S]*redirected to https://raw\.githubusercontent\.com/[\s\S]* bytes in [0-9]+ ms\n# $
+> cmp again help && echo same-redirected
+? \nsame-redirected\n# $
+
+# a chunked answer with long headers, whose handshake has other certificates
+> fetch -kv -o page https://github.com/@REPO@; echo status $?
+? Transfer-Encoding: chunked[\s\S]*\nstatus 0\n# $
+> grep -c '</html>' page
+? \n1\n# $
+
+# what goes wrong is said, and leaves no file
+> fetch -k -o none https://raw.githubusercontent.com/@REPO@/main/no-such-file; echo status $?; ls none
+? 404 Not Found\nstatus 1\nnone not found\n# $
+> fetch -k https://no-such-host.invalid/; echo status $?
+? host unknown\nstatus 1\n# $
+> fetch -k https://raw.githubusercontent.com:80/; echo status $?
+? is not TLS\nstatus 1\n# $
+
+> halt
+? halted
