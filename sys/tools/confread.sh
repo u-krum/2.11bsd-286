@@ -33,15 +33,14 @@ if [ ! -r "$CONFFILE" ]; then
 	exit 1
 fi
 
-# `break`, not `exit`: this loop is the right-hand side of a pipeline, so it
-# runs in a subshell and an exit here would only end the subshell and leave
-# the script to fall through to its own failure exit below.
-value=`sed -e 's/#.*//' "$CONFFILE" | while read -r name rest; do
-	if [ "$name" = "$WANT" ]; then
-		printf '%s' "$rest" | sed -e 's/[ 	]*$//'
-		break
-	fi
-done`
+# sed alone, as the 286's shell has no `read -r`: the first line that names
+# it, without its comment and the blanks around the value.
+value=`sed -e 's/#.*//' -e 's/[ 	]*$//' "$CONFFILE" |
+	sed -n "/^[ 	]*$WANT[ 	]/{
+s/^[ 	]*$WANT[ 	]*//
+p
+q
+}"`
 
 if [ -z "$value" ]; then
 	echo "confread: $WANT is not set in $CONFFILE" >&2

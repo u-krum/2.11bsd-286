@@ -18,7 +18,8 @@
 # means it wants a value this script does not know about, and the build
 # fails rather than compiling it.
 
-set -e
+# No set -e: the 286's shell leaves at any command that fails, a test before
+# || or in an if among them.
 
 CONF=$1
 TEMPLATES=$2
@@ -33,45 +34,45 @@ fi
 DEVICES="fd:NFD hd:NHD bk:NBK ingres:NINGRES pty:NPTY sl:NSL tb:NTB \
 	ne:NNE loop:NLOOP ether:NETHER imp:NIMP hy:NHY"
 
-mkdir -p "$OUT"
+[ -d "$OUT" ] || mkdir "$OUT" || exit 1
 
-# subst <template> <output> NAME...: config's sed
-subst() {
-	template=$1
-	output=$2
-	shift 2
-	sed=
-	for name in "$@"; do
-		value=`sh tools/confread.sh "$CONF" $name`
+# The templates, with the names config's sed substituted in each.  This
+# runs under the 286's own shell too, which has neither functions nor
+# ${name%pattern}.
+for t in param ioconf; do
+	case $t in
+	param)	names="MAXUSERS NBUF LINEHZ TIMEZONE DST" ;;
+	ioconf)	names="ROOTDEV SWAPDEV PIPEDEV DUMPDEV DUMPLO DUMPROUTINE" ;;
+	esac
+	script=
+	for name in $names; do
+		value=`sh tools/confread.sh "$CONF" $name` || exit 1
 		case $value in
 		*[/\&]*)
 			echo "mkconf: $name's value $value has a / or &" >&2
 			exit 1 ;;
 		esac
-		sed="$sed -e s/%$name%/$value/g"
+		script="$script -e s/%$name%/$value/g"
 	done
 	# shellcheck disable=SC2086
-	sed $sed "$template" > "$output.tmp"
-	if grep -n '%[A-Z][A-Z0-9]*%' "$output.tmp" >&2; then
-		echo "mkconf: $template has a value $CONF does not supply" >&2
-		rm -f "$output.tmp"
+	sed $script "$TEMPLATES/$t.c" > "$OUT/$t.c.tmp" || exit 1
+	if grep '%[A-Z][A-Z0-9]*%' "$OUT/$t.c.tmp" >&2; then
+		echo "mkconf: $TEMPLATES/$t.c has a value $CONF does not supply" >&2
+		rm -f "$OUT/$t.c.tmp"
 		exit 1
 	fi
-	mv "$output.tmp" "$output"
-}
-
-subst "$TEMPLATES/param.c" "$OUT/param.c" MAXUSERS NBUF LINEHZ TIMEZONE DST
-subst "$TEMPLATES/ioconf.c" "$OUT/ioconf.c" \
-	ROOTDEV SWAPDEV PIPEDEV DUMPDEV DUMPLO DUMPROUTINE
+	mv "$OUT/$t.c.tmp" "$OUT/$t.c" || exit 1
+done
 
 for d in $DEVICES; do
-	h=${d%%:*}
-	n=${d##*:}
-	count=`sh tools/confread.sh "$CONF" $n`
-	case $count in
-	''|*[!0-9]*)
+	h=`expr "$d" : '\([^:]*\):'`
+	n=`expr "$d" : '[^:]*:\(.*\)'`
+	count=`sh tools/confread.sh "$CONF" $n` || exit 1
+	# nor [!...]: what is left without the digits says
+	rest=`echo "x$count" | sed 's/[0-9]//g'`
+	if [ x"$count" = x -o "$rest" != x ]; then
 		echo "mkconf: $n is $count in $CONF, not a count" >&2
-		exit 1 ;;
-	esac
-	printf '#define\t%s\t%s\n' "$n" "$count" > "$OUT/$h.h"
+		exit 1
+	fi
+	echo "#define	$n	$count" > "$OUT/$h.h" || exit 1
 done

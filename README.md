@@ -40,7 +40,7 @@ against what it is expected to do:
 | networking | `sys/net`, `sys/netinet` | 2.11BSD's TCP/IP over loopback and an NE2000, with its programs (`docs/NETWORK.md`) |
 | HTTPS | `usr.bin/fetch` | `fetch`, new to the port: copies files over TLS 1.3 and HTTP, **without authenticating the server** (`docs/FETCH.md`) |
 | zip | `usr.bin/unzip` | `unzip`, new to the port: lists, tests and extracts zip archives (`usr.bin/unzip/unzip.1`) |
-| self-hosting | `tools/selfbuild.py` | the toolchain, `yacc` and `lex` build themselves on the 286, each as the host built it; the rest of the system does not yet (`docs/TODO.md`, Phase 6) |
+| self-hosting | `tools/selfbuild.py` | the toolchain, `yacc` and `lex` build themselves on the 286, each as the host built it, and the other programs a build runs work there; the rest of the system is not yet built there (`docs/TODO.md`, Phase 6) |
 
 The kernel work builds on an earlier attempt, the separate repository
 checked out at `old-bsd-port/` (it is not part of this one). It has a

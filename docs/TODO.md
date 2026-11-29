@@ -95,7 +95,7 @@ layer does not compile at all.
 | multi-segment linking | selectors, stubs that keep every register, function pointers as segment-0 addresses, B286EXE boot done |
 | libc | upstream's, with `lib/libc/i286` for the 286: startup, system call stubs, setjmp, printf's engine; `ld` reads archives |
 | userland | upstream's Bourne shell, init, getty, login, and some 60 commands, in `bin`, `sbin`, `ucb`, `usr.bin`, `usr.sbin`, `libexec`; `user/` builds them and the root (docs/USERLAND.md) |
-| self-hosting | the toolchain, yacc and lex build themselves on the 286 (`make -C sys selftest`); the libraries, programs and kernel do not yet (Phase 6) |
+| self-hosting | the toolchain, yacc and lex build themselves on the 286, and the build's other programs run there (`make -C sys selftest`); the libraries, programs and kernel do not yet (Phase 6) |
 
 ---
 
@@ -543,12 +543,15 @@ with something built on the 286 that comes out as the host built it, in
   `ncform` and `nrform` where upstream installs them.  The self-build
   makes `yacc` and `lex` there, `cpp` from `cpy.y` with that yacc, and
   has lex make awk's scanner as the host's did.
-- [ ] **6.2 The other programs a build runs.**  `cvopt`, which makes
-  `c1`'s `table.c` (the self-build still copies the host's); `mkstr`, for
-  `ex` and `battlestar`; awk's `proc`; warp's `sm`; 2.11BSD's `strfile`
-  and `initdeck`, in place of `tools/gamedata.py`; `mkerrlst` (on the
-  root already) in place of `tools/mkerrlst.py`.  Try `mksys.sh`,
-  `mkconf.sh` and `newvers.sh` under the 286's shell.
+- [x] **6.2 The other programs a build runs.**  The self-build makes each
+  on the 286, runs it on the build's inputs, and compares with what the
+  host made: `cvopt` (whose `table.c` goes into the `c1` built there),
+  `mkstr` for `ex` and for `battlestar`, awk's `proc`, warp's `sm`,
+  2.11BSD's `strfile` and `initdeck` (which agree with
+  `tools/gamedata.py`, but for two pointers `initdeck` writes out by
+  accident), `mkerrlst`, `mksys.sh`, `mkconf.sh` and `newvers.sh`.
+  The three scripts, and `confread.sh`, were rewritten for the 286's shell
+  (below); they run on the host as before.
 - [ ] **6.3 The sources on the 286.**  A source tree, laid out as here, on
   a file system of its own with room for the objects; the root has a few
   megabytes free.
@@ -564,6 +567,19 @@ with something built on the 286 that comes out as the host built it, in
   host's `nasm`; `tools/segcheck.py` needs a stand-in.
 - [ ] **6.8 A disk that boots**, made there with `disklabel`, `newfs` and
   what installs the loader.
+
+What the 286's `sh` (2.11BSD's) does not have, for the scripts and
+makefiles still to come: `$(...)`, shell functions, `$((...))`,
+`${name%pattern}`, `read -r` and `[!...]`; and under `set -e` it leaves
+at any command that fails, one before `||` or an `if`'s test among them.
+
+Open: a loop of backquoted pipelines leaves the first command of each
+runnable with init for its parent, and enough of them fill the process
+table (`mkconf.sh` does: "proc: table full", after which the shell tries
+again ten seconds later, and the script finishes).  They go once the loop
+ends.  `ps axl` shows it after `` for i in 1 2 3; do x=`echo a | sed
+s/a/b/`; done ``.  Not yet compared with the PDP-11, so whether the
+scheduler's port is at fault is unknown; `make` on the 286 will meet it.
 
 Suspected, not confirmed: a host build with a long path in a generated
 `# line` made the 286's `c0` fail; its `filename[64]` is the likely

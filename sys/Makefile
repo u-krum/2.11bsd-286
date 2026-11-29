@@ -273,8 +273,9 @@ fetchtest: $(KERNEL) $(ROOTFS) fetch.script
 		exit 1; }
 	@echo "fetch test passed"
 
-# The system builds its own toolchain: cpp, c0, c1, as, ld and cc, from
-# their sources, each of which must come out as the host built it
+# The system builds its own toolchain: yacc, lex, cpp, c0, c1, as, ld and
+# cc, from their sources, each of which must come out as the host built it;
+# and it runs what else a build runs, whose output must be the host's too
 # (../tools/selfbuild.py).
 SELF = build/self
 selftest: $(KERNEL) $(ROOTFS) $(ROOT)/tools/selfbuild.py
@@ -284,7 +285,7 @@ selftest: $(KERNEL) $(ROOTFS) $(ROOT)/tools/selfbuild.py
 	$(MAKE) $(SELF)/disk.raw ROOTFS=$(SELF)/root.fs \
 		TESTDISK=$(SELF)/disk.raw -o $(SELF)/root.fs -B
 	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
-		--hda $(SELF)/disk.raw -s $(SELF)/session -t 400 -w 120 \
+		--hda $(SELF)/disk.raw -s $(SELF)/session -t 900 -w 240 \
 		--debug $(SELF)/debug > $(SELF)/out; \
 		status=$$?; grep -v warning: $(SELF)/out; \
 		[ $$status = 0 ] || { echo "FAIL: self-build, exit $$status"; \

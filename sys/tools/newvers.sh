@@ -23,7 +23,7 @@ fi
 ident=`sh tools/confread.sh "$CONF" IDENT` || exit 1
 n=0
 [ -r "$COUNT" ] && n=`cat "$COUNT"`
-n=$((n + 1))
+n=`expr $n + 1`
 echo $n > "$COUNT"
 printf 'char version[] = "2.11 BSD UNIX (%s) #%d: %s";\n' \
 	"$ident" "$n" "`date`" > "$OUT"
