@@ -68,7 +68,11 @@ main(argc, argv)
 	char **argv;
 {
 	int i, mask = 0, npcbs = 0;
+#ifdef i286
+	char *system = "/unix", *core = "/dev/kmem";
+#else
 	char *system = "/vmunix", *core = "/dev/kmem";
+#endif
 
 	argc--, argv++;
 again:

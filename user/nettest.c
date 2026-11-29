@@ -5,7 +5,17 @@
  * non-blocking sockets, and, given a port, a TCP exchange with an echo
  * server on the host (10.0.2.2 on QEMU's network).
  *
- * usage: nettest [-h port]
+ * usage: nettest [-h port | -u port | -f | -l | -d | -g]
+ *
+ *	-h	TCP with an echo server on the host's port
+ *	-u	UDP with one, in datagrams longer than the Ethernet's
+ *	-f	UDP over the loopback in datagrams longer than its MTU, so
+ *		in fragments
+ *	-l	TCP over the loopback while it loses packets (ifconfig lo0
+ *		debug)
+ *	-d	the resolver, against a name server this plays itself on
+ *		127.0.0.1, which /etc/resolv.conf must name
+ *	-g	TCP connections with SO_DEBUG, for trpt to show
  */
 #include <sys/types.h>
 #include <sys/time.h>
@@ -286,6 +296,227 @@ host(port)
 	close(c);
 }
 
+/*
+ * Datagrams longer than an interface carries go in fragments, and must
+ * come back whole: send from c, and either let the peer s receive, or,
+ * with s -1, have an echo server send them back.
+ */
+datagrams(c, s, to)
+	int c, s;
+	struct sockaddr_in *to;
+{
+	static int sizes[] = { 1472, 1473, 2048, 3000, 4000 };
+	int i, k, n, max;
+	char what[40];
+
+	max = 8000;
+	check(setsockopt(c, SOL_SOCKET, SO_SNDBUF, &max, sizeof (max)) == 0 &&
+	    setsockopt(s < 0 ? c : s, SOL_SOCKET, SO_RCVBUF, &max,
+	    sizeof (max)) == 0, "room for long datagrams");
+	for (k = 0; k < 5; k++) {
+		n = sizes[k];
+		for (i = 0; i < n; i++)
+			big[i] = i * 11 + k;
+		bzero(back, n);
+		sprintf(what, "a datagram of %d bytes", n);
+		check(sendto(c, big, n, 0, to, sizeof (*to)) == n &&
+		    recv(s < 0 ? c : s, back, sizeof (back), 0) == n &&
+		    bcmp(big, back, n) == 0, what);
+	}
+}
+
+fragments()
+{
+	struct sockaddr_in to;
+	int s, c, len;
+
+	s = socket(AF_INET, SOCK_DGRAM, 0);
+	local(&to);
+	len = sizeof (to);
+	bind(s, &to, sizeof (to));
+	getsockname(s, &to, &len);
+	c = socket(AF_INET, SOCK_DGRAM, 0);
+	datagrams(c, s, &to);
+	close(c);
+	close(s);
+}
+
+hostudp(port)
+	int port;
+{
+	struct sockaddr_in to;
+	int c;
+
+	c = socket(AF_INET, SOCK_DGRAM, 0);
+	bzero((char *)&to, sizeof (to));
+	to.sin_family = AF_INET;
+	to.sin_addr.s_addr = inet_addr("10.0.2.2");
+	to.sin_port = htons(port);
+	datagrams(c, -1, &to);
+	close(c);
+}
+
+/* a connected pair of TCP sockets over the loopback, with options opt */
+pair(out, in, opt)
+	int *out, *in, opt;
+{
+	struct sockaddr_in sin;
+	int s, len, on = 1;
+
+	s = socket(AF_INET, SOCK_STREAM, 0);
+	if (opt)
+		setsockopt(s, SOL_SOCKET, opt, &on, sizeof (on));
+	local(&sin);
+	len = sizeof (sin);
+	bind(s, &sin, sizeof (sin));
+	listen(s, 1);
+	getsockname(s, &sin, &len);
+	*out = socket(AF_INET, SOCK_STREAM, 0);
+	if (opt)
+		setsockopt(*out, SOL_SOCKET, opt, &on, sizeof (on));
+	if (connect(*out, &sin, sizeof (sin)) < 0 ||
+	    (*in = accept(s, 0, 0)) < 0)
+		die("a connection over the loopback");
+	close(s);
+}
+
+lossy()
+{
+	int c, a, i;
+
+	alarm(150);		/* the retransmission timer takes its time */
+	pair(&c, &a, 0);
+	for (i = 0; i < 3; i++)
+		if (!exchange(c, a, sizeof (big)))
+			break;
+	check(i == 3, "TCP data through a lossy loopback");
+	close(c);
+	close(a);
+}
+
+debugged()
+{
+	int c, a;
+
+	pair(&c, &a, SO_DEBUG);
+	check(exchange(c, a, 100), "a connection to trace");
+	close(c);
+	close(a);
+	sleep(1);
+}
+
+/*
+ * A name server, for the resolver to ask: fake.test is 10.1.2.3, alias.test
+ * another name for it (the answer pointing back into the question), and
+ * 3.2.1.10.in-addr.arpa points to it; there is no other name.
+ */
+static	char fake[] = "\004fake\004test";	/* with the final 0 */
+
+char *
+word_(p, v)
+	char *p;
+	int v;
+{
+	*p++ = v >> 8;
+	*p++ = v;
+	return (p);
+}
+
+/* a resource record for the name at offset name of the reply */
+char *
+record(p, name, type, data, n)
+	char *p, *data;
+	int name, type, n;
+{
+	p = word_(p, 0xc000 | name);
+	p = word_(p, type);
+	p = word_(p, 1);		/* class IN */
+	p = word_(p, 0);
+	p = word_(p, 60);		/* time to live */
+	p = word_(p, n);
+	bcopy(data, p, n);
+	return (p + n);
+}
+
+nameserver(s)
+	int s;
+{
+	struct sockaddr_in from;
+	char q[512], *p, *end;
+	static char addr[4] = { 10, 1, 2, 3 };
+	int n, len, type, answers, at;
+
+	for (;;) {
+		len = sizeof (from);
+		n = recvfrom(s, q, sizeof (q), 0, &from, &len);
+		if (n < 17)
+			continue;
+		for (p = q + 12; *p; p += *p + 1)
+			;
+		p++;
+		type = ((p[0] & 0xff) << 8) | (p[1] & 0xff);
+		end = p + 4;
+		answers = 0;
+		p = end;
+		if (type == T_A && strcmp(q + 12, fake) == 0) {
+			p = record(p, 12, T_A, addr, 4);
+			answers = 1;
+		} else if (type == T_A &&
+		    strcmp(q + 12, "\005alias\004test") == 0) {
+			at = p - q + 12;	/* the CNAME's data */
+			p = record(p, 12, T_CNAME, fake, sizeof (fake));
+			p = record(p, at, T_A, addr, 4);
+			answers = 2;
+		} else if (type == T_PTR && strcmp(q + 12,
+		    "\0013\0012\0011\00210\007in-addr\004arpa") == 0) {
+			p = record(p, 12, T_PTR, fake, sizeof (fake));
+			answers = 1;
+		}
+		q[2] = 0x85;			/* a response, authoritative */
+		q[3] = answers ? 0x80 : 0x83;	/* or no such name */
+		word_(q + 6, answers);
+		word_(q + 8, 0);
+		word_(q + 10, 0);
+		sendto(s, q, p - q, 0, &from, len);
+	}
+}
+
+resolver()
+{
+	struct sockaddr_in sin;
+	struct hostent *hp;
+	static char addr[4] = { 10, 1, 2, 3 };
+	int s, pid;
+
+	s = socket(AF_INET, SOCK_DGRAM, 0);
+	local(&sin);
+	sin.sin_port = htons(53);
+	if (bind(s, &sin, sizeof (sin)) < 0)
+		die("the name server's port");
+	if ((pid = fork()) == 0) {
+		nameserver(s);
+		exit(0);
+	}
+	close(s);
+	hp = gethostbyname("fake.test");
+	check(hp && hp->h_length == 4 && bcmp(hp->h_addr, addr, 4) == 0 &&
+	    strcmp(hp->h_name, "fake.test") == 0, "a name from the server");
+	hp = gethostbyname("alias.test");
+	check(hp && bcmp(hp->h_addr, addr, 4) == 0 &&
+	    strcmp(hp->h_name, "fake.test") == 0 && hp->h_aliases[0] &&
+	    strcmp(hp->h_aliases[0], "alias.test") == 0,
+	    "a name through another");
+	hp = gethostbyaddr(addr, 4, AF_INET);
+	check(hp && strcmp(hp->h_name, "fake.test") == 0,
+	    "an address's name");
+	hp = gethostbyname("bsd286");
+	check(hp && *(u_long *)hp->h_addr == inet_addr("10.0.2.15"),
+	    "a name it has not, from /etc/hosts");
+	check(gethostbyname("none.test") == 0, "no such name");
+	kill(pid, 9);
+	wait((int *)0);
+}
+
 names()
 {
 	struct servent *sp;
@@ -305,6 +536,16 @@ main(argc, argv)
 	alarm(60);
 	if (argc > 2 && strcmp(argv[1], "-h") == 0)
 		host(atoi(argv[2]));
+	else if (argc > 2 && strcmp(argv[1], "-u") == 0)
+		hostudp(atoi(argv[2]));
+	else if (argc > 1 && strcmp(argv[1], "-f") == 0)
+		fragments();
+	else if (argc > 1 && strcmp(argv[1], "-l") == 0)
+		lossy();
+	else if (argc > 1 && strcmp(argv[1], "-d") == 0)
+		resolver();
+	else if (argc > 1 && strcmp(argv[1], "-g") == 0)
+		debugged();
 	else {
 		order();
 		names();

@@ -5,10 +5,12 @@ host's part in the session.
 usage: nettest.py --image KERNEL --hda DISK -s SCRIPT
 
 SCRIPT is session.py's.  @ECHO@ in it becomes the port of an echo server
-run here, which the guest reaches at 10.0.2.2.  Two ports here are
-forwarded to the guest's telnet and ftp servers, and once the console has
-printed "ready-for-the-host" at the start of a line, each is connected to
-and must greet.  Everything stays on this machine: QEMU's user network,
+run here, which the guest reaches at 10.0.2.2, and @UDP@ that of one for
+datagrams.  Ports here are
+forwarded to the guest's telnet, ftp and datagram echo servers, and once
+the console has printed "ready-for-the-host" at the start of a line, the
+echo server is flooded, and must answer afterwards, and the others are
+connected to and must greet.  Everything stays on this machine: QEMU's user network,
 and sockets on 127.0.0.1.
 
 The exit status is 0 if the session ran to a clean halt and both servers
@@ -48,6 +50,19 @@ def echo_server():
             threading.Thread(target=serve, args=(c,), daemon=True).start()
 
     threading.Thread(target=accept, daemon=True).start()
+    return s.getsockname()[1]
+
+
+def udp_echo_server():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(('127.0.0.1', 0))
+
+    def serve():
+        while True:
+            data, who = s.recvfrom(65536)
+            s.sendto(data, who)
+
+    threading.Thread(target=serve, daemon=True).start()
     return s.getsockname()[1]
 
 
@@ -91,6 +106,29 @@ def greeting(port, want, telnet=False, echo=True, timeout=15):
     return got
 
 
+def flood(port, packets=3000, timeout=30):
+    """Datagrams to the guest's echo port as fast as they go, long and
+    short, and then one that must come back: the card's driver and the
+    mbufs came through."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        for i in range(packets):
+            s.sendto(b'x' * (1400 if i % 3 else 20), ('127.0.0.1', port))
+        end = time.time() + timeout
+        s.settimeout(1)
+        n = 0
+        while time.time() < end:
+            n += 1
+            probe = b'after the flood %d' % n
+            s.sendto(probe, ('127.0.0.1', port))
+            try:
+                while s.recv(2048) != probe:
+                    pass
+                return True
+            except socket.timeout:
+                pass
+    return 'no echo after the flood'
+
+
 class Tee(io.TextIOBase):
     """The console's output, passed on and watched."""
 
@@ -114,7 +152,8 @@ def main():
     ap.add_argument('-s', required=True)
     a = ap.parse_args()
     echo = echo_server()
-    telnet, ftp = free_port(), free_port()
+    udp = udp_echo_server()
+    telnet, ftp, echo7 = free_port(), free_port(), free_port()
     ready = threading.Event()
     results = {}
 
@@ -128,6 +167,10 @@ def main():
     def connect_in():
         if not ready.wait(300):
             return
+        try:
+            results['flood'] = flood(echo7)
+        except OSError as e:
+            results['flood'] = str(e)
         for name, port, want, is_telnet, echo in tries:
             try:
                 got = greeting(port, want, is_telnet, echo)
@@ -140,11 +183,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix='nettest.') as work:
         script = os.path.join(work, 'script')
         with open(a.s) as f, open(script, 'w') as g:
-            g.write(f.read().replace('@ECHO@', str(echo)))
+            g.write(f.read().replace('@ECHO@', str(echo))
+                    .replace('@UDP@', str(udp)))
         image = run286.build_image(os.path.abspath(a.image), work)
         cmd = session.qemu_cmd(
             image, a.hda, None, os.path.join(work, 'debug'), True,
-            ['tcp:127.0.0.1:%d-:23' % telnet, 'tcp:127.0.0.1:%d-:21' % ftp])
+            ['tcp:127.0.0.1:%d-:23' % telnet, 'tcp:127.0.0.1:%d-:21' % ftp,
+             'udp:127.0.0.1:%d-:7' % echo7])
         out = sys.stdout
         sys.stdout = Tee(out, ready)
         try:
@@ -152,7 +197,7 @@ def main():
         finally:
             sys.stdout = out
     thread.join(30)
-    for name, _, _, _, _ in tries:
+    for name in ['flood'] + [t[0] for t in tries]:
         got = results.get(name, 'not tried')
         print('\nnettest.py: the host to %s: %s' %
               (name, 'ok' if got is True else 'FAILED, ' + got))

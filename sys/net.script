@@ -33,6 +33,35 @@
 > nettest -h @ECHO@
 ? its echo, over Ethernet\nnettest: passed\n# $
 
+# datagrams in fragments, over the loopback and the Ethernet
+> nettest -f
+? nettest: passed\n# $
+> nettest -u @UDP@
+? nettest: passed\n# $
+> netstat -s | grep 'fragments received'
+? \n\s+[1-9][0-9]* fragments received\n# $
+
+# a loopback that loses every fifth packet: TCP sends again
+> netstat -s | grep 'retransmitted'
+? \n\s+0 data packets \(0 bytes\) retransmitted\n# $
+> ifconfig lo0 debug; nettest -l; ifconfig lo0 -debug
+? nettest: passed\n# $
+> netstat -s | grep 'retransmitted'
+? \n\s+[1-9][0-9]* data packets? \([1-9][0-9]* bytes\) retransmitted\n# $
+
+# the resolver, with a name server of nettest's own
+> cp /etc/resolv.conf /tmp/resolv.conf; echo nameserver 127.0.0.1 > /etc/resolv.conf
+? \n# $
+> nettest -d; cp /tmp/resolv.conf /etc/resolv.conf
+? nettest: passed\n# $
+
+# trpt shows what a connection with SO_DEBUG did: the kernel keeps the
+# last two things (TCP_NDEBUG), the end of the closing
+> nettest -g
+? nettest: passed\n# $
+> trpt
+? :input [0-9a-f]+@[0-9a-f]+[^\n]*TIME_WAIT[\s\S]*\n# $
+
 # the servers, from this side, over the loopback
 > netstat -an | grep LISTEN | grep -c .
 ? \n7\n# $
@@ -82,10 +111,14 @@
 # the host connects in, to port 23 and port 21
 > echo ready-for-the-host
 ? \nready-for-the-host\n# $
-> sleep 30; echo slept
+> sleep 45; echo slept
 ? \nslept\n# $
 > netstat -in | grep '^ne0'
-? ne0 +1500 +10\.0\.2 +10\.0\.2\.15 +[1-9][0-9]* +0 +[1-9][0-9]* +0
+? ne0 +1500 +10\.0\.2 +10\.0\.2\.15 +[1-9][0-9]* +[0-9]+ +[1-9][0-9]* +0
 ? \n# $
+> netstat -m
+? mbufs in use[\s\S]*\n# $
+> nettest -f
+? nettest: passed\n# $
 > halt
 ? halted

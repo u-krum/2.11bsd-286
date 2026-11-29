@@ -86,6 +86,18 @@ looutput(ifp, m0, dst)
 		m0 = m;
 	}
 	*(mtod(m0, struct ifnet **)) = ifp;
+#ifdef i286
+	/*
+	 * 286 port: with "ifconfig lo0 debug", every fifth packet is lost,
+	 * which nothing else here can be made to do: to see TCP send again
+	 * (user/nettest.c).
+	 */
+	if ((ifp->if_flags & IFF_DEBUG) && ifp->if_opackets % 5 == 4) {
+		ifp->if_opackets++;
+		m_freem(m0);
+		return (0);
+	}
+#endif
 	s = splimp();
 	ifp->if_opackets++;
 	switch (dst->sa_family) {

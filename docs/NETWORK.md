@@ -102,14 +102,18 @@ All of it must end below 0x60000, where the boot loader reads the image
 byte order, header layouts, UNIX domain sockets, UDP, TCP, `select`.
 
 `make -C sys nettest` boots with the card (`sys/net.script`,
-`tools/run286/nettest.py`): `ping` and ARP to the gateway, TCP to an echo
-server on the host, `rsh`, `rcp`, `telnet`, `rlogin` and `ftp` over the
-loopback, and the host connecting in to the telnet and FTP servers. It
-needs nothing outside the machine it runs on.
+`tools/run286/nettest.py`): `ping` and ARP to the gateway; TCP to an echo
+server on the host; datagrams in fragments, to the host and over the
+loopback; TCP over a loopback that loses every fifth packet (`ifconfig lo0
+debug`); the resolver, against a name server `nettest` plays; `trpt`;
+`rsh`, `rcp`, `telnet`, `rlogin` and `ftp` over the loopback; and the host
+flooding the datagram echo server and connecting in to the telnet and FTP
+servers. It needs nothing outside the machine it runs on. By hand, a name
+server's answers and a connection beyond QEMU's network have worked
+(`telnet` to telehack.com).
 
-Not tested: a name server's answers, `trpt`, IP fragments, a connection
-over the Ethernet that loses packets, and the card's receive ring
-overflowing.
+Not tested: loss on the Ethernet itself, and the card's receive ring
+overflowing, neither of which QEMU can be made to do here.
 
 ## Follow-ups
 
