@@ -135,6 +135,31 @@ take their arguments: `ld -f aout`, libraries found by name in `/lib` and
 writes the output as it goes.  `/usr/include` and the libraries are on the
 root (`tools/protodev.py`).
 
+## The development tools
+
+Upstream's, on the root where upstream installs them: `strip`, `size` and
+`nm` in `/bin`; `ranlib`, `lorder`, `install`, `mkdep`, `m4`, `join`,
+`fgrep` and `egrep` in `/usr/bin`; `xstr`, `mkstr`, `ctags` and `unifdef`
+in `/usr/ucb`; `chown` in `/usr/sbin`; with `ar`, `make`, `yacc`, `lex`,
+`cc`, `as` and `ld`.
+
+What the port changed, as 2.11BSD's read the PDP-11's files and the port
+has its own objects and images (OBJECT.md), described by `include/b286.h`:
+
+- `nm` lists an object's symbols, alone or in an archive, and an image's,
+  such as `/unix`'s;
+- `size` adds up an object's sections or an image's segments, and a 0431
+  program's further code segments, as upstream's did overlays;
+- `ranlib` writes its index of the globals the members define.  `ld` does
+  not need it, and skips it;
+- `strip` is upstream's unchanged: `ld`'s programs carry no symbols, so
+  there is nothing for it to take from them, and it refuses objects;
+- `cc` takes `-z`, which with `-i`, `-n`, `-s`, `-x` and `-X` it does
+  nothing with.
+
+The boot test runs each (`sys/test.script`); their answers have not been
+compared with the PDP-11's.
+
 ## The root file system
 
 `user/proto` lists it: the directories, `/dev`, `/etc`, every program, and

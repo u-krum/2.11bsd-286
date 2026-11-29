@@ -164,7 +164,7 @@ def main():
             image, a.hda, None, os.path.join(work, 'debug'), True,
             ['tcp:127.0.0.1:%d-:23' % telnet, 'tcp:127.0.0.1:%d-:21' % ftp,
              'udp:127.0.0.1:%d-:7' % echo7])
-        status = session.scripted(cmd, session.parse(script), 600, 60,
+        status = session.scripted(cmd, session.parse(script), 180, 60,
                                   {'connect': connect_in})
     for name in ['flood'] + [t[0] for t in tries]:
         got = results.get(name, 'not tried')

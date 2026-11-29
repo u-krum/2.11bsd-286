@@ -49,6 +49,9 @@ static char sccsid[] = "@(#)build.c	5.3.1 (Berkeley) 5/17/93";
 #include <ranlib.h>
 #include <stdio.h>
 #include <archive.h>
+#ifdef i286
+#include <b286.h>	/* 286 port: its own objects, in place of a.out's */
+#endif
 
 extern	off_t	lseek();
 extern CHDR chdr;			/* converted header */
@@ -126,8 +129,13 @@ rexec(rfd, wfd)
 	long nsyms;
 	register int nr, symlen;
 	char sym[512];		/* XXX - more than enough (we hope) */
+#ifdef i286
+	struct b286hdr h;
+	struct b286sym bsym;
+#else
 	struct exec ebuf;
 	struct nlist nl;
+#endif
 	off_t r_off, w_off, sympos;
 	void *emalloc();
 
@@ -135,6 +143,38 @@ rexec(rfd, wfd)
 	r_off = lseek(rfd, (off_t)0, L_INCR);
 	w_off = lseek(wfd, (off_t)0, L_INCR);
 
+#ifdef i286
+	/*
+	 * 286 port: the members are BSD286 objects (docs/OBJECT.md); their
+	 * names for the table are the globals they define, commons among
+	 * them.
+	 */
+	nr = read(rfd, (char *)&h, sizeof(h));
+	if (nr != sizeof(h) || bcmp(h.magic, B286MAG, 4) || h.version != 1)
+		goto bad1;
+	sympos = h.stroff + r_off;
+	if (fseek(fp, (off_t)h.symoff + r_off, L_SET) == (off_t)-1)
+		goto bad1;
+	savnext = pnext;
+	for (nsyms = h.nsym; nsyms--; ) {
+		if (!fread((char *)&bsym, sizeof(bsym), 1, fp)) {
+			if (feof(fp))
+				badfmt();
+			error(archive);
+		}
+		if (bsym.bind != B286_GLOBAL || bsym.sec == B286_UNDEF)
+			continue;
+
+		rp = (RLIB *)emalloc(sizeof(RLIB));
+		rp->pos = sympos + bsym.name;
+		rp->next = NULL;
+
+		/* Build in forward order for "ar -m" command. */
+		*pnext = rp;
+		pnext = &rp->next;
+		++symcnt;
+	}
+#else
 	/* Read in exec structure. */
 	nr = read(rfd, (char *)&ebuf, sizeof(struct exec));
 	if (nr != sizeof(struct exec))
@@ -183,6 +223,7 @@ rexec(rfd, wfd)
 		pnext = &rp->next;
 		++symcnt;
 	}
+#endif
 	for (rp = *savnext; rp; rp = rp->next) {
 		fseek(fp, rp->pos, L_SET);
 		symlen = sgets(sym, sizeof (sym), fp);

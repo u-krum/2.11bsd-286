@@ -13,6 +13,10 @@ static	char sccsid[] = "@(#)nm.c 2.11BSD 1/22/94";
 #include <sys/file.h>
 #include "archive.h"
 #include <string.h>
+#ifdef i286
+#include <b286.h>	/* 286 port: its own objects and images */
+int	object286();
+#endif
 
 	CHDR	chdr;
 
@@ -101,6 +105,10 @@ namelist()
 		archive++;
 		off = SARMAG;
 	}
+#ifdef i286
+	else if (!bcmp(mag_un.mag_armag, B286MAG, 4))
+		;	/* 286 port: an object, or an image */
+#endif
 	else if (N_BADMAG(mag_un.mag_exp.e)) {
 		error(0, "bad format");
 		goto out;
@@ -121,12 +129,41 @@ namelist()
 
 		curpos = ftell(fi);
 		fread((char *)&mag_un.mag_exp, 1, sizeof(struct xexec), fi);
+#ifdef i286
+		/*
+		 * 286 port: an image keeps a table in nlist's form, which
+		 * its last bytes find; an object's symbols are made into
+		 * one.
+		 */
+		if (!bcmp(mag_un.mag_armag, B286EXEMAG, 8)) {
+			struct b286trl trl;
+
+			fseek(fi, -(long)sizeof (trl), L_XTND);
+			if (fread((char *)&trl, sizeof (trl), 1, fi) != 1 ||
+			    bcmp(trl.magic, B286SYMMAG, 8)) {
+				error(0, "no name list");
+				continue;
+			}
+			o = trl.off;
+			n = trl.size / sizeof(struct nlist);
+			stroff = trl.off + trl.size;
+		} else if (!bcmp(mag_un.mag_armag, B286MAG, 4)) {
+			if (strp)
+				free(strp), strp = 0;
+			i = object286(fi, curpos, &symp);
+			goto list;
+		} else {
+#endif
 		if (N_BADMAG(mag_un.mag_exp.e))
 			continue;
 
 		o = N_SYMOFF(mag_un.mag_exp);
-		fseek(fi, curpos + o, L_SET);
 		n = mag_un.mag_exp.e.a_syms / sizeof(struct nlist);
+		stroff = curpos + N_STROFF(mag_un.mag_exp);
+#ifdef i286
+		}
+#endif
+		fseek(fi, curpos + o, L_SET);
 		if (n == 0) {
 			error(0, "no name list");
 			continue;
@@ -151,6 +188,11 @@ namelist()
 		if (symp == 0)
 			error(1, "out of memory");
 		i = 0;
+#ifdef i286
+		if (!bcmp(mag_un.mag_armag, B286EXEMAG, 8))
+			n = (stroff - o) / sizeof(struct nlist);
+		else
+#endif
 		n = mag_un.mag_exp.e.a_syms / sizeof(struct nlist);
 		while (--n >= 0) {
 			fread((char *)&sym, 1, sizeof(sym), fi);
@@ -162,7 +204,6 @@ namelist()
 				continue;
 			symp[i++] = sym;
 		}
-		stroff = curpos + N_STROFF(mag_un.mag_exp);
 		fseek(fi, stroff, L_SET);
 		if (fread(&strsiz, sizeof (long), 1, fi) != 1)
 			error(1, "no string table");
@@ -174,6 +215,9 @@ namelist()
 		for (n = 0; n < i; n++)
 			symp[n].n_un.n_name = strp + (int)symp[n].n_un.n_strx;
 
+#ifdef i286
+list:
+#endif
 		if (pflg==0)
 			qsort(symp, i, sizeof(struct nlist), compare);
 		if ((archive || narg>1) && oflg==0)
@@ -187,6 +231,84 @@ namelist()
 out:
 	fclose(fi);
 }
+
+#ifdef i286
+/*
+ * The symbols of the object at pos, those the flags ask for, as nlist
+ * entries in *list, their names in strp: how many there are.
+ */
+int
+object286(fi, pos, list)
+	register FILE *fi;
+	off_t pos;
+	struct nlist **list;
+{
+	struct b286hdr h;
+	struct b286sec sec;
+	struct b286sym sym;
+	register struct nlist *np;
+	unsigned int *flags;
+	int n, count, type;
+
+	fseek(fi, pos, L_SET);
+	if (fread((char *)&h, sizeof (h), 1, fi) != 1)
+		error(1, "truncated object");
+	flags = (unsigned int *)malloc((h.nsec + 1) * sizeof (*flags));
+	strp = (char *)malloc(h.nstr + 1);
+	np = (struct nlist *)malloc((h.nsym + 1) * sizeof (struct nlist));
+	if (flags == 0 || strp == 0 || np == 0)
+		error(1, "out of memory");
+	*list = np;
+	/* the section headers follow the header */
+	fseek(fi, pos + sizeof (h), L_SET);
+	for (n = 1; n <= h.nsec; n++) {
+		if (fread((char *)&sec, sizeof (sec), 1, fi) != 1)
+			error(1, "truncated object");
+		flags[n] = sec.flags;
+	}
+	fseek(fi, pos + h.stroff, L_SET);
+	if (fread(strp, 1, h.nstr, fi) != h.nstr)
+		error(1, "error reading strings");
+	strp[h.nstr] = '\0';
+	fseek(fi, pos + h.symoff, L_SET);
+	count = 0;
+	for (n = 0; n < h.nsym; n++) {
+		if (fread((char *)&sym, sizeof (sym), 1, fi) != 1)
+			error(1, "truncated object");
+		if (sym.type == B286_SECTION || sym.name >= h.nstr ||
+		    strp[sym.name] == '\0')
+			continue;
+		if (sym.type == B286_FILE)
+			type = N_FN;
+		else if (sym.sec == B286_UNDEF || sym.sec == B286_COMMON)
+			type = N_UNDF;
+		else if (sym.sec == B286_ABS)
+			type = N_ABS;
+		else if (sym.sec < 1 || sym.sec > h.nsec)
+			error(1, "bad section number");
+		else if (flags[sym.sec] & B286_EXEC)
+			type = N_TEXT;
+		else if (flags[sym.sec] & B286_BSS)
+			type = N_BSS;
+		else
+			type = N_DATA;
+		if (sym.bind == B286_GLOBAL)
+			type |= N_EXT;
+		if (gflg && (type & N_EXT) == 0)
+			continue;
+		if (uflg && sym.sec != B286_UNDEF)
+			continue;
+		np[count].n_un.n_name = strp + sym.name;
+		np[count].n_type = type;
+		np[count].n_ovly = 0;
+		/* an undefined name's value is 0; a common's, its size */
+		np[count].n_value = sym.sec == B286_UNDEF ? 0 : sym.value;
+		count++;
+	}
+	free((char *)flags);
+	return (count);
+}
+#endif
 
 psyms(symp, nsyms)
 	register struct nlist *symp;

@@ -79,6 +79,7 @@ main(argc, argv)
 			continue;
 		/* what ld, which makes only separate I&D, need not be told */
 		case 'i':
+		case 'z':
 		case 'n':
 		case 's':
 		case 'x':

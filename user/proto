@@ -232,6 +232,23 @@
 /usr/bin/yacc        f 755 3 20 @R@/usr/bin/yacc
 /usr/bin/lex         f 755 3 20 @R@/usr/bin/lex
 /usr/bin/getsrc      f 755 3 20 @E@/getsrc
+# the development tools
+/bin/strip           f 755 3 20 @R@/bin/strip
+/bin/size            f 755 3 20 @R@/bin/size
+/bin/nm              f 755 3 20 @R@/bin/nm
+/usr/bin/ranlib      f 755 3 20 @R@/usr/bin/ranlib
+/usr/bin/install     f 755 3 20 @R@/usr/bin/install
+/usr/ucb/xstr        f 755 3 20 @R@/usr/ucb/xstr
+/usr/ucb/mkstr       f 755 3 20 @R@/usr/ucb/mkstr
+/usr/ucb/ctags       f 755 3 20 @R@/usr/ucb/ctags
+/usr/ucb/unifdef     f 755 3 20 @R@/usr/ucb/unifdef
+/usr/sbin/chown      f 755 3 20 @R@/usr/sbin/chown
+/usr/bin/m4          f 755 3 20 @R@/usr/bin/m4
+/usr/bin/fgrep       f 755 3 20 @R@/usr/bin/fgrep
+/usr/bin/egrep       f 755 3 20 @R@/usr/bin/egrep
+/usr/bin/join        f 755 3 20 @R@/usr/bin/join
+/usr/bin/lorder      f 755 3 20 @E@/../usr.bin/lorder.sh
+/usr/bin/mkdep       f 755 3 20 @E@/../usr.bin/mkdep.sh
 /usr/bin/uniq        f 755 3 20 @R@/usr/bin/uniq
 /usr/bin/xargs       f 755 3 20 @R@/usr/bin/xargs
 /usr/bin/fetch       f 755 3 20 @R@/usr/bin/fetch

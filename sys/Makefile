@@ -220,7 +220,7 @@ test: $(KERNEL) $(ROOTFS) test.script
 	dd if=/dev/zero of=$(TESTFD) bs=512 count=2880 2>/dev/null
 	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
 		--hda $(TESTDISK) --fdb $(TESTFD) \
-		-s test.script -t 360 -w 60 \
+		-s test.script -t 180 -w 30 \
 		--debug build/test.debug > build/test.out; \
 		status=$$?; cat build/test.out; \
 		[ $$status = 0 ] || { echo "FAIL: boot test, exit $$status"; \
@@ -266,7 +266,7 @@ fetchtest: $(KERNEL) $(ROOTFS) fetch.script
 	$(MAKE) $(TESTDISK)
 	sed 's|@REPO@|$(FETCHREPO)|g' fetch.script > build/fetch.script
 	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
-		--hda $(TESTDISK) --net -s build/fetch.script -t 600 -w 120 \
+		--hda $(TESTDISK) --net -s build/fetch.script -t 180 -w 30 \
 		--debug build/fetch.debug > build/fetch.out; \
 		status=$$?; cat build/fetch.out; \
 		[ $$status = 0 ] || { echo "FAIL: fetch test, exit $$status"; \

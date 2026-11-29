@@ -374,7 +374,7 @@ def guest(image, hda):
             f.write("\n".join(script) + "\n")
         boot = run286.build_image(os.path.abspath(image), work)
         cmd = session.qemu_cmd(boot, hda, fd, os.path.join(work, "debug"))
-        return session.scripted(cmd, session.parse(path), 300, 90, {})
+        return session.scripted(cmd, session.parse(path), 120, 30, {})
 
 
 def main():

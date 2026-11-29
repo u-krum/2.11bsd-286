@@ -327,6 +327,12 @@ $(ROOT)/user/$(B)/gen/cpy.c: $(ROOT)/cc/cpp/cpy.y $(YACC)
 	cd $(B)/gen/cpy.d && $(abspath $(YACC)) $(abspath $<)
 	mv $(B)/gen/cpy.d/y.tab.c $@
 
+# egrep's grammar.
+$(ROOT)/user/$(B)/gen/egrep.c: $(ROOT)/usr.bin/egrep.y $(YACC)
+	@mkdir -p $(B)/gen/egrep.d
+	cd $(B)/gen/egrep.d && $(abspath $(YACC)) $(abspath $<)
+	mv $(B)/gen/egrep.d/y.tab.c $@
+
 # lex's grammar, for the lex that runs on the 286.
 $(ROOT)/user/$(B)/gen/lexgram.c: $(LEXDIR)/parser.y $(YACC)
 	@mkdir -p $(B)/gen/lexgram.d
@@ -413,6 +419,14 @@ PROGS = \
 	cc:bin:bin/cc.c \
 	ld:bin:cc/ld/ld.c \
 	as:bin:cc/as/as.c,cc/as/ins.c,cc/as/obj.c \
+	strip:bin:bin/strip.c size:bin:bin/size.c nm:bin:bin/nm/nm.c \
+	ranlib:usr/bin:usr.bin/ranlib/build.c,usr.bin/ranlib/misc.c,usr.bin/ranlib/ranlib.c,usr.bin/ranlib/touch.c,bin/ar/archive.c \
+	install:usr/bin:usr.bin/xinstall/xinstall.c,bin/ls/stat_flags.c \
+	xstr:usr/ucb:ucb/xstr.c mkstr:usr/ucb:ucb/mkstr.c \
+	ctags:usr/ucb:ucb/ctags.c unifdef:usr/ucb:ucb/unifdef.c \
+	chown:usr/sbin:usr.sbin/chown/chown.c \
+	m4:usr/bin:usr.bin/m4/eval.c,usr.bin/m4/expr.c,usr.bin/m4/look.c,usr.bin/m4/main.c,usr.bin/m4/misc.c \
+	join:usr/bin:usr.bin/join.c fgrep:usr/bin:usr.bin/fgrep.c egrep:usr/bin:user/build/gen/egrep.c \
 	yacc:usr/bin:usr.bin/yacc/y1.c,usr.bin/yacc/y2.c,usr.bin/yacc/y3.c,usr.bin/yacc/y4.c \
 	lex:usr/bin:usr.bin/lex/lmain.c,user/build/gen/lexgram.c,usr.bin/lex/sub1.c,usr.bin/lex/sub2.c,usr.bin/lex/header.c \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
@@ -484,6 +498,9 @@ $(B)/obj/unzip/unzip286.o: $(ROOT)/usr.bin/unzip/unzip286.s $(DRIVER)
 	$(AS) -o $@ $<
 CFLAGS_cpp = -Dunix=1 -DFLEXNAMES -I$(ROOT)/cc/cpp
 CFLAGS_c1 = -I$(ROOT)/cc/c1
+CFLAGS_nm = -I$(ROOT)/bin/ar
+CFLAGS_ranlib = -I$(ROOT)/usr.bin/ranlib -I$(ROOT)/bin/ar
+CFLAGS_m4 = -DEXTENDED -I$(ROOT)/usr.bin/m4
 CFLAGS_lex = -Dunix -I$(ROOT)/usr.bin/lex
 # ftp has more code than a segment: its modules are compiled to call
 # through pointers from any (-M), and ftp.recipe places them.

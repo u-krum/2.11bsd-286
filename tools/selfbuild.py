@@ -133,7 +133,7 @@ def main():
         image = run286.build_image(os.path.abspath(a.image), work)
         cmd = session.qemu_cmd(image, a.hda, None,
                                os.path.join(out, 'debug'), True)
-        status = session.scripted(cmd, session.parse(script), 900, 240)
+        status = session.scripted(cmd, session.parse(script), 180, 30)
     server.shutdown()
     return status
 

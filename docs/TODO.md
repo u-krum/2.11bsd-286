@@ -562,10 +562,22 @@ with something built on the 286 that comes out as the host built it, in
   serves, so it needs no Internet.  The tree is 13MB, 21MB on the disk;
   the root's 100MB takes it.  `fetch` does not authenticate the server
   (docs/FETCH.md).
-- [ ] **6.4 Makefiles that its `make` reads.**  `user/Makefile` and
-  `sys/Makefile` are GNU make's (`foreach`, `eval`, patterns).  Decide
-  between upstream's per-directory Makefiles, ported, and ones generated
-  from the host's lists.
+- [ ] **6.4 Upstream's Makefiles.**  `user/Makefile` and `sys/Makefile`
+  are GNU make's, but 2.11BSD's own, beside the sources, are written for
+  the make on the 286: they are what the system is to build with.  The
+  development tools they run are on the root now (docs/USERLAND.md, "The
+  development tools").  A run of them inside the system, stopped partway
+  through `ucb` (`bin` and `sbin` done), also met:
+  - `/usr/man/manroff` and `nroff`, for the manual pages in each `all`:
+    not on the root, and the sources of nroff are not in the tree;
+  - `sccs`, which make tries for a file it cannot find, such as the
+    `strings` that `xstr` writes (there was no `xstr` then);
+  - PDP-11 assembly (`csh`'s `doprnt11.s`), where the port has its own
+    sources and the Makefiles do not name them;
+  - the medium model (`ftp`, `ex`, `csh`): the system's `cc` has no way to
+    pass `as -m` (the host's `cc286 -M`; the system's `cc -M` is
+    upstream's, for dependencies), and the Makefiles know no recipes.
+  Done when `make` in each directory builds what `user/Makefile` builds.
 - [ ] **6.5 The libraries**, with the 286's `ar`: see that `ld` takes its
   archives.
 - [ ] **6.6 The userland**, every program, compared with the host's.

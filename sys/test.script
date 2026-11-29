@@ -152,6 +152,41 @@
 > df | tail -1 | sed 's/ .*//'; du -s /etc | wc -l
 ? \nroot\n *1\n# $
 
+# The development tools.  nm, size and ranlib read the port's objects and
+# images; lorder runs nm, sed, sort and join.
+> mkdir /tmp/dev; cd /tmp/dev
+? \n# $
+> echo 'int g = 5; int c; static int s; extern int x; main() { return (f() + x + s); }' >a.c
+? \n# $
+> echo 'int x = 1; static char buf[100]; f() { buf[0] = 1; return (1); }' >b.c
+? \n# $
+> cc -c a.c b.c; nm a.o | grep -v ' U [a-z]'
+? \n000002 C _c\n +U _f\n000000 D _g\n000000 T _main\n000000 b _s\n +U _x\n# $
+> size a.o b.o
+? \ntext +data +bss +dec +hex\n25 +2 +2 +29 +1d +a\.o\n[0-9]+ +2 +100 +[0-9]+ +[0-9a-f]+ +b\.o\n# $
+> lorder b.o a.o | tsort
+? \na.o\nb.o\n# $
+# its index: two longs a name, and the first member after it
+> ar cr l.a a.o b.o; ranlib l.a; ar t l.a; od -d l.a | sed -n 6p; nm -g l.a | grep ' [CDT] '
+? \n__\.SYMDEF\na\.o\nb\.o\n0000120 +00006 00000 [ 0-9]+\n[\s\S]* C _c\n000000 D _g\n000000 T _main\n000000 T _f\n000000 D _x\n# $
+# cc -z and -i, as upstream's Makefiles give them
+> cc -z -i -o p a.o l.a; ./p; echo ran $?; strip p; ./p; echo ran $?
+? \nran 2\nran 2\n# $
+> size /unix | sed 1d; nm /unix | grep ' _boot$'
+? \n[0-9]{5,} +[0-9]+ +[0-9]+ +[0-9]+ +[0-9a-f]+\n[0-7]{6} T _boot[^\n]*\n# $
+> install -c -m 700 -o bin p q; ls -l q; chown daemon q; ls -l q
+? \n-rwx------ +1 bin [^\n]* q\n-rwx------ +1 daemon [^\n]* q\n# $
+> echo "define(X, \`hello')X incr(41)" | m4; echo abc | fgrep b; echo xx42 | egrep 'x+[0-9]+$'
+? \nhello 42\nabc\nxx42\n# $
+> printf '#ifdef A\nyes\n#else\nno\n#endif\n' >u.c; unifdef -DA u.c
+? \nyes\n# $
+> echo 'main() { puts("one"); puts("two"); return (0); }' >y.c; xstr -c - <y.c; xstr; cc -o x x.c xs.c && ./x
+? \none\ntwo\n# $
+> ctags a.c b.c; sed 's/\/.*//' tags; touch Makefile; mkdep a.c b.c; grep ': ' Makefile
+? \nMa +a\.c +\nf +b\.c +\na\.o: a\.c\nb\.o: b\.c\n# $
+> cd /; rm -r /tmp/dev
+? \n# $
+
 # What the shell exports, a program is given.
 > GREETING=hello; export GREETING; printenv | grep GREETING; sh -c 'echo $GREETING $PATH' | sed 's/:.*//'
 ? \nGREETING=hello\nhello /bin\n# $
@@ -170,10 +205,12 @@
 # An interrupt from the keyboard ends what is running, not the shell.
 # It is sent when the command says it has started: before then it would be
 # the shell's, as one typed while the disk was still finding the command.
+# Whether a newline comes before the prompt depends on whether it reaches the
+# inner shell, which leaves quietly, or sleep.
 > sh -c 'echo started; exec sleep 30'
 ? \nstarted\n
 ^ C
-? \n# $
+? # $
 > echo still here
 ? still here\n# $
 
