@@ -168,7 +168,10 @@
 ? more done\n[\n# ]*# $
 
 # An interrupt from the keyboard ends what is running, not the shell.
-> sleep 30
+# It is sent when the command says it has started: before then it would be
+# the shell's, as one typed while the disk was still finding the command.
+> sh -c 'echo started; exec sleep 30'
+? \nstarted\n
 ^ C
 ? \n# $
 > echo still here

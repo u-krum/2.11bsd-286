@@ -1,13 +1,14 @@
 /*
- * hd.c - the IDE disk, through ata.c's polled PIO: the block device, and
+ * hd.c - the IDE disk, through ata.c: the block device, and
  * the raw one (conf.c's majors).  Written for the 286 in the shape of
  * 2.11BSD's disk drivers (pdpuba/ra.c): the partitions are the disk
  * label's, in sector 1 of partition a; an unlabelled disk is partition a,
  * the whole of it.  A minor is dkminor(unit, partition) (disk.h).
  *
- * The strategy routine is synchronous: it transfers the whole buffer and
- * calls biodone() before it returns.  A buffer's b_blkno is in 512-byte
- * sectors (fs.h's fsbtodb()), and so is a partition's size.  A B_PHYS
+ * The strategy routine queues the buffer, in the order it comes; the drive's
+ * interrupts move it a sector at a time and call biodone() at its end, so
+ * that other processes run while the disk works.  A buffer's b_blkno is in
+ * 512-byte sectors (fs.h's fsbtodb()), and so is a partition's size.  A B_PHYS
  * buffer (physio() and the swapper) is at the physical address b_phys,
  * which the kernel reaches a sector at a time.
  */
@@ -24,13 +25,25 @@
 #include "syslog.h"
 #include "file.h"
 #include "machine.h"
+#include "kernel.h"
+#include "ata.h"
 
 long	ata_size();
 int	hdstrategy();
 
 static	struct dkdevice hd_dk;
 static	struct disklabel hd_label;
-static	char hd_sector[512];		/* for B_PHYS transfers */
+static	char hd_sector[512];		/* each sector passes through it */
+
+#define	HDWAIT	10			/* seconds */
+
+static	struct buf *hd_first, *hd_last;	/* the queue, by av_forw */
+static	int hd_busy;			/* the drive has hd_first */
+static	long hd_pa;			/* where its next sector is, in core */
+static	u_int hd_left;			/* and its bytes still to move */
+static	int hd_waited;			/* seconds without an interrupt */
+static	int hd_watching;		/* hdwatch() is running */
+static	hdstart(), hddone(), hdput(), hdwatch();
 
 /* The label of a disk that has none: partition a, the whole disk. */
 static
@@ -150,9 +163,7 @@ hdsize(dev)
 hdstrategy(bp)
 	register struct buf *bp;
 {
-	long lba, pa;
-	u_int asked, left;
-	register char *p;
+	u_int asked;
 	register int s;
 
 	if (dkunit(bp->b_dev) != 0 || !(hd_dk.dk_flags & DKF_ALIVE)) {
@@ -170,34 +181,128 @@ hdstrategy(bp)
 		goto bad;
 	if (s == 0)
 		goto done;
-	lba = hd_dk.dk_parts[dkpart(bp->b_dev)].p_offset + bp->b_blkno;
-	p = hd_sector;
-	pa = bp->b_phys;	/* every buffer's data is outside (seg.h) */
-	bunmap(bp);
-	for (left = bp->b_bcount; left != 0; left -= 512) {
-		if (bp->b_flags & B_READ) {
-			if (!ata_read(lba, p))
-				break;
-			kcopyout((caddr_t)p, pa, 512);
-		} else {
-			kcopyin(pa, (caddr_t)p, 512);
-			if (!ata_write(lba, p))
-				break;
-		}
-		pa += 512;
-		lba++;
+	bunmap(bp);		/* every buffer's data is outside (seg.h) */
+	/* what was cut off the end of the partition is not transferred */
+	bp->b_resid = asked - bp->b_bcount;
+	bp->av_forw = NULL;
+	s = splbio();
+	if (!hd_watching) {
+		hd_watching = 1;
+		timeout(hdwatch, (caddr_t)0, hz);
 	}
-	/* what was cut off the end of the partition was not transferred */
-	bp->b_resid = left + (asked - bp->b_bcount);
-	if (left != 0) {
-		bp->b_flags |= B_ERROR;
-		bp->b_error = EIO;
-	}
-	goto done;
+	if (hd_first == NULL)
+		hd_first = bp;
+	else
+		hd_last->av_forw = bp;
+	hd_last = bp;
+	if (!hd_busy)
+		hdstart();
+	splx(s);
+	return;
 bad:
 	bp->b_flags |= B_ERROR;
 done:
 	biodone(bp);
+}
+
+/*
+ * The first buffer in the queue is over, with hd_left bytes of it not
+ * transferred.
+ */
+static
+hddone()
+{
+	register struct buf *bp;
+
+	bp = hd_first;
+	hd_first = bp->av_forw;		/* biodone() may free it */
+	hd_busy = 0;
+	bp->b_resid += hd_left;
+	if (hd_left != 0) {
+		bp->b_flags |= B_ERROR;
+		bp->b_error = EIO;
+	}
+	biodone(bp);
+}
+
+/* Give the drive a write's next sector: 0 if it will not take it. */
+static
+hdput()
+{
+	dkcopyin(hd_pa, (caddr_t)hd_sector, 512);
+	return (ata_putsect(hd_sector));
+}
+
+/*
+ * Start the first buffer in the queue that the drive will take.  Called at
+ * splbio() or from the interrupt, with the drive idle.
+ */
+static
+hdstart()
+{
+	register struct buf *bp;
+	long lba;
+	int reading;
+
+	while ((bp = hd_first) != NULL) {
+		lba = hd_dk.dk_parts[dkpart(bp->b_dev)].p_offset + bp->b_blkno;
+		reading = bp->b_flags & B_READ;
+		hd_pa = bp->b_phys;
+		hd_left = bp->b_bcount;
+		if (hd_left != 0 &&
+		    ata_start(lba, (int)(hd_left >> 9), reading) &&
+		    (reading || hdput())) {
+			hd_busy = 1;
+			hd_waited = 0;
+			return;
+		}
+		hddone();
+	}
+}
+
+/* IRQ 14: a sector has come in, or has gone to the disk. */
+hdintr()
+{
+	register int st;
+	int reading;
+
+	st = ata_status();
+	if (!hd_busy || st == ATA_BUSY)
+		return;
+	reading = hd_first->b_flags & B_READ;
+	if (st == ATA_FAILED || (reading && st != ATA_DATAREQ))
+		goto over;
+	hd_waited = 0;
+	if (reading) {
+		ata_getsect(hd_sector);
+		dkcopyout((caddr_t)hd_sector, hd_pa, 512);
+	}
+	hd_pa += 512;
+	hd_left -= 512;
+	if (hd_left != 0 && (reading || hdput()))
+		return;
+over:
+	hddone();
+	hdstart();
+}
+
+/*
+ * Once a second, from the first transfer on: a drive that has not
+ * interrupted for HDWAIT seconds is not going to.
+ */
+static
+hdwatch()
+{
+	register int s;
+
+	s = splbio();
+	if (hd_busy && ++hd_waited > HDWAIT) {
+		printf("hd0: no interrupt\n");
+		hddone();
+		hdstart();
+	}
+	timeout(hdwatch, (caddr_t)0, hz);
+	splx(s);
 }
 
 hdioctl(dev, cmd, data, flag)

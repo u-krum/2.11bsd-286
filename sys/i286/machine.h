@@ -18,6 +18,7 @@
  *	0x68	PHYS2, a second one, for copies between two of them
  *	0x70	UIDATA, the running process's code seen as data
  *	0x78..	its code segments 1 to 3, DPL 3 (USEL_CSEG)
+ *	0x90	DISK, a window for the disk's interrupt alone
  */
 #ifndef _I286_MACHINE_H_
 #define _I286_MACHINE_H_
@@ -36,7 +37,8 @@ typedef int s16;
 #define SEL_PHYS2	0x68
 #define SEL_UIDATA	0x70
 #define SEL_UCODE1	0x78		/* ld.c's USEL_CODE1, without RPL */
-#define NGDT		18		/* descriptors, 0x00 to 0x88 */
+#define SEL_DISK	0x90		/* a window for the disk's interrupt */
+#define NGDT		19		/* descriptors, 0x00 to 0x90 */
 
 #define USEL_CODE	(SEL_UCODE | 3)	/* the same, as ring 3 loads them */
 #define USEL_DATA	(SEL_UDATA | 3)

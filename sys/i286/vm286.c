@@ -71,6 +71,30 @@ kcopyin(pa, to, n)
 }
 
 /*
+ * The disk's, which its interrupt makes, and so through a window of their
+ * own: it may come between another copy's aiming and its end, and the
+ * interrupted copy's segment registers are loaded again from the table
+ * afterwards.  Both are called with interrupts off.
+ */
+dkcopyout(from, pa, n)
+	caddr_t from;
+	long pa;
+	u_int n;
+{
+	window(SEL_DISK, pa);
+	xcopy(kdsel(), (u16)from, SEL_DISK, 0, n);
+}
+
+dkcopyin(pa, to, n)
+	long pa;
+	caddr_t to;
+	u_int n;
+{
+	window(SEL_DISK, pa);
+	xcopy(SEL_DISK, 0, kdsel(), (u16)to, n);
+}
+
+/*
  * copy(src, dst, count): count clicks of core, as pdp/mch_click.s. Never
  * overlapping: expand() never moves anything on the 286.
  */

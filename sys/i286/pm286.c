@@ -179,6 +179,7 @@ pm_init()
 	setdesc(SEL_UDATA, 0L, 0, 0);
 	setdesc(SEL_PHYS, 0L, 0xffff, ACC_KDATA);
 	setdesc(SEL_PHYS2, 0L, 0xffff, ACC_KDATA);
+	setdesc(SEL_DISK, 0L, 0xffff, ACC_KDATA);
 	setdesc(SEL_UIDATA, 0L, 0, 0);
 
 	/* the ring-0 stack a trap from ring 3 switches to */
@@ -250,7 +251,7 @@ gdt_uidata(pa, limit)
 	setdesc(SEL_UIDATA, pa, limit, ACC_KDATA);
 }
 
-/* Aim window sel (SEL_PHYS or SEL_PHYS2) at physical address pa. */
+/* Aim window sel (SEL_PHYS, SEL_PHYS2 or SEL_DISK) at physical address pa. */
 window(sel, pa)
 	u16 sel;
 	long pa;

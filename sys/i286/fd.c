@@ -15,7 +15,7 @@
  * through channel 2 of the 8237, to or from fd_dma: one sector, which must
  * not cross a 64K boundary of physical memory.
  *
- * The strategy routine is synchronous, as hd.c's: it waits for each
+ * The strategy routine is synchronous: it waits for each
  * interrupt with the processor idle, and calls biodone() before it
  * returns.  Nothing else runs meanwhile, so the driver needs no queue.
  */

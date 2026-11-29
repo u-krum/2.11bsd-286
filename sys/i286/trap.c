@@ -19,6 +19,7 @@
 #include "proc.h"
 #include "vm.h"
 #include "machine.h"
+#include "ata.h"
 #ifdef INET
 #include "ne.h"
 #include "if_nereg.h"
@@ -266,6 +267,9 @@ intr(line, frame)
 		break;
 	case 6:
 		fdintr();
+		break;
+	case ATA_IRQ:
+		hdintr();
 		break;
 #if defined(INET) && NNE > 0
 	case NE_IRQ:

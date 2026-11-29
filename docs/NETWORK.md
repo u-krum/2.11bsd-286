@@ -159,4 +159,11 @@ starts the ring again.
 
 ## Follow-ups
 
+- A flood can leave the card receiving nothing more: afterwards it still
+  sends, but a ping from the 286 is lost and the interface's input count
+  stands still, with a few input errors counted.  It happens about one
+  flood in forty, with the disk polled (2 of 88 floods) as with it run by
+  interrupt (2 of 87), and is why `make -C sys nettest` fails now and then
+  ("no echo after the flood").  Whether the driver or QEMU's card is at
+  fault is not known.
 - Room: more mbufs need more of the data segment freed.

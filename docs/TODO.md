@@ -292,11 +292,12 @@ The order is the dependency order; each step has a boot test (3.12).
   `ffs`, `strlen`, `insque`, `remque`, `copystr`), written with the
   string instructions in an assembly module. The direction flag is clear
   always (ABI §3).
-- [x] **3.7 The block drivers**: `hd.c` over `ata.c` (the IDE disk,
-  polled), with 2.11BSD disk labels and the raw device through `physio`;
-  `fd.c`, the NEC765 driver and its block and raw devices in one file
-  (1.44MB, interrupt and DMA).  Both strategy routines are synchronous,
-  so there is no `blk.c` and no queue.  Tested by `user/systest.c`
+- [x] **3.7 The block drivers**: `hd.c` over `ata.c` (the IDE disk, by
+  interrupt, its buffers queued in the order they come; polled until
+  2026-11-29), with 2.11BSD disk labels and the raw device through
+  `physio`; `fd.c`, the NEC765 driver and its block and raw devices in one
+  file (1.44MB, interrupt and DMA), whose strategy routine is synchronous
+  and has no queue.  Tested by `user/systest.c`
   (`systest` and `systest floppy`), fsck on the raw root, and
   `tools/fdcheck.py`, which reads the floppy image from outside.
 - [x] **3.8 `conf.c`**: the device switches, upstream's shape, configured-
@@ -573,24 +574,23 @@ makefiles still to come: `$(...)`, shell functions, `$((...))`,
 `${name%pattern}`, `read -r` and `[!...]`; and under `set -e` it leaves
 at any command that fails, one before `||` or an `if`'s test among them.
 
-Open: `proc: table full` from `mkconf.sh` on the 286 (the shell tries
-again ten seconds later, and the script finishes).  Looked into:
+Fixed: `proc: table full` from `mkconf.sh` on the 286 (the shell tried
+again ten seconds later).
 
-- The processes that pile up are the first commands of pipelines: they
-  have written their output, are runnable, and have init for a parent, so
-  nothing waits for them.  None is lost: two idle seconds and all are gone.
-- The cause is 2.11BSD's scheduler, which the port has unchanged: `setrq`
-  puts a process at the head of the run queue and `swtch` takes the first
-  of the best priority, so the newest wins and an old one runs only when
-  the processor has nothing newer.  Putting it at the tail instead (tried,
-  not kept) leaves none behind after the same loop.
-- The PDP-11 leaves them too (`for i in ...; do x=\`echo a | sed
-  s/a/b/\`; done; ps axl`), but a few, and ran `mkconf.sh` with none left
-  and no message.  The likely difference, not tested: the 286's disk is
-  polled (`sys/i286/ata.c`), so a command that reads the disk never leaves
-  the processor idle, as one waiting for the PDP-11's does.
-
-To decide: change `setrq`, drive the disk by interrupt, or leave it.
+- The processes that piled up were the first commands of pipelines: they
+  had written their output, were runnable, and had init for a parent, so
+  nothing waited for them.  None was lost: two idle seconds and all were
+  gone.
+- 2.11BSD's scheduler, which the port has unchanged, runs the newest of
+  the best priority first (`setrq` puts a process at the head of the run
+  queue and `swtch` takes the first), so an old one waits for the
+  processor to have nothing newer.  The PDP-11 leaves them too (`` for i
+  in ...; do x=`echo a | sed s/a/b/`; done; ps axl ``), but a few, and ran
+  `mkconf.sh` with none left.
+- The difference was the disk: the 286's driver was polled, so a command
+  that read the disk never left the processor idle.  With the driver run
+  by interrupt (3.7) the same loops leave none, and the scheduler is
+  upstream's still.
 
 Suspected, not confirmed: a host build with a long path in a generated
 `# line` made the 286's `c0` fail; its `filename[64]` is the likely
