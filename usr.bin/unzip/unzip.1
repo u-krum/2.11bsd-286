@@ -1,0 +1,74 @@
+.TH UNZIP 1 "November 28, 2026"
+.UC
+.SH NAME
+unzip \- list, test and extract the files of a zip archive
+.SH SYNOPSIS
+.B unzip
+[
+.B \-lnopqt
+] [
+.B \-d
+directory ] file.zip [ pattern ... ]
+.SH DESCRIPTION
+.I Unzip
+extracts the files of
+.I file.zip
+into the current directory, with the directories they are in.
+Given patterns, it takes only the files whose names in the archive match
+one: in a pattern
+.B *
+matches any run of characters,
+.B /
+among them,
+.B ?
+any one and
+.B [...]
+one of a set.
+Quote them from the shell.
+.TP
+.BI \-d " directory"
+Extract into
+.IR directory ,
+which is made if need be.
+.TP
+.B \-l
+List the files: their lengths, dates and names.
+.TP
+.B \-t
+Check that each file comes out whole, writing nothing.
+.TP
+.B \-p
+Write the files' contents to the standard output.
+.TP
+.B \-o
+Replace files that are already there.
+Without it or
+.B \-n
+each is complained of and left.
+.TP
+.B \-n
+Pass over files that are already there.
+.TP
+.B \-q
+Do not name the files as they are done.
+.SH "WHAT IT READS"
+Files stored or deflated, with Unix permissions, times and symbolic links
+where the archive has them.
+Set-user-ID and the other such bits are not kept.
+Zip64, encryption, other methods of compression and archives in several
+parts are not supported.
+.PP
+Names are used as the archive has them: one longer than the file system
+allows is the system's to refuse or cut.
+.SH SECURITY
+A name that is absolute, has
+.B ..
+in it or has control characters is refused, and so is a file whose path
+goes through a symbolic link below the directory extracted into.
+Symbolic links the archive holds are made, wherever they point.
+Nothing limits how much a small archive may expand to.
+.SH DIAGNOSTICS
+The exit status is 0 if all went well, 1 if any file was not done or any
+pattern matched none, and 2 for a bad command line.
+.SH "SEE ALSO"
+fetch(1), tar(1)

@@ -25,6 +25,11 @@ the patch 431 kernel, and it has no `stdlib.h`, `unistd.h`, `limits.h` or
 `errlst.h`, which 431's libc includes. The installed headers match the
 kernel and libc.
 
+Two programs are new to the port: `fetch` ([FETCH.md](FETCH.md)) and
+`unzip` (`usr.bin/unzip`), whose deflate is in `inflate.c` and whose CRC is
+in assembly. `make -C sys unziptest` checks `unzip` against the host's zlib,
+there and then in the system.
+
 `user/Makefile` builds it all with the port's compiler (`cc/cc286`,
 docs/TOOLCHAIN.md), and writes `user/proto.build`, from which
 `tools/mkfs211.py` makes the root file system (`sys/Makefile`).

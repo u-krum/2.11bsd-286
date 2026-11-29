@@ -240,6 +240,19 @@ nettest: $(KERNEL) $(ROOTFS) net.script
 		exit 1; }
 	@echo "network test passed"
 
+# unzip(1): on the host against zlib, then in the system, from an archive
+# on the second floppy drive (../usr.bin/unzip/test).
+unziptest: $(KERNEL) $(ROOTFS)
+	python3 -I $(ROOT)/usr.bin/unzip/test/unziptest.py
+	rm -f $(TESTDISK)
+	$(MAKE) $(TESTDISK)
+	python3 -I $(ROOT)/usr.bin/unzip/test/unziptest.py \
+		--image $(KERNEL) --hda $(TESTDISK) > build/unzip.out; \
+		status=$$?; cat build/unzip.out; \
+		[ $$status = 0 ] || { echo "FAIL: unzip test, exit $$status"; \
+		exit 1; }
+	@echo "unzip test passed"
+
 # fetch(1) against GitHub: its cryptography against the host's first
 # (../usr.bin/fetch/test), then the system, on QEMU's network, copying
 # files of FETCHREPO, which fetch.script names.  Unlike nettest, it needs
@@ -283,5 +296,5 @@ sweep: $(GEN)
 clean:
 	rm -rf build
 
-.PHONY: all test nettest fetchtest selftest run disk kernel objects config sweep userland \
+.PHONY: all test nettest unziptest fetchtest selftest run disk kernel objects config sweep userland \
 	header-smoke header-deps clean
