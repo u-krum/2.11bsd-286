@@ -88,6 +88,12 @@ execute(argt, execflg, pf1, pf2)
 					break;
 	
 				case SYSEXIT:
+					/*
+					 * 286 port: leave, as forked: upstream's
+					 * exitsh() took an interactive shell
+					 * only back to its prompt.
+					 */
+					flags |= forked;
 					exitsh(a1?stoi(a1):oldexit);
 	
 				case SYSNULL:

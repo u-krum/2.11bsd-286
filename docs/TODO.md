@@ -515,7 +515,8 @@ PORT.md §5. Outline only; plan it in detail when phase 4 is near done.
   keeps system calls out of its loop.
 - **`exit` does not end an interactive 2.11BSD shell**, on the PDP-11
   either (checked there): end of file does. The boot test leaves
-  single-user with control-D.
+  single-user with control-D. (Since changed here: `exit` leaves it,
+  `bin/sh/xec.c`.)
 - **The Bourne shell writes above its break** and relied on a fault to
   grow it. The kernel keeps what is above the break as the process's
   (USERLAND.md); a program that misbehaves the same way gets the same.

@@ -120,9 +120,9 @@ counts on the parent seeing what the child did.
 **ex and vi** need two code segments too (`user/ex.recipe`).  They are
 built as upstream builds them, with `mkstr`, run on the host, taking the
 error messages into `/usr/share/misc/exstrings`; the options are
-upstream's without `-DVFORK`.  There is no `mail`, so `:preserve` saves
-the file in `/usr/preserve` and then says it failed, when `expreserve`
-cannot tell the user; `ex -r` recovers it.
+upstream's without `-DVFORK`.  There is no `mail`: `:preserve` saves the
+file in `/usr/preserve`, and the user is not mailed about it; `ex -r`
+recovers it.
 
 **cc and ld.**  `cc` is upstream's, running `as` and `ld` as the 286's
 take their arguments: `ld -f aout`, libraries found by name in `/lib` and

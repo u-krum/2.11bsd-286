@@ -58,6 +58,9 @@ static char sccsid[] = "@(#)disklabel.c	8.1.3 (2.11BSD) 1999/10/25";
 #include <ctype.h>
 #include "pathnames.h"
 
+/* 286 port: declared, as it returns a long */
+off_t	lseek();
+
 /*
  * Disklabel: read and write disklabels.
  * The label is usually placed on one of the first sectors of the disk.

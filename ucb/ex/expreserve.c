@@ -18,6 +18,7 @@ static char *sccsid = "@(#)expreserve.c	7.13.2 (2.11BSD GTE) 1996/10/26";
 #include <sys/stat.h>
 #include <sys/dir.h>
 #include <pwd.h>
+#include <signal.h>
 #include "uparm.h"
 
 #define TMP	"/tmp"
@@ -331,6 +332,12 @@ notify(uid, fname, flag, time)
 	timestamp[16] = 0;	/* blast from seconds on */
 	sprintf(cmd, "/bin/mail %s", pp->pw_name);
 	setuid(getuid());
+	/*
+	 * 286 port: there is no mail yet. Writing to a mail that did not
+	 * run must not kill this, which would tell the editor that the
+	 * file was not preserved.
+	 */
+	signal(SIGPIPE, SIG_IGN);
 	mf = popen(cmd, "w");
 	if (mf == NULL)
 		return;

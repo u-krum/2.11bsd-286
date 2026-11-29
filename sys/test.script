@@ -199,6 +199,28 @@
 > dmesg | grep 'avail mem'
 ? \navail mem = [0-9]{7}\n# $
 
+# exit leaves an interactive shell, with its status.
+> sh
+? \n# $
+> exit 3
+? \n# $
+> echo status $?
+? \nstatus 3\n# $
+
+# :preserve saves the editor's file, though there is no mail to say so.
+> ex /tmp/pf
+? \n:$
+> a
+> kept
+> .
+? :$
+> preserve
+? File preserved\.[^:]*:$
+> q!
+? \n# $
+> ls /usr/preserve | grep -c .
+? \n1\n# $
+
 # The network without a card: rc's netstart brought up the loopback
 # interface, over which nettest runs the protocols (user/nettest.c).
 > ifconfig lo0 | tail -1

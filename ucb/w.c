@@ -20,6 +20,9 @@
 #include <sys/ioctl.h>
 #include <sys/tty.h>
 
+/* 286 port: declared, as it returns a long */
+off_t	lseek();
+
 #define	NMAX	sizeof(utmp.ut_name)
 #define	LMAX	sizeof(utmp.ut_line)
 #define ARGWIDTH	33	/* # chars left on 80 col crt for args */

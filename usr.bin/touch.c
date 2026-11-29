@@ -13,6 +13,9 @@ static	char sccsid[] = "@(#)touch.c	4.3 (Berkeley) 8/11/83";
 #include <sys/types.h>
 #include <sys/stat.h>
 
+/* 286 port: declared, as it returns a long */
+off_t	lseek();
+
 int	dontcreate;	/* set if -c option */
 int	force;		/* set if -f option */
 

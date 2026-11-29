@@ -875,7 +875,12 @@ preserve()
 		exit(1);
 	}
 	waitfor();
-	if (rpid == pid && status == 0)
+	/*
+	 * 286 port: the status alone, which waitfor() keeps of the child
+	 * it was asked for; it leaves rpid -1, so upstream's test of it
+	 * always said the file was not preserved.
+	 */
+	if (status == 0)
 		return (1);
 	return (0);
 }

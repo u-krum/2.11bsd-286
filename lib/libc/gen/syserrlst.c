@@ -24,6 +24,9 @@
 #include <errno.h>
 #include <errlst.h>
 
+/* 286 port: declared, as it returns a long */
+off_t	lseek();
+
 static	char	msgstr[64];
 	char	*__errlst();
 

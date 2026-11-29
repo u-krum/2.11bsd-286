@@ -13,6 +13,8 @@ static char sccsid[] = "@(#)name.c	4.4 10/31/85";
 
 #include	"defs.h"
 
+long	lseek();		/* 286 port: it returns a long */
+
 PROC BOOL	chkid();
 
 
