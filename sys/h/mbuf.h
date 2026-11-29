@@ -110,13 +110,15 @@ struct mbuf {
 
 #ifdef i286
 /*
- * There are no priority levels to see in the saved flags, but nothing
- * here runs while the network's own code is in the middle of anything
- * (one level, locore.asm), so a request that cannot wait may always have
- * the protocols drained: tcp_drain() gives up the connections in
- * TIME_WAIT, which hold four mbufs each.
+ * There are no priority levels to see in the saved flags, so a device's
+ * interrupt says it is one (m_atintr). Any other request that cannot wait
+ * may have the protocols drained, as upstream's at splnet and below:
+ * tcp_drain() gives up the connections in TIME_WAIT, which hold four
+ * mbufs each.
  */
-#define	MWAITFLAG(ms, i)	((i) == M_DONTWAIT ? M_DONTWAITLONG : (i))
+extern	int m_atintr;
+#define	MWAITFLAG(ms, i) \
+	((i) == M_DONTWAIT && m_atintr == 0 ? M_DONTWAITLONG : (i))
 #else
 #define	MWAITFLAG(ms, i) \
 	((((ms&0340) <= 0100) && (i==M_DONTWAIT)) ? M_DONTWAITLONG : i)

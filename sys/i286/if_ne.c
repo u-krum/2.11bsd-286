@@ -364,7 +364,7 @@ nerecv()
 	} head;
 	struct ether_header eh;
 	u_int addr, len;
-	int curr, tries;
+	int curr, tries, pages;
 
 	/* no more than the ring can hold, each interrupt */
 	for (tries = 0; tries < NE_RXSTOP - NE_RXSTART; tries++) {
@@ -376,24 +376,34 @@ nerecv()
 		addr = sc->ne_next << 8;
 		neremote(addr, sizeof (head), CR_RREAD);
 		insw(NE_IOBASE + NE_DATA, &head, sizeof (head) / 2);
-		if (head.next < NE_RXSTART || head.next >= NE_RXSTOP) {
+		/*
+		 * A header that is not one: the next page must follow from
+		 * the length. It happens when the ring is quite full, which
+		 * QEMU's card takes for empty and writes over (a real one
+		 * says so, ISR_OVW): what the ring holds is no use, and it
+		 * starts again.
+		 */
+		len = head.len - sizeof (head);
+		pages = head.next - sc->ne_next;
+		if (pages < 0)
+			pages += NE_RXSTOP - NE_RXSTART;
+		pages -= (head.len + 255) >> 8;
+		if (head.next < NE_RXSTART || head.next >= NE_RXSTOP ||
+		    len < sizeof (eh) || len > MAXFRAME + 4 ||
+		    pages < 0 || pages > 1) {
 			sc->ne_if.if_ierrors++;
-			nestartup();		/* the ring is no use */
+			nestartup();
+			nestart();
 			return;
 		}
-		len = head.len - sizeof (head);
-		if (len < sizeof (eh) || len > MAXFRAME + 4)
-			sc->ne_if.if_ierrors++;
-		else {
-			sc->ne_if.if_ipackets++;
-			/* the card's remote DMA wraps round the ring */
-			addr += sizeof (head);
-			neremote(addr, sizeof (eh), CR_RREAD);
-			insw(NE_IOBASE + NE_DATA, &eh, sizeof (eh) / 2);
-			m = neget(addr + sizeof (eh), (int)(len - sizeof (eh)));
-			if (m)
-				neinput(ntohs(eh.ether_type), m);
-		}
+		sc->ne_if.if_ipackets++;
+		/* the card's remote DMA wraps round the ring */
+		addr += sizeof (head);
+		neremote(addr, sizeof (eh), CR_RREAD);
+		insw(NE_IOBASE + NE_DATA, &eh, sizeof (eh) / 2);
+		m = neget(addr + sizeof (eh), (int)(len - sizeof (eh)));
+		if (m)
+			neinput(ntohs(eh.ether_type), m);
 		sc->ne_next = head.next;
 		NEOUT(NE_BNRY, head.next == NE_RXSTART ? NE_RXSTOP - 1 :
 		    head.next - 1);
@@ -407,6 +417,7 @@ neintr()
 
 	if (sc->ne_present == 0)
 		return;
+	m_atintr++;
 	NEOUT(NE_IMR, 0);
 	for (n = 0; n < 16 && (isr = NEIN(NE_ISR) & ~(ISR_RDC | ISR_RST)); n++) {
 		NEOUT(NE_ISR, isr);
@@ -433,6 +444,7 @@ neintr()
 	if (sc->ne_running)
 		NEOUT(NE_IMR,
 		    ISR_PRX | ISR_PTX | ISR_RXE | ISR_TXE | ISR_OVW);
+	m_atintr--;
 }
 
 /*

@@ -15,7 +15,12 @@
 #include "protosw.h"
 
 struct mbuf *mbuf, *mbutl, xmbuf[NMBUFS + 1];
-struct mbuf xmbutl[(NMBCLUSTERS*CLBYTES/sizeof (struct mbuf))+7];
+/*
+ * 286 port: one mbuf more than upstream's 7, as aligning to CLBYTES
+ * (mbinit()) may skip all CLBYTES of it: the last cluster ran past the
+ * array, into whatever the linker had put there.
+ */
+struct mbuf xmbutl[(NMBCLUSTERS*CLBYTES/sizeof (struct mbuf))+8];
 #ifdef pdp11
 memaddr miobase;			/* click address of dma region */
 					/* this is altered during allocation */

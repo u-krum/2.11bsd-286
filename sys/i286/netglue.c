@@ -16,6 +16,7 @@
 int	netisr;			/* scheduling bits for network */
 extern	int netoff;		/* the network is not there (init_main.c) */
 static	int netbusy;		/* netsoft() is running */
+int	m_atintr;		/* a device interrupt wants mbufs (mbuf.h) */
 
 /*
  * Start the network: mbufs, the interfaces, then the protocols, which
