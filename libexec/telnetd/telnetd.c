@@ -1007,12 +1007,20 @@ mode(on, off)
 	int on, off;
 {
 	struct sgttyb b;
+	int raw;
 
 	ptyflush();
 	ioctl(pty, TIOCGETP, &b);
+	raw = b.sg_flags & RAW;
 	b.sg_flags |= on;
 	b.sg_flags &= ~off;
-	ioctl(pty, TIOCSETP, &b);
+	/*
+	 * 286 port: TIOCSETN where neither mode is raw, as the other
+	 * discards what the program has written and not yet been read
+	 * here (tty_pty.c), login's prompt for one.
+	 */
+	raw |= b.sg_flags & RAW;
+	ioctl(pty, raw ? TIOCSETP : TIOCSETN, &b);
 }
 
 /*

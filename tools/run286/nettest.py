@@ -57,12 +57,11 @@ def free_port():
         return s.getsockname()[1]
 
 
-def greeting(port, want, telnet=False, timeout=15):
-    """What the server at port says, up to want. Telnet's options are
-    answered as a terminal would: the server may echo and suppress
-    go-ahead, and nothing else is agreed to. (Refusing its echo has
-    telnetd change the pty's modes while login is writing to it, which
-    discards what was written.)"""
+def greeting(port, want, telnet=False, echo=True, timeout=15):
+    """What the server at port says, up to want. For telnet, with echo the
+    options are answered as a terminal would, letting the server echo and
+    suppress go-ahead; without, all are refused, which has telnetd change
+    the pty's modes while login is writing its prompt."""
     got = b''
     end = time.time() + timeout
     with socket.create_connection(('127.0.0.1', port), timeout=5) as c:
@@ -81,7 +80,7 @@ def greeting(port, want, telnet=False, timeout=15):
                     if verb == 253:             # DO: WONT
                         c.sendall(bytes((255, 252, option)))
                     elif verb == 251:           # WILL: DO echo, SGA
-                        answer = 253 if option in (1, 3) else 254
+                        answer = 253 if echo and option in (1, 3) else 254
                         c.sendall(bytes((255, answer, option)))
                     i += 3
                 else:
@@ -119,14 +118,19 @@ def main():
     ready = threading.Event()
     results = {}
 
+    # the refusing client again and again: the prompt it could lose was
+    # lost now and then
+    tries = [('telnet', telnet, b'login:', True, True)]
+    tries += [('telnet, echo refused %d' % n, telnet, b'login:', True, False)
+              for n in range(1, 7)]
+    tries += [('ftp', ftp, b'FTP server', False, False)]
+
     def connect_in():
         if not ready.wait(300):
             return
-        for name, port, want, is_telnet in (
-                ('telnet', telnet, b'login:', True),
-                ('ftp', ftp, b'FTP server', False)):
+        for name, port, want, is_telnet, echo in tries:
             try:
-                got = greeting(port, want, is_telnet)
+                got = greeting(port, want, is_telnet, echo)
                 results[name] = want in got or repr(got)
             except OSError as e:
                 results[name] = str(e)
@@ -148,7 +152,7 @@ def main():
         finally:
             sys.stdout = out
     thread.join(30)
-    for name in ('telnet', 'ftp'):
+    for name, _, _, _, _ in tries:
         got = results.get(name, 'not tried')
         print('\nnettest.py: the host to %s: %s' %
               (name, 'ok' if got is True else 'FAILED, ' + got))

@@ -506,8 +506,18 @@ ptyioctl(dev, cmd, data, flag)
 			ttyflush(tp, FREAD|FWRITE);
 			return (0);
 
-		case TIOCSETP:
 		case TIOCSETN:
+			/*
+			 * 286 port: ttioctl() does not wait for the output
+			 * to drain here unless raw mode is involved, so
+			 * what was written is kept: telnetd turns echo off
+			 * while login is writing its prompt.
+			 */
+			if ((tp->t_flags & RAW) == 0 &&
+			    (((struct sgttyb *)data)->sg_flags & RAW) == 0)
+				break;
+			/* FALLTHROUGH */
+		case TIOCSETP:
 		case TIOCSETD:
 			while (getc(&tp->t_outq) >= 0)
 				;

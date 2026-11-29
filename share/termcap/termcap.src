@@ -1883,6 +1883,10 @@ dl|vt300|vt320|vt340|dec vt300 series with jump scroll:\
 	:rs=\E>\E[?3l\E[?4l\E[?5l\E[?7h\E[?8h:\
 	:tc=vt100:
 # @(#)termcap	X10/6.6	11/7/86, minus alternate screen, plus :cs
+# 286 port: what a terminal today sends through telnet; xterm's entry is
+# of its time, 65 lines tall.
+x2|xterm-256color|xterm-color|xterm as it is today:\
+	:li#24:tc=xterm:
 vs|xterm|vs100|xterm terminal emulator (X window system):\
 	:do=^J:le=^H:ho=\E[H:\
 	:co#80:li#65:cl=\E[H\E[2J:bs:am:cm=\E[%i%d;%dH:nd=\E[C:up=\E[A:\

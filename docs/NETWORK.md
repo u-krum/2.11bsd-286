@@ -46,8 +46,9 @@ kernel.
   level, so `splnet` and `splimp` turn interrupts off.
 - The names the two PDP-11 programs each had are one name space now.
   Upstream's `mfree`, the free mbufs, is `mbfree`: `mfree()` frees core.
-  `ld` did not object to the two being one symbol, and the network
-  corrupted memory until it was renamed.
+  The network
+  corrupted memory until it was renamed; `ld` refuses such a pair now
+  (OBJECT.md).
 - The network calls through the protocol and interface switches from
   whatever code segment it is in: its modules are assembled with `as -m`
   (OBJECT.md section 5).
@@ -82,6 +83,12 @@ loader changed first.
   name server gives nothing, not only when there is none; upstream's
   `gethostbyaddr()` also dropped what it found there.
 - `ftpd` closed a NULL file when there was no `/etc/ftpusers`.
+- A pty's master no longer discards the program's unread output for a
+  `TIOCSETN` between modes that are not raw, and `telnetd` uses that: a
+  client that refused its echo could lose `login`'s prompt.
+- The termcap has an entry for `xterm-256color`, which a terminal today
+  sends through `telnet`: `xterm`'s, 24 lines tall. For another size, use
+  `stty rows N cols N`.
 - `ftp` has more code than a segment: it is compiled with `cc286 -M` and
   placed by `user/ftp.recipe`. The 286's own `cc` has no `-M`.
 - `/etc/netstart` and `/etc/inetd.conf` are set up for this machine;
@@ -106,8 +113,3 @@ overflowing.
 
 - Room: another code segment needs `imageload.asm` and `ld` to pack the
   segments; more mbufs need more of the data segment freed.
-- `ld` should refuse a common symbol that another object defines as code.
-- `as` hangs on `call [es:si]`.
-- A telnet client that refuses the server's echo can lose the `login:`
-  prompt: `telnetd` changes the pty's modes while `login` writes, which
-  discards output, as 4.3BSD's ptys do.

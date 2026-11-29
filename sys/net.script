@@ -48,14 +48,13 @@
 ? \n# $
 > echo in-$$-telnet; tty
 ? in-[0-9]+-telnet\n/dev/ttyp[0-7]\n# $
-# end of file logs out: exit, in this sh, only returns to its prompt
-^ D
+> exit
 ? Connection closed by foreign host\.\n# $
 > rlogin localhost
 ? \n# $
 > tty
 ? /dev/ttyp[0-7]\n# $
-^ D
+> exit
 ? [Cc]onnection closed[^\n]*\n# $
 
 # ftp wants a password: an account for the test, its password "secret".
@@ -83,7 +82,7 @@
 # the host connects in, to port 23 and port 21
 > echo ready-for-the-host
 ? \nready-for-the-host\n# $
-> sleep 20; echo slept
+> sleep 30; echo slept
 ? \nslept\n# $
 > netstat -in | grep '^ne0'
 ? ne0 +1500 +10\.0\.2 +10\.0\.2\.15 +[1-9][0-9]* +0 +[1-9][0-9]* +0
