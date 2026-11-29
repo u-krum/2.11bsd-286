@@ -20,7 +20,7 @@ int f;
 #if 1
 #if 0
 int no;
-#elif B
+#else
 int g;
 #endif
 #endif

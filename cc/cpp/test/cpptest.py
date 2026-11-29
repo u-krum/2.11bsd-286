@@ -3,9 +3,8 @@
 
 The preprocessor is 2.11BSD's lib/cpp, so the oracle is the cpp in the
 reference system (tools/pdp11): the same inputs go through both and the
-outputs must match byte for byte.  That also pins down what it does
-*not* do -- 2.11BSD's cpp has no #elif, for one -- which a host
-preprocessor would quietly accept.
+outputs must match byte for byte.  #elif, which the port added, has no such oracle:
+the host's preprocessor stands in for it (input/elif.c).
 
 usage: cpptest.py [-k DIR]
        cpptest.py --kernel SRCDIR
@@ -65,8 +64,7 @@ def compare(work):
     bad = 0
     for t in TESTS:
         ours = os.path.join(work, t + ".i")
-        # a diagnostic is a result too: 2.11BSD's cpp has no #elif and
-        # t2.c has one, so both are expected to fail the same way
+        # a diagnostic is a result too
         subprocess.run([CPP, "-P", os.path.join(INPUT, t), ours],
                        capture_output=True)
         a = open(ours, "rb").read()
@@ -81,6 +79,28 @@ def compare(work):
         print("FAIL -DFOO: output differs")
         bad += 1
     return bad
+
+
+def elif_test(work):
+    """#elif against the host's preprocessor, line by line, blanks aside."""
+    src = os.path.join(work, "elif.c")
+    # an #elif after #else, in elif.c's last conditional, is an error to
+    # the host and skipped here: the host gets the file without it
+    text = open(os.path.join(INPUT, "elif.c")).read()
+    with open(src, "w") as f:
+        f.write(text.replace("#elif 1\nint no15;\n", ""))
+    ours = os.path.join(work, "elif.i")
+    run([CPP, "-P", os.path.join(INPUT, "elif.c"), ours])
+    host = run(["cc", "-E", "-P", "-x", "c", src]).stdout
+
+    def lines(t):
+        return [x.strip() for x in t.splitlines() if x.strip()]
+
+    if lines(open(ours).read()) != lines(host):
+        print("FAIL elif: %r, the host's %r"
+              % (lines(open(ours).read()), lines(host)))
+        return 1
+    return 0
 
 
 def kernel(srcdir):
@@ -121,7 +141,7 @@ def main():
     work = tempfile.mkdtemp(prefix="cpptest.")
     keep = "-k" in sys.argv[1:]
     try:
-        bad = compare(work)
+        bad = compare(work) + elif_test(work)
         print("%d failures" % bad)
         return 1 if bad else 0
     finally:

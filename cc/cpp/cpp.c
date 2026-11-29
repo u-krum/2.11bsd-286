@@ -199,6 +199,14 @@ STATIC	struct symtab *incloc;
 STATIC	struct symtab *ifloc;
 STATIC	struct symtab *elsloc;
 STATIC	struct symtab *eifloc;
+STATIC	struct symtab *elifloc;
+/*
+ * 286 port: #elif, which 2.11BSD's cpp had not.  For each conditional open,
+ * whether a branch of it has been taken: after one, no #elif or #else is.
+ */
+#define	NIFS	64
+STATIC	int	nifs;
+STATIC	char	taken[NIFS];
 STATIC	struct symtab *ifdloc;
 STATIC	struct symtab *ifnloc;
 STATIC	struct symtab *ysysloc;
@@ -724,12 +732,23 @@ dodef(p) char *p; {/* process '#define' */
 	--flslvl; inp=pin; savch=psav; passcom = spasscom; return(p);
 }
 
+/* a conditional opens, its first branch taken or not */
+opened(yes)
+{
+	if (nifs == NIFS) {
+		pperror("too many nested conditionals",0);
+		return;
+	}
+	taken[nifs++] = yes;
+}
+
 #define fasscan() ptrtab=fastab+COFF
 #define sloscan() ptrtab=slotab+COFF
 
 char *
 control(p) register char *p; {/* find and handle preprocessor control lines */
 	register struct symtab *np;
+	int yes;
 for (;;) {
 	fasscan(); p=cotoken(p); if (*inp=='\n') ++inp; dump();
 	sloscan(); p=skipbl(p);
@@ -740,23 +759,47 @@ for (;;) {
 		if (flslvl==0) {p=doincl(p); continue;}
 	} else if (np==ifnloc) {/* ifndef */
 		++flslvl; p=skipbl(p); np=slookup(inp,p,0); --flslvl;
-		if (flslvl==0 && np->value==0) ++trulvl;
+		yes = flslvl==0 && np->value==0;
+		opened(yes);
+		if (yes) ++trulvl;
 		else ++flslvl;
 	} else if (np==ifdloc) {/* ifdef */
 		++flslvl; p=skipbl(p); np=slookup(inp,p,0); --flslvl;
-		if (flslvl==0 && np->value!=0) ++trulvl;
+		yes = flslvl==0 && np->value!=0;
+		opened(yes);
+		if (yes) ++trulvl;
 		else ++flslvl;
 	} else if (np==eifloc) {/* endif */
+		if (nifs) --nifs;
 		if (flslvl) {if (--flslvl==0) sayline(CONT);}
 		else if (trulvl) --trulvl;
 		else pperror("If-less endif",0);
 	} else if (np==elsloc) {/* else */
 		if (flslvl) {
-			if (--flslvl!=0) ++flslvl;
-			else {++trulvl; sayline(CONT);}
+			if (flslvl==1 && !(nifs && taken[nifs-1])) {
+				--flslvl; ++trulvl; sayline(CONT);
+				if (nifs) taken[nifs-1] = 1;
+			}
 		}
 		else if (trulvl) {++flslvl; --trulvl;}
 		else pperror("If-less else",0);
+	} else if (np==elifloc) {/* elif */
+		if (flslvl) {
+			/* only in a conditional none of whose branches was
+			   taken, itself not skipped */
+			if (flslvl==1 && nifs && !taken[nifs-1]) {
+				newp=p;
+				flslvl = 0;
+				if (yyparse()) {
+					taken[nifs-1] = 1;
+					++trulvl; sayline(CONT);
+				} else
+					flslvl = 1;
+				p=newp;
+			}
+		}
+		else if (trulvl) {++flslvl; --trulvl;}
+		else pperror("If-less elif",0);
 	} else if (np==udfloc) {/* undefine */
 		if (flslvl==0) {
 			++flslvl; p=skipbl(p); slookup(inp,p,DROP); --flslvl;
@@ -767,7 +810,9 @@ for (;;) {
 		if (flslvl==0) ++trulvl; else ++flslvl;
 #else
 		newp=p;
-		if (flslvl==0 && yyparse()) ++trulvl; else ++flslvl;
+		yes = flslvl==0 && yyparse();
+		opened(yes);
+		if (yes) ++trulvl; else ++flslvl;
 		p=newp;
 #endif
 	} else if (np==lneloc) {/* line */
@@ -1181,6 +1226,7 @@ main(argc,argv)
 	incloc=ppsym("include");
 	elsloc=ppsym("else");
 	eifloc=ppsym("endif");
+	elifloc=ppsym("elif");
 	ifdloc=ppsym("ifdef");
 	ifnloc=ppsym("ifndef");
 	ifloc=ppsym("if");
@@ -1242,7 +1288,7 @@ main(argc,argv)
 	fnames[ifno]=tf;
 	pbeg=buffer+NCPS; pbuf=pbeg+BUFSIZ; pend=pbuf+BUFSIZ;
 
-	trulvl = 0; flslvl = 0;
+	trulvl = 0; flslvl = 0; nifs = 0;
 	lineno[0] = 1; sayline(START);
 	outp=inp=pend;
 	control(pend);
