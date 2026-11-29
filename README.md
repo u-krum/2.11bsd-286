@@ -40,7 +40,7 @@ against what it is expected to do:
 | networking | `sys/net`, `sys/netinet` | 2.11BSD's TCP/IP over loopback and an NE2000, with its programs (`docs/NETWORK.md`) |
 | HTTPS | `usr.bin/fetch` | `fetch`, new to the port: copies files over TLS 1.3 and HTTP, **without authenticating the server** (`docs/FETCH.md`) |
 | zip | `usr.bin/unzip` | `unzip`, new to the port: lists, tests and extracts zip archives (`usr.bin/unzip/unzip.1`) |
-| self-hosting | `tools/selfbuild.py` | the toolchain, `yacc` and `lex` build themselves on the 286, each as the host built it, and the other programs a build runs work there; the rest of the system is not yet built there (`docs/TODO.md`, Phase 6) |
+| self-hosting | `tools/selfbuild.sh` | the 286 fetches this tree from GitHub (`getsrc`), and from it the toolchain, `yacc` and `lex` build themselves and the other programs a build runs work; the rest of the system is not yet built there ([below](#building-on-the-286)) |
 
 The kernel work builds on an earlier attempt, the separate repository
 checked out at `old-bsd-port/` (it is not part of this one). It has a
@@ -63,6 +63,7 @@ make -C sys test    # build the kernel, libc, the userland and a root disk,
 make -C sys nettest # boot it with a network card and test that
 make -C sys unziptest # unzip(1) on the host and in the system
 make -C sys fetchtest # fetch(1) copies files from GitHub: needs the Internet
+make -C sys selftest  # the system fetches this tree and builds from it
 make -C sys run     # boot it with its console on this terminal
 ```
 
@@ -97,6 +98,27 @@ The tests that need the PDP-11 (cpp's, and regenerating
 `cc/tests286/expect`) need the reference system set up as
 [`tools/pdp11/README.md`](tools/pdp11/README.md) describes. It is about a
 minute's work and is not committed.
+
+## Building on the 286
+
+The system gets its sources over the network. In `make -C sys run`, go
+multi-user (control-D), log in as root, and:
+
+```sh
+getsrc
+cd /usr/src/2.11bsd-286-main
+sh tools/selfbuild.sh
+```
+
+`getsrc` fetches the main branch's zip archive from GitHub and unzips it
+under `/usr/src`. `selfbuild.sh` builds from it, in `/usr/obj`, what the
+system can build so far: `yacc`, `lex`, the compiler, assembler and linker,
+and the programs and scripts a build runs to make sources and data files.
+It installs nothing. A disk made before `getsrc` was added does not have it
+(`make -C sys disk`, which loses what was written to the old one).
+
+**`fetch` does not check who the server is** ([`docs/FETCH.md`](docs/FETCH.md)),
+so anyone who can change the traffic can choose what gets compiled and run.
 
 ## Layout
 

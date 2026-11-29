@@ -273,20 +273,17 @@ fetchtest: $(KERNEL) $(ROOTFS) fetch.script
 		exit 1; }
 	@echo "fetch test passed"
 
-# The system builds its own toolchain: yacc, lex, cpp, c0, c1, as, ld and
-# cc, from their sources, each of which must come out as the host built it;
-# and it runs what else a build runs, whose output must be the host's too
-# (../tools/selfbuild.py).
+# The system fetches this tree, as getsrc does from GitHub but from here,
+# unpacks it, and builds from it its own toolchain, each part of which must
+# come out as the host built it, and what else a build runs, whose output
+# must be the host's too (../tools/selfbuild.sh, ../tools/selfbuild.py).
 SELF = build/self
 selftest: $(KERNEL) $(ROOTFS) $(ROOT)/tools/selfbuild.py
-	python3 -I $(ROOT)/tools/selfbuild.py $(SELF)
-	python3 -I $(ROOT)/tools/mkfs211.py $(SELF)/root.fs $(ROOTBLOCKS) \
-		$(ROOTINODES) $(SELF)/proto
-	$(MAKE) $(SELF)/disk.raw ROOTFS=$(SELF)/root.fs \
-		TESTDISK=$(SELF)/disk.raw -o $(SELF)/root.fs -B
-	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
-		--hda $(SELF)/disk.raw -s $(SELF)/session -t 900 -w 240 \
-		--debug $(SELF)/debug > $(SELF)/out; \
+	rm -f $(TESTDISK)
+	$(MAKE) $(TESTDISK)
+	@mkdir -p $(SELF)
+	python3 -I $(ROOT)/tools/selfbuild.py --image $(KERNEL) \
+		--hda $(TESTDISK) $(SELF) > $(SELF)/out; \
 		status=$$?; grep -v warning: $(SELF)/out; \
 		[ $$status = 0 ] || { echo "FAIL: self-build, exit $$status"; \
 		exit 1; }

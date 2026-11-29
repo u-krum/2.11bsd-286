@@ -95,7 +95,7 @@ layer does not compile at all.
 | multi-segment linking | selectors, stubs that keep every register, function pointers as segment-0 addresses, B286EXE boot done |
 | libc | upstream's, with `lib/libc/i286` for the 286: startup, system call stubs, setjmp, printf's engine; `ld` reads archives |
 | userland | upstream's Bourne shell, init, getty, login, and some 60 commands, in `bin`, `sbin`, `ucb`, `usr.bin`, `usr.sbin`, `libexec`; `user/` builds them and the root (docs/USERLAND.md) |
-| self-hosting | the toolchain, yacc and lex build themselves on the 286, and the build's other programs run there (`make -C sys selftest`); the libraries, programs and kernel do not yet (Phase 6) |
+| self-hosting | the 286 fetches the sources, builds the toolchain, yacc and lex from them and runs the build's other programs (`make -C sys selftest`); the libraries, programs and kernel do not yet build there (Phase 6) |
 
 ---
 
@@ -553,9 +553,15 @@ with something built on the 286 that comes out as the host built it, in
   accident), `mkerrlst`, `mksys.sh`, `mkconf.sh` and `newvers.sh`.
   The three scripts, and `confread.sh`, were rewritten for the 286's shell
   (below); they run on the host as before.
-- [ ] **6.3 The sources on the 286.**  A source tree, laid out as here, on
-  a file system of its own with room for the objects; the root has a few
-  megabytes free.
+- [x] **6.3 The sources on the 286.**  Not put on the disk image: the
+  system fetches them.  `getsrc` (`etc/getsrc`, `/usr/bin/getsrc`) copies
+  the main branch's zip archive from GitHub with `fetch` and unzips it
+  under `/usr/src`; `sh tools/selfbuild.sh`, at the top of that tree,
+  builds there what 6.1 and 6.2 build, in `/usr/obj`.  The self-build
+  test does the same with an archive of the working tree that the host
+  serves, so it needs no Internet.  The tree is 13MB, 21MB on the disk;
+  the root's 100MB takes it.  `fetch` does not authenticate the server
+  (docs/FETCH.md).
 - [ ] **6.4 Makefiles that its `make` reads.**  `user/Makefile` and
   `sys/Makefile` are GNU make's (`foreach`, `eval`, patterns).  Decide
   between upstream's per-directory Makefiles, ported, and ones generated
@@ -594,7 +600,9 @@ again ten seconds later).
 
 Suspected, not confirmed: a host build with a long path in a generated
 `# line` made the 286's `c0` fail; its `filename[64]` is the likely
-cause.  Step 6.3 should find out.
+cause.  `selfbuild.sh` copies each program's sources to the directory it
+builds in, so 6.3 did not meet it; 6.4, if it compiles across
+directories, may.
 
 ## Toolchain follow-ups that are not on the kernel's path
 

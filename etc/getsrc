@@ -1,0 +1,20 @@
+#!/bin/sh
+# getsrc - get the system's source tree and unpack it under /usr/src.
+#
+# usage: getsrc [url]
+#
+# url is a zip archive; without one it is the main branch on GitHub.  The
+# tree lands in the directory the archive names, 2.11bsd-286-main for that
+# one, and files already there are replaced.
+#
+# fetch(1) does not check who the server is (it says so), and what comes
+# will be compiled and run here: use it on a network you trust.
+
+url=${1-https://github.com/u-krum/2.11bsd-286/archive/refs/heads/main.zip}
+[ -d /usr/src ] || mkdir /usr/src || exit 1
+cd /usr/src || exit 1
+rm -f getsrc.zip
+fetch -o getsrc.zip $url || exit 1
+unzip -q -o getsrc.zip || exit 1
+rm getsrc.zip
+echo "unpacked in /usr/src"

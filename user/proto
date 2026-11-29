@@ -231,6 +231,7 @@
 /usr/bin/uname       f 755 3 20 @R@/usr/bin/uname
 /usr/bin/yacc        f 755 3 20 @R@/usr/bin/yacc
 /usr/bin/lex         f 755 3 20 @R@/usr/bin/lex
+/usr/bin/getsrc      f 755 3 20 @E@/getsrc
 /usr/bin/uniq        f 755 3 20 @R@/usr/bin/uniq
 /usr/bin/xargs       f 755 3 20 @R@/usr/bin/xargs
 /usr/bin/fetch       f 755 3 20 @R@/usr/bin/fetch

@@ -12,6 +12,10 @@ A disk made before `fetch` was added has neither it nor `/dev/entropy`:
 `make -C sys disk` starts the disk again from the built root, losing what
 was written to the old one.
 
+`getsrc` (`/usr/bin/getsrc`) uses it to put this tree under `/usr/src`,
+from the main branch's zip archive on GitHub, for the system to build
+(README, "Building on the 286").
+
 ## What it does not do
 
 **The server is not authenticated.** The certificate and the server's
