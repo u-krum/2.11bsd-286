@@ -12,17 +12,11 @@ OBJS=	ftime.o gtty.o nice.o pause.o rand.o stty.o \
 	times.o utime.o
 TAGSFILE=tags
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	${CC} -p ${CFLAGS} -c $*.c
-	-ld -X -r $*.o
-	mv a.out profiled/$*.o
 	${CC} ${CFLAGS} -c $*.c
-	-ld -x -r $*.o
-	mv a.out $*.o
 
-compat-4.1lib compat-4.1lib_p: ${OBJS}
-	@echo "building profiled compat-4.1lib"
-	@cd profiled; ar cru ../compat-4.1lib_p ${OBJS}
+compat-4.1lib: ${OBJS}
 	@echo "buiding normal compat-4.1lib"
 	@ar cru compat-4.1lib ${OBJS}
 

@@ -185,6 +185,13 @@ change marked `286 port` in its file:
 - `ld` on the system kept offsets within an object file in 16 bits, and
   failed on objects over 64K.
 
+The libraries build there too: `cd /usr/src/.../lib/libc; make`, and the
+same in each of `usr.lib`'s.  `lib/libc/i286/Makefile` and
+`i286/csu/Makefile` are the port's, in the place of the PDP-11's; the
+others lost their profiled libraries and `ld -r`, which the port has not,
+`libc`'s also `ns`, the monitor and the order `ar ma` gave it, and
+`libln`'s `reject.o`, which does not compile alone.
+
 ## The root file system
 
 `user/proto` lists it: the directories, `/dev`, `/etc`, every program, and

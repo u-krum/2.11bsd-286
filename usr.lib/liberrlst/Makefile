@@ -7,11 +7,12 @@ DEFS=
 CFLAGS=-O $(DEFS)
 TAGSFILE=tags
 
-all: liberrlst.a liberrlst_p.a
+# 286 port: no profiled library, and no ld -r
+all: liberrlst.a
 
 liberrlst.a: errlst.c
 	${CC} -c ${CFLAGS} errlst.c
-	ld -r -X -o liberrlst.a errlst.o
+	ar rc liberrlst.a errlst.o
 	rm -f errlst.o
 
 liberrlst_p.a: errlst.c
@@ -21,7 +22,6 @@ liberrlst_p.a: errlst.c
 
 install: all
 	install -m 644 liberrlst.a $(DESTDIR)/usr/lib
-	install -m 644 liberrlst_p.a $(DESTDIR)/usr/lib
 
 tags:
 	ctags -a -f ${TAGSFILE} `pwd`/errlst.c

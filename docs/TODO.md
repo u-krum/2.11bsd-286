@@ -574,10 +574,18 @@ with something built on the 286 that comes out as the host built it, in
     `nroff`, which are not on the root, and whose sources are not in the
     tree; `make` reports them and goes on (`-k`).
   - Only that each program is there is checked: not that it matches the
-    host's, nor that it runs (6.6).  Nor are `install` targets, or
-    `usr.lib`'s libraries (6.5).
-- [ ] **6.5 The libraries**, with the 286's `ar`: see that `ld` takes its
-  archives.
+    host's, nor that it runs (6.6).  Nor are `install` targets.
+- [x] **6.5 The libraries.**  Upstream's Makefiles build `libc.a`,
+  `crt0.o` and the six of `usr.lib` on the 286, `libc`'s with `lorder` and
+  `tsort`, and `ld` takes the archive.  `make -C sys maketest` compares
+  every member with the host's: all are the same, but for 11 of the 17 in
+  `libm` (below).
+  - Open: the 286's `atof()` (`lib/libc/pdp/gen/atof.c`, upstream's C,
+    written for the PDP-11's 56-bit doubles) is a unit in the last place
+    low for some long constants, such as `.26842548195503973794141e3`.
+    The 286's `c0` converts with it, so what the system compiles can differ
+    in a constant's last bit from what the host compiles, `libm` among it.
+    A correctly rounded conversion would end that.
 - [ ] **6.6 The userland**, every program, compared with the host's.
 - [ ] **6.7 The kernel**, installed and booted.  `ld` links it in a 64K
   data segment; the boot loader (`tools/run286`) is assembled by the

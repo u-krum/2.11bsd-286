@@ -15,17 +15,11 @@ OBJS=	inet_addr.o inet_network.o \
 CFLAGS=	-O ${DEFS}
 TAGSFILE=tags
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	${CC} -p -c ${CFLAGS} $*.c
-	-ld -X -r $*.o
-	mv a.out profiled/$*.o
 	${CC} ${CFLAGS} -c $*.c
-	-ld -x -r $*.o
-	mv a.out $*.o
 
-inetlib inetlib_p: ${OBJS}
-	@echo "building profiled inetlib"
-	@cd profiled; ar cru ../inetlib_p ${OBJS}
+inetlib: ${OBJS}
 	@echo "building normal inetlib"
 	@ar cru inetlib ${OBJS}
 

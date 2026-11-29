@@ -29,17 +29,11 @@ STDOBJ=	clrerr.o doscan.o exit.o fdopen.o filbuf.o findiop.o flsbuf.o fopen.o \
 VAXOBJ=	fgetc.o fgets.o fputc.o fputs.o gets.o puts.o
 TAGSFILE=tags
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	${CC} -p ${CFLAGS} -c $*.c
-	-ld -X -r $*.o
-	mv a.out profiled/$*.o
 	${CC} ${CFLAGS} -c $*.c
-	-ld -x -r $*.o
-	mv a.out $*.o
 
-stdiolib stdiolib_p: ${OBJS}
-	@echo "building profiled stdiolib"
-	@cd profiled; ar cru ../stdiolib_p ${OBJS}
+stdiolib: ${OBJS}
 	@echo "building normal stdiolib"
 	@ar cru stdiolib ${OBJS}
 

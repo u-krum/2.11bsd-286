@@ -50,17 +50,11 @@ STDOBJ=	abort.o alarm.o atoi.o atol.o calloc.o closedir.o crypt.o \
 
 TAGSFILE=tags
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	${CC} -p ${CFLAGS} -c $*.c
-	-ld -X -r $*.o
-	mv a.out profiled/$*.o
 	${CC} ${CFLAGS} -c $*.c
-	-ld -X -r $*.o
-	mv a.out $*.o
 
-genlib genlib_p: ${OBJS}
-	@echo "building profiled genlib"
-	@cd profiled; ar cru ../genlib_p ${OBJS}
+genlib: ${OBJS}
 	@echo "buiding normal genlib"
 	@ar cru genlib ${OBJS}
 

@@ -2,7 +2,8 @@
 #
 CFLAGS = -O
 SRCS=	allprint.c main.c reject.c yyless.c yywrap.c
-OBJS=	allprint.o main.o reject.o yyless.o yywrap.o
+# 286 port: not reject.o, which takes a scanner's definitions to compile
+OBJS=	allprint.o main.o yyless.o yywrap.o
 TAGSFILE=tags
 
 all: libln.a

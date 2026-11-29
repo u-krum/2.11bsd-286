@@ -21,21 +21,16 @@ CFLAGS=	-O ${DEFS}
 SRCS=	login.c logout.c logwtmp.c dkcksum.c
 OBJS=	login.o logout.o logwtmp.o dkcksum.o
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	@${CC} -p ${CFLAGS} -c $*.c
-	@-ld -X -o profiled/$*.o -r $*.o
 	${CC} ${CFLAGS} -c $*.c
-	@-ld -x -r $*.o
-	@mv a.out $*.o
 
-all: libutil.a libutil_p.a
+all: libutil.a
 
-libutil.a libutil_p.a: ${OBJS}
+libutil.a: ${OBJS}
 	@echo building normal libutil
 	@ar ru libutil.a ${OBJS}
 	ranlib libutil.a
-	@echo building profiled libutil
-	@cd profiled; ar ru ../libutil_p.a ${OBJS}
 	ranlib libutil_p.a
 
 clean:
@@ -50,8 +45,6 @@ depend:
 install: all
 	install -o bin -g bin -m 644 libutil.a ${DESTDIR}/usr/lib
 	ranlib -t ${DESTDIR}/usr/lib/libutil.a
-	install -o bin -g bin -m 644 libutil_p.a ${DESTDIR}/usr/lib
-	ranlib -t ${DESTDIR}/usr/lib/libutil_p.a
 
 tags:
 	ctags ${SRCS}

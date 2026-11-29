@@ -25,17 +25,11 @@ OBJS=	getnbyaddr.o getnbyname.o getnent.o getpent.o getpname.o	\
 CFLAGS=	-O ${DEFS}
 TAGSFILE=tags
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	${CC} -p -c ${CFLAGS} $*.c
-	-ld -X -r $*.o
-	mv a.out profiled/$*.o
 	${CC} ${CFLAGS} -c $*.c
-	-ld -x -r $*.o
-	mv a.out $*.o
 
-netlib netlib_p: ${OBJS}
-	@echo "building profiled netlib"
-	@cd profiled; ar cru ../netlib_p ${OBJS}
+netlib: ${OBJS}
 	@echo "building normal netlib"
 	@ar cru netlib ${OBJS}
 

@@ -13,19 +13,13 @@ CC=	cc
 SRCS=	getopt.c getsubopt.c strtol.c strtoul.c
 OBJS=	getopt.o getsubopt.o strtol.o strtoul.o
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	${CC} -p ${CFLAGS} -c $*.c
-	ld -X -r $*.o
-	mv a.out profiled/$*.o
 	${CC} ${CFLAGS} -c $*.c
-	ld -X -r $*.o
-	mv a.out $*.o
 
-all: stdliblib stdliblib_p
+all: stdliblib
 
-stdliblib stdliblib_p: ${OBJS}
-	@echo "building profiled stdlib"
-	@cd profiled; ar cru ../stdliblib_p ${OBJS}
+stdliblib: ${OBJS}
 	@echo "building normal stdlib"
 	@ar cru stdliblib ${OBJS}
 

@@ -13,19 +13,13 @@ CC=	cc
 SRCS=	strcspn.c strpbrk.c strerror.c strsep.c strspn.c strstr.c strtok.c
 OBJS=	strcspn.o strpbrk.o strerror.o strsep.o strspn.o strstr.o strtok.o
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	${CC} -p ${CFLAGS} -c $*.c
-	ld -X -r $*.o
-	mv a.out profiled/$*.o
 	${CC} ${CFLAGS} -c $*.c
-	ld -X -r $*.o
-	mv a.out $*.o
 
-all: stringlib stringlib_p
+all: stringlib
 
-stringlib stringlib_p: ${OBJS}
-	@echo "building profiled stringlib"
-	@cd profiled; ar cru ../stringlib_p ${OBJS}
+stringlib: ${OBJS}
 	@echo "building normal stringlib"
 	@ar cru stringlib ${OBJS}
 

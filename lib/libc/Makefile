@@ -46,35 +46,21 @@ HOSTLOOKUP=	named
 DESTDIR=
 INSTALL=install -m 644
 DFLMON=	mon.o
-MACHINE=pdp
+# 286 port: i286 for the machine; no ns, which the port does not have, no
+# profiled library, and no monitor; ld takes members in any order
+MACHINE=i286
 DEFS=
 COMPAT=	compat-4.1 compat-sys5 compat-43
-ALL=	gen inet net ns stdio stdlib string ${MACHINE} ${COMPAT}
+ALL=	gen inet net stdio stdlib string ${MACHINE} ${COMPAT}
 TAGSFILE=tags
 
-libc.a libc_p.a: ${MACHINE}/csu ${ALL} net/${HOSTLOOKUP}
+libc.a: ${MACHINE}/csu ${ALL} net/${HOSTLOOKUP}
 	rm -rf tmp
 	mkdir tmp
 	cd tmp; \
 		for i in ${ALL}; do ar x ../$$i/$${i}lib; done; \
 		ar x ../net/${HOSTLOOKUP}/hostlib; \
-		ar cr ../libc.a `lorder *.o | tsort` \
-			../${MACHINE}/csu/${DFLMON}
-	ar ma findiop.o libc.a exit.o
-	ar ma exit.o libc.a fakcu.o
-	ar ma fltpr.o libc.a doprnt.o
-	ar ma doprnt.o libc.a ffltpr.o
-	rm -rf tmp
-	mkdir tmp
-	cd tmp; \
-		for i in ${ALL}; do ar x ../$$i/$${i}lib_p; done; \
-		ar x ../net/${HOSTLOOKUP}/hostlib_p; \
-		ar cr ../libc_p.a `lorder *.o | tsort` \
-			../${MACHINE}/csu/${DFLMON}
-	ar ma findiop.o libc_p.a exit.o
-	ar ma exit.o libc_p.a fakcu.o
-	ar ma fltpr.o libc_p.a doprnt.o
-	ar ma doprnt.o libc_p.a ffltpr.o
+		ar cr ../libc.a `lorder *.o | tsort`
 	rm -rf tmp
 
 ${MACHINE}/csu ${ALL} net/${HOSTLOOKUP}: FRC
@@ -82,11 +68,9 @@ ${MACHINE}/csu ${ALL} net/${HOSTLOOKUP}: FRC
 
 FRC:
 
-install: libc.a libc_p.a
+install: libc.a
 	${INSTALL} libc.a ${DESTDIR}/lib/libc.a
 	ranlib ${DESTDIR}/lib/libc.a
-	${INSTALL} libc_p.a ${DESTDIR}/usr/lib/libc_p.a
-	ranlib ${DESTDIR}/usr/lib/libc_p.a
 	cd ${MACHINE}/csu; make DESTDIR=${DESTDIR} install
 
 tags:

@@ -16,23 +16,16 @@ FILES= asin.o atan.o hypot.o jn.o j0.o j1.o pow.o gamma.o \
 
 TAGSFILE=tags
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	${CC} -p ${CFLAGS} -c $*.c
-	-ld -X -r $*.o
-	mv a.out profiled/$*.o
 	${CC} ${CFLAGS} -c $*.c
-	-ld -x -r $*.o
-	mv a.out $*.o
 
-libom.a libom_p.a : $(FILES)
-	cd profiled; ar cru ../libom_p.a $(FILES)
+libom.a: $(FILES)
 	ar cru libom.a $(FILES)
 
-install: libom.a libom_p.a
+install: libom.a
 	${INSTALL} libom.a ${DESTDIR}/usr/lib
 	ranlib ${DESTDIR}/usr/lib/libom.a
-	${INSTALL} libom_p.a ${DESTDIR}/usr/lib
-	ranlib ${DESTDIR}/usr/lib/libom_p.a
 
 tags:
 	cwd=`pwd`; \

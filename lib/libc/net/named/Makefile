@@ -14,17 +14,11 @@ CFLAGS= -O ${DEFS}
 TAGSFILE= tags
 DESTDIR=
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	${CC} -p -c ${CFLAGS} $*.c
-	-ld -X -r $*.o
-	mv a.out profiled/$*.o
 	${CC} ${CFLAGS} -c $*.c
-	-ld -x -r $*.o
-	mv a.out $*.o
 
-hostlib hostlib_p: ${OBJS} 
-	@echo "building profiled hostlib"
-	@cd profiled; ar cru ../hostlib_p ${OBJS}
+hostlib: ${OBJS} 
 	@echo "building normal hostlib"
 	@ar cru hostlib ${OBJS}
 	

@@ -12,26 +12,18 @@ SRCS=	termcap.c tgoto.c tputs.c
 OBJS=	termcap.o tgoto.o tputs.o
 TAGSFILE=tags
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	$(CC) $(CFLAGS) -c -p $*.c
-	$(LD) $(LDFLAGS) -x -r -o profiled/$*.o $*.o
 	$(CC) $(CFLAGS) -c $*.c
-	$(LD) $(LDFLAGS) -X -r $*.o
-	mv a.out $*.o
 
-termcap.a termcap_p.a: ${OBJS}
+termcap.a: ${OBJS}
 	ar cr termcap.a ${OBJS}
-	cd profiled; ar cr ../termcap_p.a ${OBJS}
 
-install: termcap.a termcap_p.a
+install: termcap.a
 	install -c termcap.a ${DESTDIR}/usr/lib/libtermcap.a
 	-rm -f ${DESTDIR}/usr/lib/libtermlib.a
 	ln ${DESTDIR}/usr/lib/libtermcap.a ${DESTDIR}/usr/lib/libtermlib.a
 	ranlib ${DESTDIR}/usr/lib/libtermcap.a
-	install -c termcap_p.a ${DESTDIR}/usr/lib/libtermcap_p.a
-	-rm -f ${DESTDIR}/usr/lib/libtermlib_p.a
-	ln ${DESTDIR}/usr/lib/libtermcap_p.a ${DESTDIR}/usr/lib/libtermlib_p.a
-	ranlib ${DESTDIR}/usr/lib/libtermcap_p.a
 
 tags:
 	cwd=`pwd`; \

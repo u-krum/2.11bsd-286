@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The Makefile test: 2.11BSD's own Makefiles, run by the 286's make, build
-the programs.
+the programs and the libraries.
 
 usage: makefiles.py --image KERNEL --hda DISK OUTDIR [UNIT...]
 
@@ -8,8 +8,9 @@ Serves the working tree as selfbuild.py does, boots DISK with a network card
 and gets the tree with getsrc.  Then several machines at once, each with a
 copy of that disk, go through the directories: in each, `make -k` (in the
 directories of many programs, `make -k NAME` for one), after which every
-program user/Makefile builds from there must be an executable.  KNOWN lists
-those that do not build yet.  OUTDIR/UNIT.log keeps what each printed.
+program user/Makefile builds from there must be an executable, and each of
+LIBRARIES' must have the host's members, byte for byte.  KNOWN lists the
+programs that do not build yet.  OUTDIR/UNIT.log keeps what each printed.
 Nothing leaves this machine.
 """
 import argparse
@@ -43,6 +44,59 @@ BUILT_AS = {'ex': 'a.out', 'mille': 'a.out', 'ntalkd': 'talkd',
 QUIET = 60
 UNIT_SECONDS = 400
 MACHINES = 6
+# the libraries: {directory: (what make leaves there, the installed one, which
+# cc286 built on the host)}.  Each member must be the same.
+LIBRARIES = {
+    'lib/libc': ('libc.a', '/lib/libc.a'),
+    'usr.lib/libcurses': ('libcurses', '/usr/lib/libcurses.a'),
+    'usr.lib/liberrlst': ('liberrlst.a', '/usr/lib/liberrlst.a'),
+    'usr.lib/libln': ('libln.a', '/usr/lib/libl.a'),
+    'usr.lib/libom': ('libom.a', '/usr/lib/libm.a'),
+    'usr.lib/libtermlib': ('termcap.a', '/usr/lib/libtermcap.a'),
+    'usr.lib/libutil': ('libutil.a', '/usr/lib/libutil.a'),
+}
+
+
+# Members known to differ (docs/TODO.md, 6.5): the 286's atof() is a unit in
+# the last place off for some of libm's long constants, so its c0 compiles
+# them differently.
+KNOWN_MEMBERS = {
+    'usr.lib/libom': set('atan erf exp gamma j0 j1 jn log sin sinh tan'.split()),
+}
+
+
+def compare_library(m, name, directory):
+    """What differs between the library made in directory and the host's."""
+    built, installed = LIBRARIES[directory]
+    at = '/tmp/' + name
+    m.run('mkdir %s %s/b %s/h' % (at, at, at))
+    m.run('cd %s/b && ar x %s/%s/%s; cd %s/h && ar x %s' %
+          (at, SRC, directory, built, at, installed), wait=60)
+    m.run('echo >../b/__.SYMDEF; cp ../b/__.SYMDEF .')   # not a member
+    begun = m.console.pos
+    m.run('n=0; for f in *; do cmp $f ../b/$f >/dev/null 2>&1 || '
+          '{ echo differs $f; n=`expr $n + 1`; }; done', wait=60)
+    differing = set(re.findall(r'\ndiffers +(\S+)\.o', m.console.buf[begun:]))
+    start = m.console.pos
+    m.run('echo @@lib $n `ls | wc -l` `ls ../b | wc -l`',
+          r'\n@@lib +\d+ +\d+ +\d+ *\n# $')
+    n, host, made = re.findall(r'\n@@lib +(\d+) +(\d+) +(\d+)',
+                               m.console.buf[start:])[-1]
+    if directory == 'lib/libc':
+        m.run('cmp %s/lib/libc/i286/csu/crt0.o /lib/crt0.o && echo @@crt0' %
+              SRC, r'\n@@crt0\n# $')
+        # and ld takes the archive as make's ar left it, in its order
+        m.run('cd %s; cc -c %s/user/hello.c' % (at, SRC), wait=30)
+        m.run('ld -f aout -o p %s/lib/libc/i286/csu/crt0.o hello.o '
+              '%s/lib/libc/libc.a' % (SRC, SRC), wait=60)
+        # what it prints says it ran: its status is not its own
+        m.run('./p', r'\nhello: 700000 is 700 thousand\n# $')
+    unexpected = differing - KNOWN_MEMBERS.get(directory, set())
+    if (int(n) != len(differing) or unexpected or host != made or
+            host == '0'):
+        return ['%s of %s members differ (%s made): %s' %
+                (n, host, made, ' '.join(sorted(unexpected)))]
+    return []
 
 
 class Machine:
@@ -124,7 +178,7 @@ def programs():
 def units():
     """(unit's name, directory, make's target, programs expected)"""
     progs = programs()
-    found = []
+    found = [('lib_libc', 'lib/libc', '', [])]
     for top in ('bin', 'sbin', 'ucb', 'usr.bin', 'usr.sbin', 'libexec',
                 'games', 'usr.lib'):
         for sub in sorted(os.listdir(os.path.join(TOP, top))):
@@ -159,6 +213,8 @@ def worker(k, a, todo, failed, lock):
                       BUILT_AS.get(p, p), r'\n@@(yes|no)\n# $')
                 if m.console.buf[:m.console.pos].rstrip(' #\n').endswith('no'):
                     missing.append(p)
+            if directory in LIBRARIES:
+                missing += compare_library(m, name, directory)
         except TimeoutError:
             missing, hung = progs or [name], True
         with open(os.path.join(a.out, name + '.log'), 'w') as f:

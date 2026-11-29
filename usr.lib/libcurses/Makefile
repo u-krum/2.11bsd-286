@@ -24,27 +24,18 @@ DEFS=	-DNOSCCS
 CFLAGS=	-O $(DEFS)
 TAGSFILE=tags
 
+# 286 port: no profiled library, and no ld -r
 .c.o:
-	${CC} -c -p ${CFLAGS} $*.c
-	ld -x -r $*.o
-	mv a.out profiled/$*.o
-	${CC} -c ${CFLAGS} $*.c
-	ld -x -r $*.o
-	mv a.out $*.o
+	${CC} ${CFLAGS} -c $*.c
 
-libcurses libcurses_p: ${OBJS}
-	@echo building profiled libcurses
-	@cd profiled; ar ru ../libcurses_p ${OBJS}
-	ranlib libcurses_p
+libcurses: ${OBJS}
 	@echo building normal libcurses
 	@ar ru libcurses ${OBJS}
 	ranlib libcurses
 
-install: libcurses libcurses_p
+install: libcurses
 	install -m 644 libcurses ${DESTDIR}/usr/lib/libcurses.a
 	ranlib ${DESTDIR}/usr/lib/libcurses.a
-	install -m 644 libcurses_p ${DESTDIR}/usr/lib/libcurses_p.a
-	ranlib ${DESTDIR}/usr/lib/libcurses_p.a
 
 tags:
 	cwd=`pwd`; \
