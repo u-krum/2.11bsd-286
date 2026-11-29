@@ -202,7 +202,7 @@ struct swtab {
 
 char	cvtab[4][4];
 char	filename[64];
-int	opdope[];
+extern int	opdope[];
 char	ctab[256];
 char	symbuf[MAXCPS+2];
 struct	nmlist	*hshtab[HSHSIZ];
@@ -245,7 +245,7 @@ FILE	*sbufp;
 int	regvar;
 int	bitoffs;
 struct	tnode	funcblk;
-char	cvntab[];
+extern char	cvntab[];
 char	numbuf[64];
 struct	nmlist **memlist;
 union	str *sparent;
