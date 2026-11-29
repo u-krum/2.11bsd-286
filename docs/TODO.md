@@ -573,13 +573,24 @@ makefiles still to come: `$(...)`, shell functions, `$((...))`,
 `${name%pattern}`, `read -r` and `[!...]`; and under `set -e` it leaves
 at any command that fails, one before `||` or an `if`'s test among them.
 
-Open: a loop of backquoted pipelines leaves the first command of each
-runnable with init for its parent, and enough of them fill the process
-table (`mkconf.sh` does: "proc: table full", after which the shell tries
-again ten seconds later, and the script finishes).  They go once the loop
-ends.  `ps axl` shows it after `` for i in 1 2 3; do x=`echo a | sed
-s/a/b/`; done ``.  Not yet compared with the PDP-11, so whether the
-scheduler's port is at fault is unknown; `make` on the 286 will meet it.
+Open: `proc: table full` from `mkconf.sh` on the 286 (the shell tries
+again ten seconds later, and the script finishes).  Looked into:
+
+- The processes that pile up are the first commands of pipelines: they
+  have written their output, are runnable, and have init for a parent, so
+  nothing waits for them.  None is lost: two idle seconds and all are gone.
+- The cause is 2.11BSD's scheduler, which the port has unchanged: `setrq`
+  puts a process at the head of the run queue and `swtch` takes the first
+  of the best priority, so the newest wins and an old one runs only when
+  the processor has nothing newer.  Putting it at the tail instead (tried,
+  not kept) leaves none behind after the same loop.
+- The PDP-11 leaves them too (`for i in ...; do x=\`echo a | sed
+  s/a/b/\`; done; ps axl`), but a few, and ran `mkconf.sh` with none left
+  and no message.  The likely difference, not tested: the 286's disk is
+  polled (`sys/i286/ata.c`), so a command that reads the disk never leaves
+  the processor idle, as one waiting for the PDP-11's does.
+
+To decide: change `setrq`, drive the disk by interrupt, or leave it.
 
 Suspected, not confirmed: a host build with a long path in a generated
 `# line` made the 286's `c0` fail; its `filename[64]` is the likely
