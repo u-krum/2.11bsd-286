@@ -133,7 +133,9 @@ def assemble_bin(asm, source, output):
         run(["nasm", "-f", "bin", "-o", output, source])
 
 
-def build_image(image, work, asm=None):
+def build_image(image, work, asm=None, serial=False):
+    """A boot floppy for a B286EXE image; serial says the kernel's console
+    is the first serial port, rather than the screen and keyboard."""
     boot_bin = os.path.join(work, "imageboot.bin")
     loader_bin = os.path.join(work, "imageload.bin")
     assemble_bin(asm, os.path.join(HERE, "imageboot.asm"), boot_bin)
@@ -145,6 +147,7 @@ def build_image(image, work, asm=None):
         sys.exit("run286: image loader input is too large")
     boot[0x1fa:0x1fc] = (len(loader) // SECTOR).to_bytes(2, "little")
     boot[0x1fc:0x1fe] = (len(payload) // SECTOR).to_bytes(2, "little")
+    boot[0x1f9] = 1 if serial else 0
     disk = bytes(boot) + loader + payload
     if len(disk) > FLOPPY:
         sys.exit("run286: boot image does not fit on a floppy")

@@ -1,7 +1,10 @@
 /*
- * cons.c - the console, from pdp/cons.c: a tty whose output goes to the
- * first serial port and to QEMU's debug console (port 0xe9), and whose
- * input comes from the first serial port and the keyboard (kbd.c).
+ * cons.c - the console, from pdp/cons.c: a tty on the screen and the
+ * keyboard, or on the first serial port if the boot floppy says so
+ * (tools/run286/imageboot.asm). The screen is a VT100 (vt100.c on vga.c),
+ * and its input is the keyboard (kbd.c); the serial line takes the
+ * keyboard's input too. Either way, output also goes to QEMU's debug
+ * console (port 0xe9).
  *
  * Output is synchronous: cnstart() empties the output queue at once, as
  * there is no transmitter interrupt to wait for. Kernel printf goes
@@ -15,7 +18,9 @@
 #include "ioctl.h"
 #include "tty.h"
 #include "systm.h"
+#include "kernel.h"
 #include "machine.h"
+#include "vt.h"
 
 #define	COM1		0x3f8
 #define	COM_DATA	0
@@ -28,12 +33,27 @@
 #define	LSR_DR		0x01
 #define	LSR_THRE	0x20
 
+/* the boot sector's byte that chooses, and what it says for the serial port */
+#define	BOOT_CONSOLE	0x7df9L
+#define	CONS_SERIAL	1
+
+/* the speaker: the 8253's counter 2, gated by the 8255's port B */
+#define	PIT_CTR2	0x42
+#define	PIT_MODE	0x43
+#define	PORTB		0x61
+#define	PORTB_SPEAKER	0x03
+#define	BELL_COUNT	1491		/* 1193182 / 800 Hz */
+
 struct	tty cons[1];
 int	cnstart();
-static	int comok;
+static	int comok;		/* the console is the serial port */
+static	int vtok;		/* it is the screen */
+static	int ringing;
+static	int replying;		/* cnreply() is to be called */
 
 /* The serial port at 9600 baud, 8N1, receive interrupts on IRQ 4. */
-cninit()
+static
+cominit()
 {
 	outb(COM1 + COM_SCR, 0x5a);
 	if (inb(COM1 + COM_SCR) != 0x5a)
@@ -51,6 +71,22 @@ cninit()
 	pic_enable(4);
 }
 
+/* The serial console if it was asked for and is there; else the screen. */
+cninit()
+{
+	char which;
+
+	kcopyin(BOOT_CONSOLE, &which, 1);
+	if (which == CONS_SERIAL)
+		cominit();
+	if (comok)
+		return;
+	vga_init();
+	vtinit();
+	vtsync();
+	vtok = 1;
+}
+
 static
 cnout1(c)
 	int c;
@@ -63,24 +99,40 @@ cnout1(c)
 	outb(COM1 + COM_DATA, c);
 }
 
-/* One byte to both outputs: a newline is a CR LF on the serial line. */
+/*
+ * One byte to both outputs, at spltty or above: a newline is a CR LF on
+ * the serial line. The screen's cursor is moved by the caller (vtsync()),
+ * after the last of a run of them.
+ */
 static
 cnout(c)
 	int c;
 {
 	out(c);
-	if (!comok)
-		return;
-	if (c == '\n')
-		cnout1('\r');
-	cnout1(c);
+	if (vtok)
+		vtputc(c);
+	else if (comok) {
+		if (c == '\n')
+			cnout1('\r');
+		cnout1(c);
+	}
 }
 
+/* The kernel's own output, whose lines end with a newline alone. */
 cnputc(c)
 	int c;
 {
-	if (c)
-		cnout(c & 0xff);
+	register int s;
+
+	if (c == 0)
+		return;
+	s = splhigh();
+	if (c == '\n' && vtok)
+		vtputc('\r');
+	cnout(c & 0xff);
+	if (vtok)
+		vtsync();
+	splx(s);
 }
 
 cnputs(s)
@@ -88,6 +140,29 @@ cnputs(s)
 {
 	while (*s)
 		cnputc(*s++);
+}
+
+static
+cnquiet()
+{
+	outb(PORTB, inb(PORTB) & ~PORTB_SPEAKER);
+	ringing = 0;
+}
+
+/*
+ * The screen's bell (vt100.c), an eighth of a second on the speaker; only
+ * with the console open, which is after there is a clock to end it.
+ */
+cnbell()
+{
+	if (ringing || (cons[0].t_state & TS_ISOPEN) == 0)
+		return;
+	ringing = 1;
+	outb(PIT_MODE, 0xb6);
+	outb(PIT_CTR2, BELL_COUNT & 0xff);
+	outb(PIT_CTR2, BELL_COUNT >> 8);
+	outb(PORTB, inb(PORTB) | PORTB_SPEAKER);
+	timeout(cnquiet, (caddr_t)0, hz / 8);
 }
 
 cnopen(dev, flag)
@@ -104,11 +179,19 @@ cnopen(dev, flag)
 		ttychars(tp);
 		tp->t_state = TS_ISOPEN|TS_CARR_ON;
 		tp->t_flags = EVENP|ECHO|XTABS|CRMOD;
-		tp->t_ispeed = tp->t_ospeed = B9600;	/* cninit()'s */
+		tp->t_ispeed = tp->t_ospeed = B9600;	/* cominit()'s */
+		/*
+		 * The screen has a line more than termcap's vt100; the
+		 * programs that ask are told.
+		 */
+		if (vtok) {
+			tp->t_winsize.ws_row = VT_ROWS;
+			tp->t_winsize.ws_col = VT_COLS;
+		}
 	}
 	if ((tp->t_state & TS_XCLUDE) && u.u_uid != 0)
 		return (EBUSY);
-	pic_enable(1);
+	kbdinit();
 	return ((*linesw[tp->t_line].l_open)(dev, tp));
 }
 
@@ -179,6 +262,28 @@ comintr()
 		cnrint(inb(COM1 + COM_DATA));
 }
 
+/*
+ * The terminal's answer to a request for a report, typed from the clock,
+ * not from within the output that asked: the line discipline may echo it.
+ */
+static
+cnreply()
+{
+	char buf[VT_REPLYLEN];
+	register int i, n, s;
+
+	s = spltty();
+	replying = 0;
+	n = vtreply(buf);
+	for (i = 0; i < n; i++)
+		cnrint(buf[i] & 0xff);
+	splx(s);
+}
+
+/*
+ * Interrupts are let in between characters: a screenful of scrolling is
+ * longer than the clock can wait.
+ */
 cnstart(tp)
 	register struct tty *tp;
 {
@@ -194,9 +299,18 @@ cnstart(tp)
 	 * output, and writes it in raw mode, for the 7-bit terminals of the
 	 * PDP-11's day.
 	 */
-	while (tp->t_outq.c_cc) {
+	while (tp->t_outq.c_cc && (tp->t_state & TS_TTSTOP) == 0) {
 		c = getc(&tp->t_outq);
 		cnout(c & ((tp->t_flags & (LITOUT|PASS8)) ? 0xff : 0x7f));
+		splx(s);
+		(void) spltty();
+	}
+	if (vtok) {
+		vtsync();
+		if (vtpending() && !replying) {
+			replying = 1;
+			timeout(cnreply, (caddr_t)0, 1);
+		}
 	}
 	ttyowake(tp);
 out:

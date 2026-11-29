@@ -130,7 +130,8 @@ def main():
         script = os.path.join(work, 'session')
         with open(script, 'w') as f:
             f.write('\n'.join(steps) + '\n')
-        image = run286.build_image(os.path.abspath(a.image), work)
+        image = run286.build_image(os.path.abspath(a.image), work,
+                                   serial=True)
         cmd = session.qemu_cmd(image, a.hda, None,
                                os.path.join(out, 'debug'), True)
         status = session.scripted(cmd, session.parse(script), 180, 30)

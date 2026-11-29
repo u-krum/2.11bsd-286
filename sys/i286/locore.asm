@@ -320,12 +320,13 @@ _curstack:
 
 ; ---------------------------------------------------------------- copies
 ;
-; xcopy(dsel, src, esel, dst, n): n bytes from dsel:src to esel:dst, and
-; xzero(esel, dst, n). The selectors are the kernel's windows (vm286.c);
+; xcopy(dsel, src, esel, dst, n): n bytes from dsel:src to esel:dst,
+; xzero(esel, dst, n), and xfill(esel, dst, word, n), n words of word. The
+; selectors are the kernel's windows (vm286.c) and the screen's (vga.c);
 ; DS and ES are the kernel's again afterwards. An interrupt in the middle
 ; saves and restores them (isr_common).
 
-	global	_xcopy, _xzero
+	global	_xcopy, _xzero, _xfill
 _xcopy:
 	push	bp
 	mov	bp,sp
@@ -350,6 +351,23 @@ _xcopy:
 	pop	ds
 	pop	di
 	pop	si
+	pop	bp
+	ret
+
+_xfill:
+	push	bp
+	mov	bp,sp
+	push	di
+	push	es
+	mov	di,[bp+6]
+	mov	ax,[bp+4]
+	mov	es,ax
+	mov	ax,[bp+8]
+	mov	cx,[bp+10]
+	cld
+	rep	stosw
+	pop	es
+	pop	di
 	pop	bp
 	ret
 

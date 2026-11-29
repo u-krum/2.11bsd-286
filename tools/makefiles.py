@@ -102,7 +102,8 @@ def compare_library(m, name, directory):
 class Machine:
     def __init__(self, image, disk, net=False):
         self.work = tempfile.mkdtemp(prefix='makefiles.')
-        boot = run286.build_image(os.path.abspath(image), self.work)
+        boot = run286.build_image(os.path.abspath(image), self.work,
+                                  serial=True)
         cmd = session.qemu_cmd(boot, disk, None,
                                os.path.join(self.work, 'debug'), net)
         self.proc = subprocess.Popen(cmd + ['-serial', 'stdio'],

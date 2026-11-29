@@ -1,18 +1,21 @@
-"""Boot the 286 kernel in QEMU with its console on a serial line, and
-either hand that line to the terminal or drive it from a script.
+"""Boot the 286 kernel in QEMU, either for use or, with its console on a
+serial line, to drive it from a script.
 
 usage: session.py --image KERNEL --hda DISK [--fdb FLOPPY] [-t SECONDS]
                   [-k DIR] [-s SCRIPT] [--debug FILE]
-       session.py --image KERNEL --hda DISK -i
+       session.py --image KERNEL --hda DISK -i [--display KIND | --serial]
    with --net [--hostfwd tcp::HOSTPORT-:PORT] [--pcap FILE], a network
 
 The kernel (B286EXE) is booted from a floppy that run286.py's loader
 makes; DISK is the IDE disk holding the root file system, and FLOPPY, a
 1.44MB image, goes in the second floppy drive.
 
--i is interactive: the console is this terminal (QEMU's -serial
-mon:stdio), so the system can be used; Ctrl-A x leaves QEMU, Ctrl-A c
-its monitor.
+-i is interactive.  The console is the system's own, its VGA screen and
+keyboard, in the window QEMU opens, or as --display says (curses puts the
+screen on this terminal; there Esc 2 is QEMU's monitor, whose quit leaves,
+and Esc 1 the screen again).  With --serial the console is this terminal,
+by way of the first serial port (QEMU's -serial mon:stdio); Ctrl-A x
+leaves QEMU, Ctrl-A c its monitor.
 
 Otherwise SCRIPT says what to type and what to wait for, one step a
 line:
@@ -47,8 +50,19 @@ sys.path.insert(0, HERE)
 import run286  # noqa: E402
 
 
-def qemu_cmd(img, hda, fdb, debug, net=False, forwards=(), pcap=None):
-    cmd = ["qemu-system-i386", "-nodefaults", "-display", "none",
+def qemu_cmd(img, hda, fdb, debug, net=False, forwards=(), pcap=None,
+             screen=None):
+    """screen is None for a machine with no display adapter, or the
+    -display its VGA is shown with, "window" being QEMU's own choice."""
+    if screen is None:
+        shown = ["-display", "none"]
+    else:
+        shown = ["-vga", "std"]
+        if screen != "window":
+            shown += ["-display", screen]
+        if screen != "none":
+            shown += ["-monitor", "vc"]
+    cmd = ["qemu-system-i386", "-nodefaults"] + shown + [
             "-machine", "pc", "-fda", img, "-boot", "a", "-no-reboot",
             "-device", "isa-debug-exit,iobase=0xf4,iosize=0x01",
             "-debugcon", "file:" + debug,
@@ -200,6 +214,10 @@ def main():
     ap.add_argument("-k")
     ap.add_argument("-s")
     ap.add_argument("-i", action="store_true")
+    ap.add_argument("--serial", action="store_true",
+                    help="with -i, the console on this terminal")
+    ap.add_argument("--display", default="window",
+                    help="with -i, how QEMU shows the screen: curses, ...")
     ap.add_argument("--debug")
     ap.add_argument("--net", action="store_true",
                     help="give it a network card")
@@ -212,14 +230,21 @@ def main():
     work = a.k or tempfile.mkdtemp(prefix="session.")
     os.makedirs(work, exist_ok=True)
     try:
-        img = run286.build_image(os.path.abspath(a.image), work)
+        serial = bool(a.s) or a.serial
+        img = run286.build_image(os.path.abspath(a.image), work,
+                                 serial=serial)
         debug = os.path.abspath(a.debug) if a.debug else \
             os.path.join(work, "debug.txt")
         cmd = qemu_cmd(img, a.hda, a.fdb, debug, a.net or bool(a.hostfwd),
-                       a.hostfwd, a.pcap)
-        if a.i:
+                       a.hostfwd, a.pcap,
+                       None if serial else a.display)
+        if a.i and serial:
             print("session: Ctrl-A x leaves QEMU", file=sys.stderr)
             return subprocess.call(cmd + ["-serial", "mon:stdio"])
+        if a.i:
+            # 2*code+1 from isa-debug-exit, as in scripted()
+            rc = subprocess.call(cmd)
+            return rc >> 1 if rc % 2 else rc
         return scripted(cmd, parse(a.s), a.t, a.w)
     finally:
         if not a.k:

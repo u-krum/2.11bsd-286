@@ -23,6 +23,9 @@ MACHINE_OBJS = build/i286/locore.o build/i286/pm286.o build/i286/trap.o \
 	build/i286/hd.o build/i286/ata.o build/i286/fd.o \
 	build/i286/libkern.o build/i286/netglue.o build/i286/netasm.o \
 	build/i286/if_ne.o build/i286/in_cksum.o
+# The machine layer's modules that are not in segment 0: the console's
+# screen, which makes no call through a pointer.
+SCREEN_OBJS = build/i286/vt100.o build/i286/vga.o
 KERNEL = build/I286.exe
 # syscalls.c is the calls' names, which nothing in the kernel reads.
 KERNEL_SRCS = $(filter-out sys/ingreslock.c sys/sys_net.c sys/syscalls.c,\
@@ -48,11 +51,12 @@ SEG1 = ufs_alloc ufs_bmap ufs_dsort ufs_fio ufs_inode ufs_namei \
 	kern_prot kern_prot2 kern_resource kern_time kern_proc kern_acct \
 	vm_text vm_proc vm_sched vm_swap quota_kern quota_subr quota_sys \
 	quota_ufs subr_rmap sys_pipe subr_log
-# Code segment 2: the sockets, the interfaces and routing, and what of the
-# kernel did not fit segment 1; code segment 3: the Internet protocols.
+# Code segment 2: the sockets, the interfaces and routing, the screen, and
+# what of the kernel did not fit segment 1; code segment 3: the Internet
+# protocols.
 SEG2 = $(filter net/%,$(NET_SRCS:.c=)) $(patsubst %,sys/%,uipc_domain \
 	uipc_mbuf uipc_proto uipc_socket uipc_socket2 uipc_syscalls \
-	uipc_usrreq sys_socket kern_sysctl)
+	uipc_usrreq sys_socket kern_sysctl) $(SCREEN_OBJS:build/%.o=%)
 SEG3 = $(filter netinet/%,$(NET_SRCS:.c=))
 ROOTFS = build/root.fs
 DISK = build/hd.raw
@@ -114,10 +118,11 @@ build/long.o: $(ROOT)/cc/lib286/long.s $(AS)
 # The kernel: B286EXE, code segments 0 to 3 and the data segment, with
 # the loader's selectors (-S); each code segment must stop short of 64K
 # (../tools/segcheck.py), as the programs' do (../tools/ldplace.py).
-$(KERNEL): $(MACHINE_OBJS) $(KERNEL_OBJS) build/long.o build/I286.recipe $(LD)
+$(KERNEL): $(MACHINE_OBJS) $(SCREEN_OBJS) $(KERNEL_OBJS) build/long.o \
+		build/I286.recipe $(LD)
 	$(LD) -T build/I286.recipe -f image -S 0x18 -l 0x10000 \
 		-e _start -o $@ -m build/I286.map \
-		$(MACHINE_OBJS) $(KERNEL_OBJS) build/long.o
+		$(MACHINE_OBJS) $(SCREEN_OBJS) $(KERNEL_OBJS) build/long.o
 	@grep '^segment [0-9]* [a-z]* size' build/I286.map
 	@python3 -I $(ROOT)/tools/segcheck.py build/I286.map
 
@@ -193,16 +198,24 @@ disk:
 	rm -f $(DISK)
 	$(MAKE) $(DISK)
 
-# Boot it with its console on this terminal: single-user first, as
-# 2.11BSD comes up; end of file (control-D) goes multi-user, where root
-# has no password and the network is up (docs/NETWORK.md). NETFLAGS=
-# "--net --hostfwd tcp:127.0.0.1:2323-:23" lets the host telnet in.
-# Ctrl-A x leaves QEMU.
+# Boot it for use: single-user first, as 2.11BSD comes up; end of file
+# (control-D) goes multi-user, where root has no password and the network
+# is up (docs/NETWORK.md). NETFLAGS="--net --hostfwd
+# tcp:127.0.0.1:2323-:23" lets the host telnet in. The console is the VGA
+# screen and the keyboard, in QEMU's window, or with QDISPLAY=curses on
+# this terminal; run-serial puts it on this terminal by the serial port
+# instead (docs/CONSOLE.md).
 NETFLAGS = --net
+QDISPLAY = window
+RUN = python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
+	--hda $(DISK) $(NETFLAGS) -i
 run: $(KERNEL) $(DISK)
 	$(LABEL) --if-none $(DISK) $(PARTITIONS)
-	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
-		--hda $(DISK) $(NETFLAGS) -i
+	$(RUN) --display $(QDISPLAY)
+
+run-serial: $(KERNEL) $(DISK)
+	$(LABEL) --if-none $(DISK) $(PARTITIONS)
+	$(RUN) --serial
 
 # The boot test: a fresh copy of the root, and the session test.script
 # describes, on the console; every answer it expects must come.
@@ -227,6 +240,31 @@ test: $(KERNEL) $(ROOTFS) test.script
 		exit 1; }
 	python3 -I $(ROOT)/tools/fdcheck.py $(TESTFD)
 	@echo "boot test passed"
+
+# The VT100 emulator (i286/vt100.c) on the host, with a screen of the
+# host's in place of vga.c.
+vttest: build/vttest
+	build/vttest
+
+build/vttest: $(ROOT)/tools/vttest/vttest.c $(ROOT)/tools/vttest/param.h \
+		i286/vt100.c i286/vt.h
+	@mkdir -p build
+	cc -g -w -std=gnu89 -Wno-return-mismatch -fsanitize=undefined \
+		-fno-sanitize-recover=all -I$(ROOT)/tools/vttest -Ii286 \
+		-o $@ $(ROOT)/tools/vttest/vttest.c
+
+# The console on the screen: the system booted as it is for use, typed at
+# on QEMU's keyboard, and its screen read from the adapter's memory
+# (../tools/run286/vgatest.py).
+vgatest: $(KERNEL) $(ROOTFS)
+	rm -f $(TESTDISK)
+	$(MAKE) $(TESTDISK)
+	python3 -I $(ROOT)/tools/run286/vgatest.py --image $(KERNEL) \
+		--hda $(TESTDISK) --shot build/vga.png > build/vga.out; \
+		status=$$?; cat build/vga.out; \
+		[ $$status = 0 ] || { echo "FAIL: console test, exit $$status"; \
+		exit 1; }
+	@echo "console test passed"
 
 # The network test: the system on QEMU's network with a card, through the
 # session net.script describes, with the host at its other end
@@ -304,5 +342,5 @@ sweep: $(GEN)
 clean:
 	rm -rf build
 
-.PHONY: all test nettest unziptest fetchtest selftest maketest run disk kernel objects config sweep userland \
+.PHONY: all test vttest vgatest run-serial nettest unziptest fetchtest selftest maketest run disk kernel objects config sweep userland \
 	header-smoke header-deps clean

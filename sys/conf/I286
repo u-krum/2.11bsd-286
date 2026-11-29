@@ -89,9 +89,10 @@ ROOTDEV		makedev(1,0)		# hd0a: tools/mkfs211.py makes it
 SWAPDEV		makedev(1,1)		# hd0b
 PIPEDEV		makedev(1,0)
 
-# The console, character major 0, is always configured: the VGA text
-# screen (bsd/sys/i286/cons.c) and the 8042 keyboard (bsd/sys/i286/kbd.c),
-# when the tty layer joins them into a terminal.
+# The console, character major 0, is always configured (sys/i286/cons.c):
+# a VT100 on the VGA text screen (vt100.c, vga.c) with the 8042 keyboard
+# (kbd.c), or the first serial port if the boot floppy says so
+# (docs/CONSOLE.md).
 
 # No dump. A kernel this size on a machine this small has nowhere to put a
 # crash dump, and 2.11BSD's dump path assumes a swap device.

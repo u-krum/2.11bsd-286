@@ -90,8 +90,8 @@ layer does not compile at all.
 |---|---|
 | cpp, c0, c1, as, ld, lib286 | done for user programs; `make -C cc test` passes |
 | operator coverage | 38,290 generated cases agree with the PDP-11, through both toolchains |
-| kernel | boots in QEMU to 2.11BSD's init, single-user and multi-user; `make -C sys test` drives a session on its console (`sys/test.script`), `make -C sys run` gives the console to the terminal |
-| kernel machine layer | `sys/i286`: locore, descriptor tables, traps and system calls, the u-area switch, process memory, console (serial and debug port, keyboard), clock, IDE disk and floppy (block and raw), `/dev/mem` |
+| kernel | boots in QEMU to 2.11BSD's init, single-user and multi-user; `make -C sys test` drives a session on its console (`sys/test.script`), `make -C sys run` boots to the VGA screen, `run-serial` gives the console to the terminal |
+| kernel machine layer | `sys/i286`: locore, descriptor tables, traps and system calls, the u-area switch, process memory, console (a VT100 on VGA text, keyboard; or the serial port), clock, IDE disk and floppy (block and raw), `/dev/mem` |
 | multi-segment linking | selectors, stubs that keep every register, function pointers as segment-0 addresses, B286EXE boot done |
 | libc | upstream's, with `lib/libc/i286` for the 286: startup, system call stubs, setjmp, printf's engine; `ld` reads archives |
 | userland | upstream's Bourne shell, init, getty, login, and some 60 commands, in `bin`, `sbin`, `ucb`, `usr.bin`, `usr.sbin`, `libexec`; `user/` builds them and the root (docs/USERLAND.md) |

@@ -159,7 +159,8 @@ def main():
         with open(a.s) as f, open(script, 'w') as g:
             g.write(f.read().replace('@ECHO@', str(echo))
                     .replace('@UDP@', str(udp)))
-        image = run286.build_image(os.path.abspath(a.image), work)
+        image = run286.build_image(os.path.abspath(a.image), work,
+                                   serial=True)
         cmd = session.qemu_cmd(
             image, a.hda, None, os.path.join(work, 'debug'), True,
             ['tcp:127.0.0.1:%d-:23' % telnet, 'tcp:127.0.0.1:%d-:21' % ftp,

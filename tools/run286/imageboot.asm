@@ -1,5 +1,6 @@
 ; Bootstrap for a B286EXE image.  The loader and image are separate disk
-; extents; run286.py patches their sector counts into the last four bytes.
+; extents; run286.py patches their sector counts into the last four bytes,
+; and the console to use into the byte before them.
 
 	cpu	286
 	bits	16
@@ -78,7 +79,11 @@ load:
 	ret
 
 drive:	db	0
-	times	0x1fa-($-$$) db 0
+	times	0x1f9-($-$$) db 0
+; The console the system is to use, at 0:0x7df9, where the kernel reads it
+; (sys/i286/cons.c): 0 the screen and keyboard, 1 the first serial port.
+; run286.py sets it.
+console: db	0
 nloader:	dw	0
 nimage:		dw	0
 		dw	0xaa55
