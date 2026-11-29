@@ -22,6 +22,7 @@ char	*outfile;
 char	*savestr(), *strspl(), *setsuf();
 #ifdef i286
 char	*libpath();
+int	mmflag;
 #endif
 int	idexit();
 char	**av, **clist, **llist, **plist;
@@ -70,9 +71,14 @@ main(argc, argv)
 			oflag++;
 			continue;
 #ifdef i286
+		/* -mm: assemble with as -m (docs/MEDIUM.md), cc286's -M */
+		case 'm':
+			if (argv[i][2] == 'm') {
+				mmflag++;
+				continue;
+			}
 		/* ld's recipe and map, with the file each takes */
 		case 'T':
-		case 'm':
 			llist[nl++] = argv[i];
 			if (++i < argc)
 				llist[nl++] = argv[i];
@@ -266,13 +272,16 @@ main(argc, argv)
 		cunlink(tmp1); cunlink(tmp2); cunlink(tmp4);
 #ifdef i286
 		/* the 286's as takes neither -V nor -u */
-		av[0] = "as"; av[1] = "-o";
+		av[0] = "as"; na = 1;
+		if (mmflag)
+			av[na++] = "-m";
+		av[na++] = "-o";
 		if (cflag && nc==1 && outfile)
-			av[2] = outfile;
+			av[na++] = outfile;
 		else
-			av[2] = setsuf(clist[i], 'o');
-		av[3] = assource;
-		av[4] = 0;
+			av[na++] = setsuf(clist[i], 'o');
+		av[na++] = assource;
+		av[na] = 0;
 #else
 		av[0] = "as"; av[1] = "-V";
 		av[2] = "-u"; av[3] = "-o";

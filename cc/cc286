@@ -59,7 +59,7 @@ while [ $# -gt 0 ]; do
 	-w)	c0flags=-w ;;
 	-O*|-g|-s|-n|-i|-X|-x)
 		;;
-	-M)	asflags=-m ;;
+	-M|-mm)	asflags=-m ;;
 	-m)	shift; map=$1 ;;
 	-T)	shift; recipe=$1 ;;
 	-nostdlib)

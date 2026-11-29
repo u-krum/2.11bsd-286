@@ -48,6 +48,7 @@ main(argc,argv)
 	for (/*void*/; *argv; argv++) {
 		touch(*argv);
 	}
+	exit(0);	/* 286 port: or the status is whatever is left in ax */
 }
 
 touch(filename)

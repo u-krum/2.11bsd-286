@@ -85,4 +85,14 @@
 #define hiint(long) (((int *)&(long))[1])
 #define loint(long) (((int *)&(long))[0])
 
+/*
+ * Core is given out in whole 4K units (subr_rmap.c), so that no two uses of
+ * it share one.  A 286 does not care.  QEMU's processor, which the system
+ * runs on, does: writing to a page that also holds code it has translated
+ * goes the long way, and a program whose data fell beside another's text ran
+ * forty times slower.
+ */
+#define	CORECLICKS	64		/* the unit, 4K */
+#define	coreround(n)	(((n) + CORECLICKS - 1) & ~(CORECLICKS - 1))
+
 #endif

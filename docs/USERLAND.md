@@ -160,6 +160,31 @@ has its own objects and images (OBJECT.md), described by `include/b286.h`:
 The boot test runs each (`sys/test.script`); their answers have not been
 compared with the PDP-11's.
 
+## 2.11BSD's Makefiles
+
+The system's `make` builds the programs from upstream's Makefiles, on a
+tree such as `getsrc` unpacks.  What the port changed for that, each
+change marked `286 port` in its file:
+
+- **Code over 64K** (docs/MEDIUM.md): `csh`, `ex`, `ftp` and the large
+  games link with the recipe the host uses (`user/*.recipe`) where
+  upstream's had PDP-11 overlays, or one text segment.  `ld` takes a
+  module's last name in a recipe for an object built where its source is,
+  and the system's `cc -mm` assembles with `as -m`, as `cc286 -M` (its
+  `-M` is upstream's, for dependencies).  The libraries are named as the
+  recipes name them, `-ltermcap`.
+- `csh` takes `doprnt286.c` for the PDP-11's assembly, outside `xstr`.
+- `netstat` has no IMP or XNS; `adventure` is not run to save itself;
+  `phantasia` is not told it is on a PDP-11; `xinstall` finds `ls`'s
+  source beside it.
+- `touch` exits with 0: it fell off the end of `main`, and `make` took
+  what was left in `ax` for a failure.  Other programs that do so may
+  show up the same way.
+- `/usr/lib/libtermlib.a`, upstream's other name for `libtermcap`, and
+  `<machine/trap.h>`, which dependency lists name.
+- `ld` on the system kept offsets within an object file in 16 bits, and
+  failed on objects over 64K.
+
 ## The root file system
 
 `user/proto` lists it: the directories, `/dev`, `/etc`, every program, and
@@ -232,6 +257,12 @@ last), and `/dev/fd/0` to `/dev/fd/29` with `stdin`, `stdout` and
 `stderr` (6,n).
 
 ## The process's memory, and the Bourne shell
+
+Core is given out in whole 4K units (`machine/machparam.h`).  The 286
+needs no such thing; QEMU does, as it runs a program many times slower
+when its data shares a 4K page with code it has translated.  Before, one
+build of `csh` took more than four minutes where it takes five seconds,
+depending on where in core the passes happened to land.
 
 A 286 process has all of its 64K data segment from its first exec (the
 stack is at the top of it, docs/ABI.md section 1), and QEMU does not

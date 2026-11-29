@@ -33,7 +33,8 @@ DEBUGFLAGS=	-DTRACE -g
 NONDEBUGFLAGS=	-O
 DEB=	${NONDEBUGFLAGS}	# or ${DEBUGFLAGS} to to debug
 #OPTIONS= -DLISPCODE -DCHDIR -DVFORK -DVMUNIX -DFASTTAG
-OPTIONS= -DLISPCODE -DCHDIR -DVFORK -DFASTTAG
+# 286 port: no -DVFORK: vfork is fork here
+OPTIONS= -DLISPCODE -DCHDIR -DFASTTAG
 CFLAGS=	-DTABS=8 ${OPTIONS} ${DEB}
 LDFLAGS= -X
 SEPFLAG= -i
@@ -75,25 +76,10 @@ all:	a.out exrecover expreserve
 # 11/23, 34, 40 and other non split I/D machines
 # each of the 6 overlays must stay less than 16K.
 
+# 286 port: the code segments are the recipe's (docs/MEDIUM.md), not
+# overlays
 a.out: ${OBJS}
-	-if [ X${SEPFLAG} = X-i ]; then \
-		ld ${LDFLAGS} /lib/crt0.o ${SEPFLAG} \
-		    -Z ex_voper.o ex_vget.o ex_vops.o ex_vops2.o ex_vops3.o \
-		    -Z ex_set.o ex_re.o ex_io.o ex_tty.o ex_unix.o ex.o ex_v.o \
-		    -Y ex_addr.o ex_cmds.o ex_cmds2.o ex_cmdsub.o ex_tagio.o \
-		       ex_get.o ex_temp.o ex_vadj.o ex_vmain.o ex_vwind.o\
-		       ex_vput.o ex_put.o ex_subr.o printf.o strings.o \
-		       ex_data.o ex_extern.o ${TERMLIB} -lc; \
-	else \
-		ld ${LDFLAGS} /lib/crt0.o ${SEPFLAG} \
-		    -Z ex_cmds.o ex_cmds2.o ex_cmdsub.o ex_tagio.o ex_re.o \
-		    -Z ex_vadj.o ex_vmain.o ex_voper.o ex_vwind.o ex_vops3.o\
-		    -Z ex_v.o ex_vget.o ex_vops.o ex_vops2.o ex_vput.o\
-		    -Z ex_get.o ex_io.o ex_temp.o ex_tty.o ex_unix.o \
-			ex_addr.o ex.o ex_set.o \
-		    -Z ex_put.o ex_subr.o ${TERMLIB} \
-		    -Y ex_data.o ex_extern.o printf.o strings.o -lc; \
-	fi
+	${CC} -T ../../user/ex.recipe -o a.out ${OBJS} ${TERMLIB}
 
 tags:	/tmp
 	${CTAGS} -w ex.[hc] ex_*.[hc]

@@ -22,7 +22,8 @@ NDIRO =
 LARGE =  -i
 SMALL = 
 
-libs =  -ltermlib  /usr/lib/libtermlib.a -lm
+# 286 port: by the name the recipe gives it
+libs =  -ltermcap -lm
 
 public = warp
 private = warp.doc smap.0 smap.1 smap.2 smap.3 smap.4 smap.5 smap.6 smap.7
@@ -73,11 +74,7 @@ all: $(public) $(private) $(util)
 
 warp: $(obj)
 #	$(CC) $(LDFLAGS) $(obj) $(LARGE) $(libs) -o warp
-	ld -X -i /lib/crt0.o $(obj2) $(obj4) init.o intrp.o \
-		-Z sig.o term.o \
-		-Z them.o us.o \
-		-Z bang.o move.o \
-		-Y $(libs) -lc -o warp
+	$(CC) -T ../../user/games/warp.recipe -o warp $(obj) $(libs)
 
 
 # if a .h file depends on another .h file...

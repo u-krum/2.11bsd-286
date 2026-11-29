@@ -19,7 +19,8 @@ OBJS = main.o pl_main.o pl_1.o pl_2.o pl_3.o pl_4.o pl_5.o pl_6.o pl_7.o \
 HFILES = externs.h player.h driver.h machdep.h
 OTHERFILES = Makefile sail.6
 JUNKFILES = sail tags make.out
-LIBS = -lcurses -ltermlib
+# 286 port: by the name the recipe gives it
+LIBS = -lcurses -ltermcap
 
 SAILMASTER = daemon
 LOGFILE = lib/saillog
@@ -28,7 +29,7 @@ TARGET = $(DESTDIR)/usr/games
 all: sail sail.0
 
 sail: $(OBJS)
-	$(CC) -o sail ${SEPFLAG} $(OBJS) $(LIBS)
+	$(CC) -T ../../user/games/sail.recipe -o sail $(OBJS) $(LIBS)
 
 sail.0:	sail.6
 	/usr/man/manroff sail.6 > sail.0

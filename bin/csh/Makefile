@@ -10,7 +10,8 @@
 #
 # To profile, put -DPROF in DEFS and -pg in CFLAGS, and recompile.
 
-DEFS=	-DTELL -DVFORK -DFILEC
+# 286 port: no -DVFORK: vfork is fork here
+DEFS=	-DTELL -DFILEC
 CFLAGS=	$(DEFS) -O
 SEPFLAG=-i
 XSTR=	/usr/ucb/xstr
@@ -24,7 +25,8 @@ SCCS=	sccs
 CPP=	/lib/cpp
 SED=	sed
 
-BASE=	alloc11.o doprnt11.o printf.o sh.char.o sh.dir.o sh.dol.o \
+# 286 port: doprnt286.c for the PDP-11's doprnt11.s
+BASE=	alloc11.o doprnt286.o printf.o sh.char.o sh.dir.o sh.dol.o \
 	sh.err.o sh.exp.o sh.file.o sh.func.o sh.glob.o sh.hist.o \
 	sh.init.o sh.lex.o sh.misc.o sh.parse.o sh.print.o sh.proc.o sh.sem.o \
 	sh.set.o
@@ -43,20 +45,19 @@ LIBOBJS= ndbm.o getpwent.o
 	rm -f x.c
 
 # strings.o must be last since it can change when previous files compile
+# 286 port: the code segments are the recipe's (docs/MEDIUM.md), not
+# overlays
 csh: ${OBJS} strings.o
-	ar x /lib/libc.a ${LIBOBJS}
 	rm -f csh
-	/bin/ld ${SEPFLAG} /lib/crt0.o ${BASE} \
-		-Z ${OV1} \
-		-Z ${OV2} ${LIBOBJS} \
-		-Y strings.o -o csh ${LIBES};
+	${CC} -T ../../user/csh.recipe -o csh ${OBJS} strings.o
+
+# 286 port: its printf engine is libc's, which xstr would spoil, as
+# upstream's doprnt11.s, being assembly, was not put through it
+doprnt286.o: doprnt286.c
+	${CC} -c ${CFLAGS} doprnt286.c
 
 .DEFAULT:
 	${SCCS} get $<
-
-# need an old doprnt, whose output we can trap
-doprnt11.o: doprnt11.s
-	${CPP} doprnt11.s | ${SED} '/^#/d' | ${AS} -o doprnt11.o
 
 strings.o: strings
 	${XSTR}

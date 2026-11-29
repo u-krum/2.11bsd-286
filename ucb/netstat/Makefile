@@ -12,8 +12,9 @@
 #
 #
 CFLAGS=	-O -i
-SRCS=	host.c inet.c if.c main.c mbuf.c route.c unix.c ns.c
-OBJS=	host.o inet.o if.o main.o mbuf.o route.o unix.o ns.o
+# 286 port: no IMP or XNS here: no host.c or ns.c
+SRCS=	inet.c if.c main.c mbuf.c route.c unix.c
+OBJS=	inet.o if.o main.o mbuf.o route.o unix.o
 
 all: netstat
 

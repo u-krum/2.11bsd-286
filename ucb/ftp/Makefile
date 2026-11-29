@@ -16,7 +16,8 @@
 #
 #	@(#)Makefile	5.9.2 (2.11BSD) 1996/12/1
 #
-CFLAGS=	-O -I.
+# 286 port: the middle model (docs/MEDIUM.md)
+CFLAGS=	-O -I. -mm
 SEPFLAG= -i
 SRCS=	cmds.c cmdtab.c ftp.c glob.c main.c ruserpass.c domacro.c
 OBJS=	cmds.o cmdtab.o ftp.o glob.o main.o ruserpass.o domacro.o
@@ -26,7 +27,7 @@ MANSRC=	ftp.1
 all: ftp ${MAN}
 
 ftp: ${OBJS}
-	${CC} ${SEPFLAG} -o $@ ${CFLAGS} ${OBJS}
+	${CC} -T ../../user/ftp.recipe -o $@ ${CFLAGS} ${OBJS}
 
 ftp.0: ${MANSRC}
 	/usr/man/manroff ${MANSRC} > ${MAN}

@@ -76,6 +76,7 @@ startup()
 
 	/* past the 64K the data segment's descriptor reaches */
 	lowclick = (memaddr)((kvtophys((caddr_t)0) + 0x10000L + 63) >> 6);
+	lowclick = coreround(lowclick);
 	mfree(coremap, (size_t)(LOWTOP - lowclick), lowclick);
 	maxmem = LOWTOP - lowclick;
 	physmem = LOWTOP;
@@ -84,6 +85,7 @@ startup()
 		top = EXTCLICK + ext * 16;
 		if (top > MAXCLICK)
 			top = MAXCLICK;
+		top &= ~(long)(CORECLICKS - 1);	/* whole units (machparam.h) */
 		clear((memaddr)EXTCLICK, (u_int)(top - EXTCLICK));
 		mfree(coremap, (size_t)(top - EXTCLICK), (memaddr)EXTCLICK);
 		maxmem += (size_t)(top - EXTCLICK);

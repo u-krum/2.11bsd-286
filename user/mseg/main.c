@@ -46,6 +46,7 @@ main(argc, argv)
 	int argc;
 	char **argv;
 {
+	long rounds;
 	static int v[] = { 31, 4, 15, 9, 26, 5, 3 };
 	int i, n, pid, status, pfd[2];
 	long sum;
@@ -87,12 +88,12 @@ main(argc, argv)
 		exit(0);
 	}
 	sum = 0;
-	n = 0;
+	rounds = 0;		/* more than an int counts, on a fast machine */
 	do {
 		sum += down1(40) + one(5) - 1017;
-		n++;
+		rounds++;
 	} while (wait3(&status, WNOHANG, (struct rusage *)0) != pid);
-	check("signals", hits > 0 && sum == 40L * n && xcall_depth == 0);
+	check("signals", hits > 0 && sum == 40L * rounds && xcall_depth == 0);
 
 	pipe(pfd);
 	if ((pid = fork()) == 0) {

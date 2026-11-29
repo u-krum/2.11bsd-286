@@ -5,7 +5,8 @@
 #
 CFLAGS=	 -O
 SEPFLAG= -i
-VPATH=	/usr/src/bin/ls
+# 286 port: relative, wherever the tree is
+VPATH=	../../bin/ls
 SRCS=	xinstall.c stat_flags.c
 OBJS=	xinstall.o stat_flags.o
 MAN=	install.0

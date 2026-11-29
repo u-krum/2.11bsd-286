@@ -289,11 +289,20 @@ selftest: $(KERNEL) $(ROOTFS) $(ROOT)/tools/selfbuild.py
 		exit 1; }
 	@echo "self-build passed"
 
+# 2.11BSD's own Makefiles, run by the system's make on its copy of this tree,
+# build the programs (../tools/makefiles.py).
+maketest: $(KERNEL) $(ROOTFS) $(ROOT)/tools/makefiles.py
+	rm -f $(TESTDISK)
+	$(MAKE) $(TESTDISK)
+	python3 -I $(ROOT)/tools/makefiles.py --image $(KERNEL) \
+		--hda $(TESTDISK) build/makefiles
+	@echo "Makefile test passed"
+
 sweep: $(GEN)
 	python3 -I $(ROOT)/tools/kernsweep.py .
 
 clean:
 	rm -rf build
 
-.PHONY: all test nettest unziptest fetchtest selftest run disk kernel objects config sweep userland \
+.PHONY: all test nettest unziptest fetchtest selftest maketest run disk kernel objects config sweep userland \
 	header-smoke header-deps clean

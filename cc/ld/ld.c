@@ -55,7 +55,7 @@ struct sec {
 	char	pad;		/* bytes of fill before it there */
 	int	align;
 	unsigned size;
-	unsigned data;		/* its bytes, from the object's base */
+	long data;		/* its bytes, from the object's base */
 	unsigned place;		/* its offset in the segment */
 };
 
@@ -64,7 +64,7 @@ struct obj {
 	char	*name;
 	char	*path;		/* the file it is in */
 	long	base;		/* where in that file */
-	unsigned symoff, reloff, stroff;
+	long symoff, reloff, stroff;	/* an object may pass 64K */
 	unsigned nsym, nrel, strl;
 	char	nsec;
 	char	seg;		/* the code segment it is placed in */
@@ -862,6 +862,15 @@ char *name;
 			i = strlen(path);
 			if (strlen(name) >= (unsigned)i &&
 			    strcmp(name + strlen(name) - i, path) == 0)
+				n = (int)seg;
+			/*
+			 * An object named without a directory is one built
+			 * where its source is, as a 2.11BSD Makefile builds
+			 * it: the module's last part names it.
+			 */
+			if (strchr(name, '/') == NULL && i > (int)strlen(name) &&
+			    path[i - strlen(name) - 1] == '/' &&
+			    strcmp(path + i - strlen(name), name) == 0)
 				n = (int)seg;
 		}
 	}

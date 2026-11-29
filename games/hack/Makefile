@@ -3,7 +3,8 @@
 # Hack Overlay Makefile.
 
 # on some systems the termcap library is in -ltermcap
-TERMLIB = -ltermlib
+# 286 port: by the name the recipe gives it
+TERMLIB = -ltermcap
 
 # make hack
 GAME = hack
@@ -94,9 +95,7 @@ OV5 =	hack.save.o hack.lev.o hack.mklev.o hack.mkshop.o hack.mkmaze.o\
 # Crypt *MUST be listed BEFORE $(HOBJ)
 $(GAME): crypt $(HOBJ)
 	@echo "Loading ..."
-	@ld -i -X -x -o $(GAME) /lib/crt0.o $(BASE)\
-	  -Z $(OV1)  -Z $(OV2)  -Z $(OV3)  -Z $(OV4) -Z $(OV5) -Y\
-	  $(TERMLIB) -lc
+	@cc -T ../../user/games/hack.recipe -o $(GAME) $(HOBJ) $(TERMLIB)
 	@echo "Load complete"
 
 # The hack sources are run through several filters before they actually reach

@@ -64,6 +64,7 @@ make -C sys nettest # boot it with a network card and test that
 make -C sys unziptest # unzip(1) on the host and in the system
 make -C sys fetchtest # fetch(1) copies files from GitHub: needs the Internet
 make -C sys selftest  # the system fetches this tree and builds from it
+make -C sys maketest  # the system builds the programs with 2.11BSD's Makefiles
 make -C sys run     # boot it with its console on this terminal
 ```
 

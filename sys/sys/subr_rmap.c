@@ -55,6 +55,10 @@ malloc(mp, size)
 
 	if (!size)
 		panic("malloc: size = 0");
+#ifdef i286
+	if (mp == coremap)	/* 286 port: whole units (machparam.h) */
+		size = coreround(size);
+#endif
 	/*
 	 * Search for a piece of the resource map which has enough
 	 * free space to accomodate the request.
@@ -111,6 +115,10 @@ mfree(mp, size, addr)
 
 	if (!size)
 		return;
+#ifdef i286
+	if (mp == coremap)
+		size = coreround(size);
+#endif
 	/* the address must not be 0, or the protocol has broken down. */
 	if (!addr)
 		panic("mfree: addr = 0");
@@ -214,6 +222,13 @@ malloc3(mp, d_size, s_size, u_size, a)
 	int found, retry;
 
 	sizes[0] = d_size; sizes[1] = s_size; sizes[2] = u_size;
+#ifdef i286
+	if (mp == coremap) {
+		sizes[0] = coreround(d_size);
+		sizes[1] = coreround(s_size);
+		sizes[2] = coreround(u_size);
+	}
+#endif
 	retry = 0;
 again:
 	/*

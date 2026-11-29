@@ -14,7 +14,8 @@ OBJS=		battlestar.o com1.o com2.o com3.o com4.o com5.o com6.o com7.o \
 CFILES=		battlestar.c com1.c com2.c com3.c com4.c com5.c com6.c com7.c \
 		init.c cypher.c getcom.c parse.c room.c save.c fly.c misc.c \
 		globals.c dayfile.c nightfile.c dayobjs.c nightobjs.c words.c
-LIBS=		-lcurses -ltermlib
+# 286 port: by the name the recipe gives it
+LIBS=		-lcurses -ltermcap
 LINTFLAGS=	-h
 JUNKFILES=	battlestar tags
 DIR=		$(DESTDIR)/usr/games
@@ -25,7 +26,7 @@ MAN=		battlestar.0
 all:	battlestar ${MAN}
 
 battlestar: $(OBJS)
-	cc -o battlestar ${SEPFLAG} $(OBJS) $(LIBS)
+	cc -T ../../user/games/battlestar.recipe -o battlestar $(OBJS) $(LIBS)
 
 $(OBJS): externs.h
 

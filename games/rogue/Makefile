@@ -62,7 +62,7 @@ OBJS=	curses.o	\
 all: rogue
 
 rogue: ${OBJS}
-	${CC} -i ${OBJS} -o $@ -lcurses -ltermlib
+	${CC} -T ../../user/games/rogue.recipe ${OBJS} -o $@ -lcurses -ltermcap
 
 clean: FRC
 	rm -f ${OBJS} core rogue

@@ -14,9 +14,11 @@
 RM =		-rm
 
 # Add '-ljobs' to LIBS if 4.1bsd
-LIBS =		-lm -lcurses -ltermlib
+# 286 port: by the name the recipe gives it
+LIBS =		-lm -lcurses -ltermcap
 # May need '-I/usr/include/sys' for 4.2bsd
-CFLAGS =	-I. -Dpdp11
+# 286 port: not -Dpdp11
+CFLAGS =	-I.
 SEPFLAG=	-i
 DESTDIR=
 
@@ -61,14 +63,8 @@ all:		phantasia setfiles phant.help phantasia.0
 #phantasia:	${OFILES} ${NOOPT} strings.o
 phantasia:	${OFILES} ${NOOPT}
 #		${CC} ${OFILES} ${NOOPT} strings.o ${LIBS} -o phantasia
-		-if [ X${SEPFLAG} = "X-i" ]; then \
-			${CC} main.o fight.o -Z func0.o -Z func1.o \
-				-Z func2.o -Y ${LIBS} -i -o phantasia; \
-		elif [ X${SEPFLAG} = "X-n" ]; then \
-			@echo "Need overlay scheme (HA!)"; \
-		else \
-			${CC} ${OFILES} ${NOOPT} ${LIBS} -o phantasia; \
-		fi
+		${CC} -T ../../user/games/phantasia.recipe ${OFILES} ${NOOPT} \
+			${LIBS} -o phantasia
 
 ${OFILES}:	phant.h
 		${CC} -O -c ${CFLAGS} ${FLAGS} $*.c

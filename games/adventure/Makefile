@@ -9,9 +9,11 @@ SRCS = $(CFILES) $(HFILES) glorkz
 CFLAGS=	-O
 LDFLAGS=-n	# should be -i on small machines, -n on a vax
 
+# 286 port: the game is the program as linked; the PDP-11's was run
+# here to save itself
 advent:	a.out
-	rm -f advent
-	echo y | ./a.out
+	rm -f adventure
+	cp a.out adventure
 
 a.out: ${OBJS}
 	${CC} ${SEPFLAG} ${LDFLAGS} ${CFLAGS} ${OBJS}

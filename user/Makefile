@@ -233,8 +233,14 @@ $(LIBL): $(LOBJS)
 	rm -f $@
 	$(AR) rcS $@ $(LOBJS)
 
+# libtermlib, upstream's other name for libtermcap.
+LIBTERMLIB = $(B)/lib/libtermlib.a
+$(LIBTERMLIB): $(LIBTERMCAP)
+	cp $< $@
+
 # Every library a program may name with -l.
-LIBS = $(LIBUTIL) $(LIBERRLST) $(LIBTERMCAP) $(LIBCURSES) $(LIBM) $(LIBL)
+LIBS = $(LIBUTIL) $(LIBERRLST) $(LIBTERMCAP) $(LIBTERMLIB) $(LIBCURSES) \
+	$(LIBM) $(LIBL)
 
 $(CRT0): $(M)/csu/crt0.s
 	@mkdir -p $(dir $@)
