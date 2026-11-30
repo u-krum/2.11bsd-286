@@ -1,0 +1,1 @@
+make -C /Volumes/BigQ/depot/bsd/sys run NETFLAGS="--net --hostfwd tcp:127.0.0.1:8080-:80 --hostfwd tcp:127.0.0.1:2323-:23"
