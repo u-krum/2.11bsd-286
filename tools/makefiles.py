@@ -33,8 +33,9 @@ import selfbuild  # noqa: E402
 import session  # noqa: E402
 
 SRC = '/usr/src/' + selfbuild.TREE
-# what does not build yet (docs/TODO.md, 6.4)
-KNOWN = {'hack'}
+# what does not build or compare yet (docs/TODO.md, 6.4)
+KNOWN_MISSING = set()
+KNOWN_DIFFERING = {'hack'}
 # a program a Makefile leaves under another name, for its install to rename
 BUILT_AS = {'ex': 'a.out', 'mille': 'a.out', 'ntalkd': 'talkd',
             'install': 'xinstall'}
@@ -248,8 +249,8 @@ def worker(k, a, todo, failed, lock):
             differing, hung = [], True
         with open(os.path.join(a.out, name + '.log'), 'w') as f:
             f.write(m.console.buf[start:])
-        unexpected = [p for p in missing if p not in KNOWN]
-        unexpected += differing
+        unexpected = [p for p in missing if p not in KNOWN_MISSING]
+        unexpected += [p for p in differing if p not in KNOWN_DIFFERING]
         with lock:
             if hung or unexpected:
                 failed.append(name)

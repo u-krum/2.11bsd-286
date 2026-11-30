@@ -322,7 +322,8 @@ played through.
   (`games/lib`, `share/dict/words`).
 - **Large programs.**  `battlestar`, `hack`, `phantasia`, `rogue`,
   `sail`, `trek` and `warp` have several code segments, with recipes in
-  `user/games/`.
+  `user/games/`.  `ld` spools its generated cross-segment stubs to a
+  temporary file, so even `hack`'s 509 thunks fit its 64K data space.
 - **adventure** upstream runs once at build time to save itself with its
   data read in.  Here it reads `glorkz` at each start.
 - **phantasia**'s data files are made by its `setfiles`, which `/etc/rc`

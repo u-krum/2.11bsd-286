@@ -566,10 +566,12 @@ with something built on the 286 that comes out as the host built it, in
   are GNU make's, but 2.11BSD's own, beside the sources, are written for
   the make on the 286: they are what the system is to build with.
   `make -C sys maketest` runs them there, in several machines at once,
-  and 178 of the 179 programs they are asked for come out
+  and all 179 programs they are asked for come out
   (`tools/makefiles.py`).  What they needed is in docs/USERLAND.md,
   "2.11BSD's Makefiles".  Left:
-  - **`hack` does not link**: the system's `ld` runs out of memory.
+  - **`hack` is not byte-identical to the host's.**  Its `crypt` and
+    `xstr` Makefile rules still compress the strings, while the host
+    build leaves them in the objects.  It now links on the 286.
   - The manual pages: each `all` also wants `/usr/man/manroff` and
     `nroff`, which are not on the root, and whose sources are not in the
     tree; `make` reports them and goes on (`-k`).
@@ -587,13 +589,13 @@ with something built on the 286 that comes out as the host built it, in
     A correctly rounded conversion would end that.
 - [x] **6.6 The userland.**  `make -C sys maketest` compares every
   program upstream's Makefiles build on the 286 with the host's root:
-  all compare byte for byte.  Five Makefiles leave strings in their
-  objects as the host build does instead of extracting them with
+  all but `hack` compare byte for byte.  Five Makefiles leave strings in
+  their objects as the host build does instead of extracting them with
   `xstr`; link order matches `user/Makefile`, backgammon's build date is
   not regenerated, and host C compilation uses basenames so `__FILE__`
   does not embed the checkout path.  Generated-source programs and the
-  special `a.out`/`talkd`/`xinstall` output names are included.  `hack`,
-  which does not yet build (6.4), is the known exception.
+  special `a.out`/`talkd`/`xinstall` output names are included.  `hack`'s
+  older `crypt`/`xstr` build (6.4) is the known exception.
 - [ ] **6.7 The kernel**, installed and booted.  `ld` links it in a 64K
   data segment; the boot loader (`tools/run286`) is assembled by the
   host's `nasm`; `tools/segcheck.py` needs a stand-in.
