@@ -47,10 +47,14 @@ static struct buf *winbp;		/* whose data is in it */
 int	winheld;			/* and it is mapped in */
 
 /*
- * The core outside the kernel: conventional memory above its data segment,
- * which ld loads last, and up to 4MB of extended memory, the most a click
- * address reaches.
+ * The core outside the kernel: conventional memory below its load address,
+ * above the BIOS's data (the boot sector and the loader have finished with
+ * it, and cninit() has read the boot sector's console byte); conventional
+ * memory above its data segment, which ld loads last; and up to 4MB of
+ * extended memory, the most a click address reaches.
  */
+#define	LOWBOT		(0x1000L >> 6)	/* the first unit above the BIOS's */
+#define	KERNCLICK	(0x10000L >> 6)	/* where the kernel is: ld's -l */
 #define	LOWTOP		(0xa0000L >> 6)	/* the display adapters' hole */
 #define	EXTCLICK	(0x100000L >> 6)
 #define	MAXCLICK	0xffc0L
@@ -77,8 +81,9 @@ startup()
 	/* past the 64K the data segment's descriptor reaches */
 	lowclick = (memaddr)((kvtophys((caddr_t)0) + 0x10000L + 63) >> 6);
 	lowclick = coreround(lowclick);
+	mfree(coremap, (size_t)(KERNCLICK - LOWBOT), (memaddr)LOWBOT);
 	mfree(coremap, (size_t)(LOWTOP - lowclick), lowclick);
-	maxmem = LOWTOP - lowclick;
+	maxmem = (KERNCLICK - LOWBOT) + (LOWTOP - lowclick);
 	physmem = LOWTOP;
 	ext = (long)cmos(0x30) | ((long)cmos(0x31) << 8);	/* KB */
 	if (ext) {
@@ -91,9 +96,10 @@ startup()
 		maxmem += (size_t)(top - EXTCLICK);
 		physmem = top;
 	}
+	clear((memaddr)LOWBOT, (u_int)(KERNCLICK - LOWBOT));
 	clear(lowclick, (u_int)(LOWTOP - lowclick));
 	printf("mem: %D KB conventional, %D KB extended\n",
-	    (LOWTOP - lowclick) / 16, ext);
+	    ((KERNCLICK - LOWBOT) + (LOWTOP - lowclick)) / 16, ext);
 
 	if (ata_init())
 		printf("hd0: IDE disk, %D sectors\n", ata_size());

@@ -186,7 +186,8 @@ def main():
         try:
             qemu = \
                 ["qemu-system-i386", "-nodefaults", "-display", "none",
-                 "-machine", "pc", "-fda", img, "-boot", "a", "-no-reboot",
+                 "-machine", "pc", "-m", "16",
+                 "-fda", img, "-boot", "a", "-no-reboot",
                  "-device", "isa-debug-exit,iobase=0xf4,iosize=0x01",
                  "-debugcon", f"file:{out}"]
             if a.hda:

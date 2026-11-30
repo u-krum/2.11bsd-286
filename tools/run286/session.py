@@ -63,8 +63,9 @@ def qemu_cmd(img, hda, fdb, debug, net=False, forwards=(), pcap=None,
         if screen != "none":
             shown += ["-monitor", "vc"]
     cmd = ["qemu-system-i386", "-nodefaults"] + shown + [
-            "-machine", "pc", "-fda", img, "-boot", "a", "-no-reboot",
-            "-device", "isa-debug-exit,iobase=0xf4,iosize=0x01",
+            # 16MB, all a 286 can address
+            "-machine", "pc", "-m", "16", "-fda", img, "-boot", "a",
+            "-no-reboot", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x01",
             "-debugcon", "file:" + debug,
             "-drive", "file=%s,format=raw,if=ide" % os.path.abspath(hda)]
     if fdb:
