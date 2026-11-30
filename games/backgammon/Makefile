@@ -33,9 +33,8 @@ allow.o board.o check.o extra.o fancy.o main.o move.o odds.o one.o save.o\
 	subs.o table.o teach.o text.o ttext1.o ttext2.o: back.h
 data.o tutor.o: back.h tutor.h
 
-#	Update message.  /tmp is always changing, so use it to ensure execution
-message.c: /tmp
-	ex - message.c < Mesgfix
+# The 286 keeps the source's message, as the host build does, instead of
+# changing a reproducible binary to the build's current date.
 
 #	Documentation
 backgammon.doc: backgammon.src

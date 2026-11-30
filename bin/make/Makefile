@@ -4,21 +4,17 @@
 OBJECTS=ident.o main.o doname.o misc.o files.o dosys.o gram.o 
 LIBES= 
 LINT=	lint -ps
-XSTR=   /usr/ucb/xstr
 CFLAGS=	-O -I. -I../ar
 SEPFLAG= -i
 
-# Special massaging of C files for sharing of strings
+# 286 port: the host build leaves strings in their modules.
 .c.o:
-	${CC} -E ${CFLAGS} $*.c | ${XSTR} -c -
-	${CC} -c ${CFLAGS} x.c 
-	mv -f x.o $*.o
-	rm -f x.c
+	${CC} ${CFLAGS} -c $*.c
 
 all:	make
 
-make:	${OBJECTS} strings.o
-	${CC} -o make ${CFLAGS} ${SEPFLAG} ${OBJECTS} strings.o ${LIBES}
+make:	${OBJECTS}
+	${CC} -o make ${CFLAGS} ${SEPFLAG} ${OBJECTS} ${LIBES}
 
 ${OBJECTS}:  defs
 
@@ -36,9 +32,3 @@ gram.c: gram.y
 	yacc gram.y
 	fgrep -v "static char yaccpar_sccsid" y.tab.c >gram.c
 	rm -f y.tab.c
-
-strings.o: strings
-	${XSTR}
-	${CC} -c xs.c
-	mv -f xs.o strings.o
-	rm -f xs.c

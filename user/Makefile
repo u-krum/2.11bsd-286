@@ -421,7 +421,7 @@ PROGS = \
 	ar:bin:bin/ar/append.c,bin/ar/ar.c,bin/ar/archive.c,bin/ar/contents.c,bin/ar/delete.c,bin/ar/extract.c,bin/ar/misc.c,bin/ar/move.c,bin/ar/print.c,bin/ar/replace.c,bin/ar/strmode.c \
 	disklabel:sbin:bin/disklabel/disklabel.c:-lutil \
 	newfs:sbin:sbin/newfs/newfs.c mkfs:sbin:sbin/mkfs/mkfs.c \
-	awk:bin:user/build/gen/awk.g.c,user/build/gen/awk.lx.c,user/build/gen/proctab.c,bin/awk/b.c,bin/awk/main.c,bin/awk/token.c,bin/awk/tran.c,bin/awk/lib.c,bin/awk/run.c,bin/awk/parse.c,bin/awk/freeze.c:-lm \
+	awk:bin:user/build/gen/awk.g.c,user/build/gen/awk.lx.c,bin/awk/b.c,bin/awk/main.c,bin/awk/token.c,bin/awk/tran.c,bin/awk/lib.c,bin/awk/run.c,bin/awk/parse.c,user/build/gen/proctab.c,bin/awk/freeze.c:-lm \
 	cpp:lib:cc/cpp/cpp.c,user/build/gen/cpy.c \
 	c0:lib:cc/c0/c00.c,cc/c0/c01.c,cc/c0/c02.c,cc/c0/c03.c,cc/c0/c04.c,cc/c0/c05.c \
 	c1:lib:cc/c1/c10.c,cc/c1/c11.c,cc/c1/c12.c,cc/c1/c13.c,cc/c1/table.c \
@@ -429,7 +429,7 @@ PROGS = \
 	ld:bin:cc/ld/ld.c \
 	as:bin:cc/as/as.c,cc/as/ins.c,cc/as/obj.c \
 	strip:bin:bin/strip.c size:bin:bin/size.c nm:bin:bin/nm/nm.c \
-	ranlib:usr/bin:usr.bin/ranlib/build.c,usr.bin/ranlib/misc.c,usr.bin/ranlib/ranlib.c,usr.bin/ranlib/touch.c,bin/ar/archive.c \
+	ranlib:usr/bin:bin/ar/archive.c,usr.bin/ranlib/build.c,usr.bin/ranlib/misc.c,usr.bin/ranlib/ranlib.c,usr.bin/ranlib/touch.c \
 	install:usr/bin:usr.bin/xinstall/xinstall.c,bin/ls/stat_flags.c \
 	xstr:usr/ucb:ucb/xstr.c mkstr:usr/ucb:ucb/mkstr.c \
 	ctags:usr/ucb:ucb/ctags.c unifdef:usr/ucb:ucb/unifdef.c \
@@ -476,7 +476,7 @@ PROGS = \
 	ex:usr/ucb:user/build/gen/ex/x/ex.c,user/build/gen/ex/x/ex_addr.c,user/build/gen/ex/x/ex_cmds.c,user/build/gen/ex/x/ex_cmds2.c,user/build/gen/ex/x/ex_cmdsub.c,user/build/gen/ex/x/ex_data.c,user/build/gen/ex/x/ex_extern.c,user/build/gen/ex/x/ex_get.c,user/build/gen/ex/x/ex_io.c,user/build/gen/ex/x/ex_put.c,user/build/gen/ex/x/ex_re.c,user/build/gen/ex/x/ex_set.c,user/build/gen/ex/x/ex_subr.c,user/build/gen/ex/x/ex_tagio.c,user/build/gen/ex/x/ex_temp.c,user/build/gen/ex/x/ex_tty.c,user/build/gen/ex/x/ex_unix.c,user/build/gen/ex/x/ex_v.c,user/build/gen/ex/x/ex_vadj.c,user/build/gen/ex/x/ex_vget.c,user/build/gen/ex/x/ex_vmain.c,user/build/gen/ex/x/ex_voper.c,user/build/gen/ex/x/ex_vops.c,user/build/gen/ex/x/ex_vops2.c,user/build/gen/ex/x/ex_vops3.c,user/build/gen/ex/x/ex_vput.c,user/build/gen/ex/x/ex_vwind.c,user/build/gen/ex/x/printf.c:-ltermcap \
 	exrecover:usr/sbin:ucb/ex/exrecover.c,ucb/ex/ex_extern.c \
 	expreserve:usr/sbin:ucb/ex/expreserve.c \
-	csh:bin:bin/csh/alloc11.c,bin/csh/doprnt286.c,bin/csh/printf.c,bin/csh/sh.c,bin/csh/sh.char.c,bin/csh/sh.dir.c,bin/csh/sh.dol.c,bin/csh/sh.err.c,bin/csh/sh.exec.c,bin/csh/sh.exec2.c,bin/csh/sh.exp.c,bin/csh/sh.file.c,bin/csh/sh.func.c,bin/csh/sh.glob.c,bin/csh/sh.hist.c,bin/csh/sh.init.c,bin/csh/sh.lex.c,bin/csh/sh.misc.c,bin/csh/sh.parse.c,bin/csh/sh.print.c,bin/csh/sh.proc.c,bin/csh/sh.sem.c,bin/csh/sh.set.c,bin/csh/sh.time.c \
+	csh:bin:bin/csh/alloc11.c,bin/csh/doprnt286.c,bin/csh/printf.c,bin/csh/sh.char.c,bin/csh/sh.dir.c,bin/csh/sh.dol.c,bin/csh/sh.err.c,bin/csh/sh.exp.c,bin/csh/sh.file.c,bin/csh/sh.func.c,bin/csh/sh.glob.c,bin/csh/sh.hist.c,bin/csh/sh.init.c,bin/csh/sh.lex.c,bin/csh/sh.misc.c,bin/csh/sh.parse.c,bin/csh/sh.print.c,bin/csh/sh.proc.c,bin/csh/sh.sem.c,bin/csh/sh.set.c,bin/csh/sh.c,bin/csh/sh.exec.c,bin/csh/sh.time.c,bin/csh/sh.exec2.c \
 	mseg:bin:user/mseg/main.c,user/mseg/mseg1.c,user/mseg/mseg2.c \
 	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c,user/ktest/formats.c
 
@@ -494,8 +494,8 @@ programs: $(PROGPATHS)
 # What a program's upstream Makefile passed cc besides.
 CFLAGS_diff = '-DDIFF="/bin/diff"' '-DDIFFH="/usr/libexec/diffh"' \
 	'-DPR="/bin/pr"'
-CFLAGS_make = -I$(ROOT)/bin/make -I$(ROOT)/bin/ar
-CFLAGS_awk = -I$(AG) -I$(AWK)
+CFLAGS_make = -I$(TOP)/bin/make -I$(TOP)/bin/ar
+CFLAGS_awk = -I$(abspath $(AG)) -I$(TOP)/bin/awk
 # fetch's cryptography has its inner loops in assembly.
 OBJS_fetch = $(B)/obj/fetch/crypto286.o
 $(B)/obj/fetch/crypto286.o: $(ROOT)/usr.bin/fetch/crypto286.s $(DRIVER)
@@ -506,21 +506,21 @@ OBJS_unzip = $(B)/obj/unzip/unzip286.o
 $(B)/obj/unzip/unzip286.o: $(ROOT)/usr.bin/unzip/unzip286.s $(DRIVER)
 	@mkdir -p $(dir $@)
 	$(AS) -o $@ $<
-CFLAGS_cpp = -Dunix=1 -DFLEXNAMES -I$(ROOT)/cc/cpp
-CFLAGS_c1 = -I$(ROOT)/cc/c1
-CFLAGS_nm = -I$(ROOT)/bin/ar
-CFLAGS_ranlib = -I$(ROOT)/usr.bin/ranlib -I$(ROOT)/bin/ar
-CFLAGS_m4 = -DEXTENDED -I$(ROOT)/usr.bin/m4
-CFLAGS_lex = -Dunix -I$(ROOT)/usr.bin/lex
+CFLAGS_cpp = -Dunix=1 -DFLEXNAMES -I$(TOP)/cc/cpp
+CFLAGS_c1 = -I$(TOP)/cc/c1
+CFLAGS_nm = -I$(TOP)/bin/ar
+CFLAGS_ranlib = -I$(TOP)/usr.bin/ranlib -I$(TOP)/bin/ar
+CFLAGS_m4 = -DEXTENDED -I$(TOP)/usr.bin/m4
+CFLAGS_lex = -Dunix -I$(TOP)/usr.bin/lex
 # ftp has more code than a segment: its modules are compiled to call
 # through pointers from any (-M), and ftp.recipe places them.
-CFLAGS_ftp = -M -I$(ROOT)/ucb/ftp
+CFLAGS_ftp = -M -I$(TOP)/ucb/ftp
 LDFLAGS_ftp = -T $(ROOT)/user/ftp.recipe
 $(R)/usr/ucb/ftp: ftp.recipe
-CFLAGS_ftpd = -DSETPROCTITLE -I$(ROOT)/libexec/ftpd
+CFLAGS_ftpd = -DSETPROCTITLE -I$(TOP)/libexec/ftpd
 CFLAGS_finger = -DSECSPERDAY=86400 -DDAYSPERNYEAR=365
 # hunt's DEFS, as its Makefile has them.
-CFLAGS_hunt = -I$(ROOT)/games/hunt -DBROADCAST -DRANDOM -DREFLECT \
+CFLAGS_hunt = -I$(TOP)/games/hunt -DBROADCAST -DRANDOM -DREFLECT \
 	-DMONITOR -DINTERNET -DOOZE -DFLY -DVOLCANO
 CFLAGS_hunt.driver = $(CFLAGS_hunt)
 
@@ -528,7 +528,7 @@ CFLAGS_hunt.driver = $(CFLAGS_hunt)
 # places its modules (docs/MEDIUM.md).
 LDFLAGS_mseg = -T $(ROOT)/user/mseg/recipe
 $(R)/bin/mseg: mseg/recipe
-CFLAGS_ex = -I$(ROOT)/ucb/ex -DTABS=8 -DLISPCODE -DCHDIR -DFASTTAG
+CFLAGS_ex = -I$(TOP)/ucb/ex -DTABS=8 -DLISPCODE -DCHDIR -DFASTTAG
 CFLAGS_exrecover = $(CFLAGS_ex)
 CFLAGS_expreserve = $(CFLAGS_ex)
 LDFLAGS_ex = -T $(ROOT)/user/ex.recipe
@@ -544,10 +544,12 @@ define prog
 $(R)/$(call pdir,$(1))/$(call pname,$(1)): $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $$(OBJS_$(call pname,$(1))) $(LIBC) $(CRT0) $(LIBS)
 	@mkdir -p $$(dir $$@)
 	$(CC) -o $$@ $$(LDFLAGS_$(call pname,$(1))) $(foreach s,$(call psrcs,$(1)),$(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $$(OBJS_$(call pname,$(1))) $(call plibs,$(1))
+# Compile where upstream does, so __FILE__ is the basename in both builds.
 $(foreach s,$(call psrcs,$(1)),
 $(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o)): $(ROOT)/$(s) $(INC)/.made $(DRIVER)
 	@mkdir -p $$(dir $$@)
-	$(CC) -I$(ROOT)/$(dir $(s)) $$(CFLAGS_$(call pname,$(1))) -c -o $$@ $(ROOT)/$(s)
+	cd $(ROOT)/$(dir $(s)) && $(CC) -I$(TOP)/$(dir $(s)) \
+		$$(CFLAGS_$(call pname,$(1))) -c -o $(abspath $(B)/obj/$(call pname,$(1))/$(notdir $(s:.c=.o))) $(notdir $(s))
 )
 endef
 $(foreach p,$(PROGS),$(eval $(call prog,$(p))))

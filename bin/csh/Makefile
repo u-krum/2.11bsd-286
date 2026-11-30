@@ -14,7 +14,6 @@
 DEFS=	-DTELL -DFILEC
 CFLAGS=	$(DEFS) -O
 SEPFLAG=-i
-XSTR=	/usr/ucb/xstr
 AS=	as
 RM=	-rm
 CXREF=	/usr/ucb/cxref
@@ -37,33 +36,18 @@ OBJS=	${BASE} ${OV1} ${OV2}
 
 LIBOBJS= ndbm.o getpwent.o
 
-# Special massaging of C files for sharing of strings
+# The host build leaves strings in their modules, so the 286 does too.
 .c.o:
-	${CC} -E ${CFLAGS} $*.c | ${XSTR} -c -
-	${CC} -c ${CFLAGS} x.c 
-	mv -f x.o $*.o
-	rm -f x.c
+	${CC} -c ${CFLAGS} $*.c
 
-# strings.o must be last since it can change when previous files compile
 # 286 port: the code segments are the recipe's (docs/MEDIUM.md), not
 # overlays
-csh: ${OBJS} strings.o
+csh: ${OBJS}
 	rm -f csh
-	${CC} -T ../../user/csh.recipe -o csh ${OBJS} strings.o
-
-# 286 port: its printf engine is libc's, which xstr would spoil, as
-# upstream's doprnt11.s, being assembly, was not put through it
-doprnt286.o: doprnt286.c
-	${CC} -c ${CFLAGS} doprnt286.c
+	${CC} -T ../../user/csh.recipe -o csh ${OBJS}
 
 .DEFAULT:
 	${SCCS} get $<
-
-strings.o: strings
-	${XSTR}
-	${CC} -c xs.c
-	mv -f xs.o strings.o
-	rm -f xs.c
 
 lint:
 	lint -z ${DEFS} sh*.c alloc.c

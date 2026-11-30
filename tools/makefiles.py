@@ -8,10 +8,10 @@ Serves the working tree as selfbuild.py does, boots DISK with a network card
 and gets the tree with getsrc.  Then several machines at once, each with a
 copy of that disk, go through the directories: in each, `make -k` (in the
 directories of many programs, `make -k NAME` for one), after which every
-program user/Makefile builds from there must be an executable, and each of
-LIBRARIES' must have the host's members, byte for byte.  KNOWN lists the
-programs that do not build yet.  OUTDIR/UNIT.log keeps what each printed.
-Nothing leaves this machine.
+program user/Makefile builds from there must be an executable identical to
+the one on the root, and each of LIBRARIES' must have the host's members,
+byte for byte.  KNOWN lists the programs that do not build yet.
+OUTDIR/UNIT.log keeps what each printed.  Nothing leaves this machine.
 """
 import argparse
 import functools
@@ -38,6 +38,10 @@ KNOWN = {'hack'}
 # a program a Makefile leaves under another name, for its install to rename
 BUILT_AS = {'ex': 'a.out', 'mille': 'a.out', 'ntalkd': 'talkd',
             'install': 'xinstall'}
+# Programs whose first source does not name their upstream Makefile's
+# directory.  They are still part of the comparison.
+PROGRAM_DIRECTORY = {'awk': 'bin/awk', 'ex': 'ucb/ex', 'egrep': 'usr.bin',
+                     'expr': 'bin', 'ranlib': 'usr.bin/ranlib'}
 # A directory is given up when it says nothing for QUIET seconds, or has run
 # for UNIT_SECONDS.  Most take a few seconds; with several machines at once
 # the host may run one of them many times slower than the rest.
@@ -97,6 +101,23 @@ def compare_library(m, name, directory):
         return ['%s of %s members differ (%s made): %s' %
                 (n, host, made, ' '.join(sorted(unexpected)))]
     return []
+
+
+def compare_programs(m, programs):
+    """Program names whose upstream-Makefile build differs from the root."""
+    differing = []
+    for name, installed in programs:
+        built = BUILT_AS.get(name, name)
+        start = m.console.pos
+        m.run('cmp %s %s >/dev/null 2>&1 && echo @@same %s || '
+              'echo @@differs %s' % (built, installed, name, name),
+              r'\n@@(same|differs) %s\n# $' % re.escape(name))
+        if re.search(r'\n@@differs %s\n' % re.escape(name),
+                     m.console.buf[start:m.console.pos]):
+            differing.append(name)
+            m.run('cmp -l %s %s 2>&1 | sed -n "1,12p"; size %s %s' %
+                  (built, installed, built, installed))
+    return differing
 
 
 class Machine:
@@ -163,16 +184,20 @@ def get_sources(image, disk, out):
 
 
 def programs():
-    """{directory: the programs user/Makefile builds from sources there}"""
+    """{directory: (program, installed path) from its upstream Makefile}"""
     text = ''.join(open(os.path.join(TOP, f)).read()
                    for f in ('user/Makefile', 'user/games.mk'))
     found = {}
-    for name, _, sources in re.findall(
+    for name, destination, sources in re.findall(
             r'(?<![\w.$(])([a-zA-Z0-9_.\[\]-]+):((?:bin|sbin|lib|usr/[\w/]+)):'
             r'([^\s\\:]+)', text):
         first = sources.split(',')[0]
-        if not first.startswith('user/'):
-            found.setdefault(os.path.dirname(first), []).append(name)
+        directory = PROGRAM_DIRECTORY.get(name)
+        if not directory and not first.startswith('user/'):
+            directory = os.path.dirname(first)
+        if directory:
+            found.setdefault(directory, []).append(
+                (name, '/' + destination + '/' + name))
     return found
 
 
@@ -187,8 +212,8 @@ def units():
             if os.path.exists(os.path.join(TOP, d, 'Makefile')):
                 found.append((d.replace('/', '_'), d, '', progs.get(d, [])))
         if os.path.exists(os.path.join(TOP, top, 'Makefile')):
-            for n in progs.get(top, []):
-                found.append((top + '-' + n, top, n, [n]))
+            for n, installed in progs.get(top, []):
+                found.append((top + '-' + n, top, n, [(n, installed)]))
     return found
 
 
@@ -204,29 +229,38 @@ def worker(k, a, todo, failed, lock):
             shutil.copy(os.path.join(a.out, 'source.raw'), disk)
             m = Machine(a.image, disk)
         start, began = m.console.pos, time.time()
-        missing, hung = [], False
+        missing, differing, hung = [], [], False
         try:
             m.run('cd %s/%s' % (SRC, directory))
             m.work_through('make -k %s </dev/null 2>&1; echo @@made $?' %
                            target, r'\n@@made \d+\n# $')
-            for p in progs:
+            for p, _ in progs:
                 m.run('size %s >/dev/null 2>&1 && echo @@yes || echo @@no' %
                       BUILT_AS.get(p, p), r'\n@@(yes|no)\n# $')
                 if m.console.buf[:m.console.pos].rstrip(' #\n').endswith('no'):
                     missing.append(p)
+            differing = compare_programs(
+                m, [(p, path) for p, path in progs if p not in missing])
             if directory in LIBRARIES:
                 missing += compare_library(m, name, directory)
         except TimeoutError:
-            missing, hung = progs or [name], True
+            missing = [p for p, _ in progs] or [name]
+            differing, hung = [], True
         with open(os.path.join(a.out, name + '.log'), 'w') as f:
             f.write(m.console.buf[start:])
         unexpected = [p for p in missing if p not in KNOWN]
+        unexpected += differing
         with lock:
             if hung or unexpected:
                 failed.append(name)
+            problems = []
+            if missing:
+                problems.append('missing: ' + ' '.join(missing))
+            if differing:
+                problems.append('different: ' + ' '.join(differing))
             print('%-28s %3.0fs %s%s' % (
                 name, time.time() - began, 'HUNG ' if hung else '',
-                'missing: ' + ' '.join(missing) if missing else 'ok'),
+                ' '.join(problems) if problems else 'ok'),
                 flush=True)
         if hung:
             m.close()

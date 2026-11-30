@@ -8,7 +8,7 @@ DATFILES=brd.dat mon.dat prop.dat
 CFILES=	monop.c cards.c execute.c getinp.c houses.c jail.c misc.c morg.c \
 	print.c prop.c rent.c roll.c spec.c strcmp.c trade.c
 OBJS=	monop.o cards.o execute.o getinp.o houses.o jail.o misc.o morg.o \
-	print.o prop.o rent.o roll.o spec.o strcmp.o trade.o strings.o
+	print.o prop.o rent.o roll.o spec.o strcmp.o trade.o
 HEADERS=monop.h deck.h
 BINDIR=	${DESTDIR}/usr/games
 LIBDIR=	${DESTDIR}/usr/games/lib
@@ -17,19 +17,12 @@ CFLAGS=	-O -w
 SEPFLAG= -i
 DAT=	brd.dat monop.dat prop.dat
 CC=	cc
-XSTR=	xstr
-ED=	ed
-AS=	as
 RM=	rm -f
 CTAGS=	ctags
 
-#
-# Be cool about compiling strings.
-#
+# 286 port: the host build leaves strings in their modules.
 .c.o:
-	${CC} -E ${CFLAGS} $*.c | ${XSTR} -c -
-	${CC} -c ${CFLAGS} x.c
-	mv x.o $*.o
+	${CC} -c ${CFLAGS} $*.c
 
 it:	monop cards.pck
 
@@ -43,22 +36,11 @@ install: monop cards.pck
 
 new:	clean ctags monop
 
-strings.o: strings
-	${XSTR}
-	${CC} -S xs.c
-	${ED} - < :rofix xs.s
-	${AS} -o strings.o xs.s
-	${RM} xs.s xs.c
-
 monop.o: ${DATFILES} monop.def
-	${CC} -E ${CFLAGS} monop.c | ${XSTR} -c -
-	${CC} -c ${CFLAGS} x.c
-	mv x.o monop.o
+	${CC} -c ${CFLAGS} monop.c
 
 cards.o: deck.h
-	${CC} -E ${CFLAGS} cards.c | ${XSTR} -c -
-	${CC} -c ${CFLAGS} x.c
-	mv x.o cards.o
+	${CC} -c ${CFLAGS} cards.c
 
 newone:
 	${CC} ${SEPFLAG} -o monop ${CFLAGS} ${CFILES} ${LIB}

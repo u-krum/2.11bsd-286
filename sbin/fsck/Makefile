@@ -8,8 +8,6 @@
 DESTDIR=
 CFLAGS=	-O
 LFLAGS=	-i
-XSTR=	/usr/ucb/xstr
-
 # The program itself
 #
 PROG=	fsck
@@ -31,20 +29,12 @@ HDRS=	fsck.h
 
 all:	${PROG}
 
-${PROG}: ${OBJS} ${HDRS} strings.o
-	cc ${LFLAGS} -o ${PROG} ${OBJS} strings.o
+${PROG}: ${OBJS} ${HDRS}
+	cc ${LFLAGS} -o ${PROG} ${OBJS}
 
+# 286 port: the host build leaves strings in their modules.
 .c.o:
-	cc -E ${CFLAGS} $*.c | ${XSTR} -c -
-	cc ${CFLAGS} -c x.c
-	mv -f x.o $*.o
-	rm -f x.c
-
-strings.o: strings
-	${XSTR}
-	cc -c xs.c
-	mv -f xs.o strings.o
-	rm -f xs.c
+	cc ${CFLAGS} -c $*.c
 
 install: ${PROG}
 	install -s ${PROG} ${DESTDIR}/sbin/${PROG}

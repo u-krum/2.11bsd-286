@@ -28,7 +28,6 @@ SBINDIR= /usr/sbin
 MISCDIR= /usr/share/misc
 FOLD=	${BINDIR}/fold
 CTAGS=	${BINDIR}/ctags
-XSTR=	${BINDIR}/xstr
 DEBUGFLAGS=	-DTRACE -g
 NONDEBUGFLAGS=	-O
 DEB=	${NONDEBUGFLAGS}	# or ${DEBUGFLAGS} to to debug
@@ -48,7 +47,7 @@ OBJS=	ex.o ex_addr.o ex_cmds.o ex_cmds2.o ex_cmdsub.o \
 	ex_set.o ex_subr.o ex_tagio.o ex_temp.o ex_tty.o ex_unix.o \
 	ex_v.o ex_vadj.o ex_vget.o ex_vmain.o ex_voper.o \
 	ex_vops.o ex_vops2.o ex_vops3.o ex_vput.o ex_vwind.o \
-	printf.o strings.o
+	printf.o
 HDRS=	ex.h ex_argv.h ex_re.h ex_temp.h ex_tty.h ex_tune.h ex_vars.h ex_vis.h
 SRC1=	ex.c ex_addr.c ex_cmds.c ex_cmds2.c ex_cmdsub.c
 SRC2=	ex_data.c ex_get.c ex_io.c ex_put.c ex_re.c
@@ -65,11 +64,11 @@ VHDR=	"Ex Version ${VERSION}"
 #	${CC} -E ${CFLAGS} $*.c | ${XSTR} -c -
 # else
 	${MKSTR} - exstrings x $*.c
-	${CC} -E ${CFLAGS} x$*.c | ${XSTR} -c -
-	rm -f x$*.c
+# 286 port: the host build leaves strings in their modules.
+	${CC} ${CFLAGS} -c x$*.c
 # endif
-	${CC} ${CFLAGS} -c x.c 
-	mv x.o $*.o
+	mv x$*.o $*.o
+	rm -f x$*.c
 
 all:	a.out exrecover expreserve
 
@@ -89,11 +88,6 @@ ${OBJS}: ${HDRS}
 ex_vars.h:
 	csh makeoptions ${CFLAGS}
 
-# xstr: hands off!
-strings.o: strings
-	${XSTR}
-	${CC} -c -o strings.o xs.c
-	
 exrecover: exrecover.o ex_extern.o
 	${CC} ${SEPFLAG} ${CFLAGS} exrecover.o ex_extern.o -o exrecover
 

@@ -174,7 +174,10 @@ change marked `286 port` in its file:
   and the system's `cc -mm` assembles with `as -m`, as `cc286 -M` (its
   `-M` is upstream's, for dependencies).  The libraries are named as the
   recipes name them, `-ltermcap`.
-- `csh` takes `doprnt286.c` for the PDP-11's assembly, outside `xstr`.
+- `csh` takes `doprnt286.c` for the PDP-11's assembly.
+- `csh`, `make`, `fsck`, `ex` and `monop` leave strings in their objects
+  rather than running `xstr`; this is the host build's layout too, so both
+  builds produce the same executable.
 - `netstat` has no IMP or XNS; `adventure` is not run to save itself;
   `phantasia` is not told it is on a PDP-11; `xinstall` finds `ls`'s
   source beside it.
@@ -192,6 +195,12 @@ same in each of `usr.lib`'s.  `lib/libc/i286/Makefile` and
 others lost their profiled libraries and `ld -r`, which the port has not,
 `libc`'s also `ns`, the monitor and the order `ar ma` gave it, and
 `libln`'s `reject.o`, which does not compile alone.
+
+`make -C sys maketest` checks the upstream Makefiles on the 286 and compares
+each executable byte for byte with the host-built copy on the root.  It also
+compares every library member.  The host build compiles from each source's
+directory, both to match those Makefiles' working directory and to keep a
+machine's absolute checkout path out of `__FILE__`.
 
 ## The root file system
 
