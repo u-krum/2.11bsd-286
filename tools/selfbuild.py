@@ -42,7 +42,10 @@ def tree_zip(path):
     names = subprocess.run(
         ['git', '-C', TOP, 'ls-files', '-z', '-c', '-o', '--exclude-standard'],
         check=True, capture_output=True).stdout.decode().split('\0')
-    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+    # not strict: a ZIP's dates begin in 1980, and upstream's files may be
+    # older; they are given 1980's first day
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED,
+                         strict_timestamps=False) as z:
         for name in sorted(set(names) - {''}):
             source = os.path.join(TOP, name)
             if not os.path.lexists(source):
@@ -105,7 +108,7 @@ def main():
     os.makedirs(www)
     tree_zip(os.path.join(www, 'src.zip'))
     with zipfile.ZipFile(os.path.join(www, 'expect.zip'), 'w',
-                         zipfile.ZIP_DEFLATED) as z:
+                         zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
         for name, source in sorted(expected().items()):
             z.write(source, 'expect/' + name)
 
