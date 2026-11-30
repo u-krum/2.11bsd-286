@@ -324,3 +324,8 @@
 /usr/ucb/ruptime     f 755 3 20 @R@/usr/ucb/ruptime
 /usr/sbin/rwhod      f 755 0 20 @R@/usr/sbin/rwhod
 /usr/sbin/traceroute f 4551 0 20 @R@/usr/sbin/traceroute
+# httpd (docs/NETWORK.md), its configuration and its first page
+/usr/sbin/httpd      f 755 0 20 @R@/usr/sbin/httpd
+/etc/httpd.conf		f 644 0 0 @E@/httpd.conf
+/var/www		d 755 0 0
+/var/www/index.html	f 644 0 0 @E@/../usr.sbin/httpd/index.html

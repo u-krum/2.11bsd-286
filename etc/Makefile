@@ -17,7 +17,7 @@ GRP=wheel
 
 SUBDIR= root uucp
 FILES= aliases crontab disktab dtab fstab ftpusers gettytab group hosts \
-	hosts.allow hosts.deny inetd.conf inetd.conf.nowrappers \
+	hosts.allow hosts.deny httpd.conf inetd.conf inetd.conf.nowrappers \
 	motd netstart networks ntp.conf passwd phones printcap protocols \
 	rc rc.local remote services shells syslog.conf ttys
 

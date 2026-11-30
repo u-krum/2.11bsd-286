@@ -44,6 +44,41 @@ set `rwhod=YES` in `/etc/netstart`. Mail is local: there is no `sendmail`,
 so `mail` delivers to this machine's users itself. `routed`, `named`,
 `sendmail`, `identd`, `timed` and `lpd` are not ported.
 
+## The web server
+
+`httpd`, which is not 2.11BSD's, serves the files under `/var/www` over
+HTTP/1.0: `GET` and `HEAD`, a directory's `index.html`, and nothing run on
+the server. `/etc/rc.local` starts it if `/etc/httpd.conf` is there; the
+file says what can be set. Requests are logged in `/usr/adm/daemonlog`. To
+reach it from the host:
+
+```sh
+make -C sys run NETFLAGS="--net --hostfwd tcp:127.0.0.1:8080-:80"
+```
+
+then, once multi-user, `http://127.0.0.1:8080/`. A disk's `/var/www` serves
+what the user `nobody` may read.
+
+A read of a disk file puts its process to sleep, and `select()` always
+says a disk file is ready. So the server (`usr.sbin/httpd/httpd.c`) opens
+no file itself: helper processes do `stat()`, `open()` and `read()`. It
+sends a helper a job, a path and an offset, down a pipe, and waits in
+`select()` for the answer, at most 2K of the file, up another. A helper is
+free again as soon as it has answered, so a slow client holds none; the
+next piece is asked for when the last has been sent. Both run as `nobody`
+with `/var/www` as their root directory.
+
+This does not make every disk access of the server's vanish. A 2.11BSD
+pipe is a file on the pipe device, its data in the buffer cache, so a
+read or write of one can wait for the disk if its block has left the
+cache; with a job outstanding for no longer than a helper takes, that
+should be rare, but it has not been measured. The system may also swap the
+server out.
+
+The mbufs limit how many connections it can carry ([Room](#room)). On
+QEMU, 16 clients at once were all served; of bursts of 24, one request in
+24 sometimes failed.
+
 ## How the kernel holds it
 
 The PDP-11 ran the network in the processor's supervisor mode, a second

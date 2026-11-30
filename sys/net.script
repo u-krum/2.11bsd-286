@@ -64,7 +64,7 @@
 
 # the servers, from this side, over the loopback
 > netstat -an | grep LISTEN | grep -c .
-? \n9\n# $
+? \n10\n# $
 > echo 'localhost root' > /.rhosts; chmod 600 /.rhosts
 ? \n# $
 > rsh localhost echo from-rsh

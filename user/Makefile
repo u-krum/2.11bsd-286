@@ -467,6 +467,7 @@ PROGS = \
 	traceroute:usr/sbin:usr.sbin/traceroute/traceroute.c \
 	fetch:usr/bin:usr.bin/fetch/fetch.c,usr.bin/fetch/tls.c,usr.bin/fetch/random.c,usr.bin/fetch/sha256.c,usr.bin/fetch/chapoly.c,usr.bin/fetch/x25519.c \
 	unzip:usr/bin:usr.bin/unzip/unzip.c,usr.bin/unzip/inflate.c \
+	httpd:usr/sbin:usr.sbin/httpd/httpd.c \
 	hunt:usr/games:games/hunt/hunt.c,games/hunt/connect.c,games/hunt/playit.c,games/hunt/pathname.c:-lcurses,-ltermcap \
 	hunt.driver:usr/games/lib:games/hunt/answer.c,games/hunt/driver.c,games/hunt/draw.c,games/hunt/execute.c,games/hunt/expl.c,games/hunt/makemaze.c,games/hunt/shots.c,games/hunt/terminal.c,games/hunt/extern.c,games/hunt/pathname.c:-lcurses,-ltermcap \
 	ex:usr/ucb:user/build/gen/ex/x/ex.c,user/build/gen/ex/x/ex_addr.c,user/build/gen/ex/x/ex_cmds.c,user/build/gen/ex/x/ex_cmds2.c,user/build/gen/ex/x/ex_cmdsub.c,user/build/gen/ex/x/ex_data.c,user/build/gen/ex/x/ex_extern.c,user/build/gen/ex/x/ex_get.c,user/build/gen/ex/x/ex_io.c,user/build/gen/ex/x/ex_put.c,user/build/gen/ex/x/ex_re.c,user/build/gen/ex/x/ex_set.c,user/build/gen/ex/x/ex_subr.c,user/build/gen/ex/x/ex_tagio.c,user/build/gen/ex/x/ex_temp.c,user/build/gen/ex/x/ex_tty.c,user/build/gen/ex/x/ex_unix.c,user/build/gen/ex/x/ex_v.c,user/build/gen/ex/x/ex_vadj.c,user/build/gen/ex/x/ex_vget.c,user/build/gen/ex/x/ex_vmain.c,user/build/gen/ex/x/ex_voper.c,user/build/gen/ex/x/ex_vops.c,user/build/gen/ex/x/ex_vops2.c,user/build/gen/ex/x/ex_vops3.c,user/build/gen/ex/x/ex_vput.c,user/build/gen/ex/x/ex_vwind.c,user/build/gen/ex/x/printf.c:-ltermcap \

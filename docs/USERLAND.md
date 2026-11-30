@@ -25,7 +25,8 @@ the patch 431 kernel, and it has no `stdlib.h`, `unistd.h`, `limits.h` or
 `errlst.h`, which 431's libc includes. The installed headers match the
 kernel and libc.
 
-Two programs are new to the port: `fetch` ([FETCH.md](FETCH.md)) and
+Three programs are new to the port: `httpd`, a web server
+([NETWORK.md](NETWORK.md)); `fetch` ([FETCH.md](FETCH.md)); and
 `unzip` (`usr.bin/unzip`), whose deflate is in `inflate.c` and whose CRC is
 in assembly. `make -C sys unziptest` checks `unzip` against the host's zlib,
 there and then in the system.
