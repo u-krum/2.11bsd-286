@@ -387,6 +387,9 @@ PROGS = \
 	stty:bin:bin/stty/stty.c \
 	sed:bin:bin/sed/sed0.c,bin/sed/sed1.c \
 	login:bin:bin/login/login.c:-lutil \
+	passwd:bin:bin/passwd/passwd.c su:bin:bin/su.c \
+	chpass:bin:bin/chpass/chpass.c,bin/chpass/field.c,bin/chpass/util.c \
+	vipw:usr/sbin:usr.sbin/vipw/vipw.c \
 	sh:bin:bin/sh/args.c,bin/sh/blok.c,bin/sh/builtin.c,bin/sh/cmd.c,bin/sh/ctype.c,bin/sh/error.c,bin/sh/expand.c,bin/sh/fault.c,bin/sh/io.c,bin/sh/macro.c,bin/sh/main.c,bin/sh/msg.c,bin/sh/name.c,bin/sh/print.c,bin/sh/service.c,bin/sh/setbrk.c,bin/sh/stak.c,bin/sh/string.c,bin/sh/word.c,bin/sh/xec.c \
 	init:sbin:sbin/init/init.c reboot:sbin:sbin/reboot/reboot.c \
 	mknod:sbin:sbin/mknod/mknod.c mkpasswd:sbin:sbin/mkpasswd/mkpasswd.c \

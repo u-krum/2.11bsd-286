@@ -43,8 +43,8 @@ ttoa(tval)
 
 	if (tval) {
 		tp = localtime(&tval);
-		(void)sprintf(tbuf, "%s %d, 19%d", months[tp->tm_mon],
-		    tp->tm_mday, tp->tm_year);
+		(void)sprintf(tbuf, "%s %d, %d", months[tp->tm_mon],
+		    tp->tm_mday, 1900 + tp->tm_year);
 	}
 	else
 		*tbuf = '\0';
@@ -107,8 +107,9 @@ bad:		return(1);
 		    DAYSPERLYEAR : DAYSPERNYEAR;
 	while (--month)
 		tval += dmsize[month];
-	tval += day;
+	tval += day - 1;
 	tval = tval * HOURSPERDAY * MINSPERHOUR * SECSPERMIN;
+	lt = localtime(&tval);		/* the offset on that date */
 	tval -= lt->tm_gmtoff;
 	*store = tval;
 	return(0);

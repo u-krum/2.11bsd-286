@@ -189,6 +189,12 @@
 /bin/kill            f 755 3 20 @R@/bin/kill
 /bin/ln              f 755 3 20 @R@/bin/ln
 /bin/login           f 4755 0 20 @R@/bin/login
+/bin/passwd          f 4755 0 20 @R@/bin/passwd
+/bin/chpass          f 4755 0 20 @R@/bin/chpass
+/bin/chfn            h /bin/chpass
+/bin/chsh            h /bin/chpass
+/bin/su              f 4755 0 20 @R@/bin/su
+/usr/sbin/vipw       f 755 3 20 @R@/usr/sbin/vipw
 /bin/ls              f 755 3 20 @R@/bin/ls
 /bin/mkdir           f 755 3 20 @R@/bin/mkdir
 /bin/mv              f 755 3 20 @R@/bin/mv
@@ -217,6 +223,8 @@
 /usr/bin/comm        f 755 3 20 @R@/usr/bin/comm
 /usr/bin/find        f 755 3 20 @R@/usr/bin/find
 /usr/bin/id          f 755 3 20 @R@/usr/bin/id
+/usr/bin/groups      f 755 3 20 @E@/../usr.bin/id/groups.sh
+/usr/bin/whoami      f 755 3 20 @E@/../usr.bin/id/whoami.sh
 /usr/bin/look        f 755 3 20 @R@/usr/bin/look
 /usr/bin/printf      f 755 3 20 @R@/usr/bin/printf
 /usr/bin/rev         f 755 3 20 @R@/usr/bin/rev

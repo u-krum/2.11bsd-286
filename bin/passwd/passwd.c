@@ -35,6 +35,7 @@ static char sccsid[] = "@(#)passwd.c	4.35 (Berkeley) 3/16/89";
 #include <stdio.h>
 #include <ctype.h>
 #include <strings.h>
+#include <stdlib.h>	/* random() is a long */
 
 uid_t uid;
 

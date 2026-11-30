@@ -270,6 +270,125 @@
 > netstat -m | head -1; ping -c 1 localhost | tail -2 | head -1
 ? mbufs in use:[\s\S]*1 packets transmitted, 1 packets received[^\n]*\n# $
 
+# Accounts.  vipw adds one; it, passwd and chpass leave a child building
+# the password data base, which has /etc/ptmp until it is done.  An edit
+# must take a second, or vipw sees no change in the file's time.
+> whoami; groups
+? \nroot\ndaemon wheel\n# $
+> EDITOR=ed vipw
+? \n[0-9]+\n
+> $a
+> tester::100:31::0:0:Test User:/tmp:/bin/sh
+> .
+> !sleep 2
+? !\n
+> w
+? \n[0-9]+\n
+> q
+? # $
+> while [ -f /etc/ptmp ]; do sleep 1; done; id tester
+? \nuid=100\(tester\) gid=31\([^\n]*\n# $
+
+# root sets passwords without being asked the old one.  The salt is two
+# characters a password file can hold.
+> passwd tester
+? New password:
+> Secret99
+? Retype new password:
+> Secret99
+? # $
+> while [ -f /etc/ptmp ]; do sleep 1; done; sed -n 's/^tester:\([^:]*\):.*/\1/p' /etc/master.passwd; grep '^tester:' /etc/passwd
+? \n[!-9;-~]{13}\ntester:\*:100:31:Test User:/tmp:/bin/sh\n# $
+> passwd root
+? New password:
+> Rootpw99
+? Retype new password:
+> Rootpw99
+? # $
+
+# A date chpass writes, it reads back as the same day.
+> while [ -f /etc/ptmp ]; do sleep 1; done; EDITOR=ed chpass tester
+? \n[0-9]+\n
+> /^Expire/s/.*/Expire [month day year]: January 1, 2030/
+> !sleep 2
+? !\n
+> w
+? \n[0-9]+\n
+> q
+? # $
+> while [ -f /etc/ptmp ]; do sleep 1; done; EDITOR=cat chpass tester
+? \nExpire \[month day year\]: January 1, 2030\n[\s\S]*no changes made[^\n]*\n# $
+
+# su, to a user who is not in group wheel: its own password and shell can
+# be changed, but root is refused.
+> su tester
+? \$ $
+> whoami; su root
+? \ntester\nYou do not have permission to su root\n\$ $
+> passwd root
+? passwd: Permission denied\n\$ $
+> passwd
+? Old password:
+> Secret99
+? New password:
+> Changed99
+? Retype new password:
+> Changed99
+? \$ $
+> while [ -f /etc/ptmp ]; do sleep 1; done; EDITOR=ed chsh
+? \n[0-9]+\n
+> /^Shell/s/.*/Shell: \/bin\/csh/
+> !sleep 2
+? !\n
+> w
+? \n[0-9]+\n
+> q
+? \$ $
+> while [ -f /etc/ptmp ]; do sleep 1; done; grep '^tester:' /etc/passwd; exit
+# chpass writes the four parts of the full name field, empty or not.
+? \ntester:\*:100:31:Test User,,,:/tmp:/bin/csh\n# $
+
+# Put in wheel, it may su to root, with root's password.
+> ed - /etc/group
+> 1s/$/,tester/
+> w
+> q
+? # $
+> su tester
+? % $
+> su root
+? Password:
+> wrong
+? Sorry\n(.|\n)*% $
+> su root
+? Password:
+> Rootpw99
+? # $
+> whoami; exit
+? \nroot\n(.|\n)*% $
+> exit
+? # $
+
+# login takes the new password, and not the old one.
+> exit
+? login: $
+> tester
+? Password:
+> Secret99
+? Login incorrect\nlogin: $
+> tester
+? Password:
+> Changed99
+? % $
+> whoami
+? \ntester\n
+> logout
+? login: $
+> root
+? Password:
+> Rootpw99
+? # $
+
 # halt syncs the disks and stops the machine, which ends QEMU.
 > halt
 ? syncing disks... done

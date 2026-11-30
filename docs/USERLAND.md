@@ -198,7 +198,16 @@ others lost their profiled libraries and `ld -r`, which the port has not,
 `user/proto` lists it: the directories, `/dev`, `/etc`, every program, and
 a few files the programs expect to find (`/var/run/utmp`,
 `/usr/adm/wtmp`, `lastlog`, `messages`). Owners and modes are upstream's
-install's: programs owned by bin, login setuid root.
+install's: programs owned by bin; login, passwd, chpass (also `chfn` and
+`chsh`) and su setuid root.
+
+Accounts are kept as 2.11BSD keeps them: `vipw` adds or removes one (see
+upstream's `adduser(8)` for the steps), `passwd` sets its password, and
+only root and the members of group `wheel` may `su` to root. `root` ships
+with no password. Two of upstream's sources needed changes: `passwd`
+declares `random()`, whose `long` the 286 otherwise reads half of, which
+made salts a password file cannot hold; and `chpass` writes years after
+1999 correctly and no longer moves a date a day later each time it saves.
 
 Two files 2.11BSD makes by running a program cannot be made that way,
 because the root is made on the host before anything runs:
