@@ -1,5 +1,5 @@
 /*
- * vttest.c - the console's VT100 emulator (sys/i286/vt100.c) on the host,
+ * vttest.c - the console's VT100 emulator (sys/ia16/vt100.c) on the host,
  * with an array for the screen and these routines in place of vga.c's,
  * which check that nothing reaches past it: on the 286 that would be a
  * fault in the kernel.
@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../sys/i286/vt100.c"
+#include "../../sys/ia16/vt100.c"
 
 #define	CELLS	VT_CELLS
 

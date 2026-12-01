@@ -17,15 +17,15 @@ GEN = build/gen/param.c build/gen/ioconf.c build/gen/fd.h \
 KDEFS = -DKERNEL -DINET -Di286
 # The machine layer, in code segment 0 with everything that calls through
 # a function pointer (ld refuses one elsewhere: docs/OBJECT.md section 5).
-MACHINE_OBJS = build/i286/locore.o build/i286/pm286.o build/i286/trap.o \
-	build/i286/vm286.o build/i286/machdep.o build/i286/cons.o \
-	build/i286/kbd.o build/i286/mem.o build/i286/conf.o \
-	build/i286/hd.o build/i286/ata.o build/i286/fd.o \
-	build/i286/libkern.o build/i286/netglue.o build/i286/netasm.o \
-	build/i286/if_ne.o build/i286/in_cksum.o
+MACHINE_OBJS = build/ia16/locore.o build/ia16/pm286.o build/ia16/trap.o \
+	build/ia16/vm286.o build/ia16/machdep.o build/ia16/cons.o \
+	build/ia16/kbd.o build/ia16/mem.o build/ia16/conf.o \
+	build/ia16/hd.o build/ia16/ata.o build/ia16/fd.o \
+	build/ia16/libkern.o build/ia16/netglue.o build/ia16/netasm.o \
+	build/ia16/if_ne.o build/ia16/in_cksum.o
 # The machine layer's modules that are not in segment 0: the console's
 # screen, which makes no call through a pointer.
-SCREEN_OBJS = build/i286/vt100.o build/i286/vga.o
+SCREEN_OBJS = build/ia16/vt100.o build/ia16/vga.o
 KERNEL = build/I286.exe
 # syscalls.c is the calls' names, which nothing in the kernel reads.
 KERNEL_SRCS = $(filter-out sys/ingreslock.c sys/sys_net.c sys/syscalls.c,\
@@ -60,7 +60,9 @@ SEG2 = $(filter net/%,$(NET_SRCS:.c=)) $(patsubst %,sys/%,uipc_domain \
 SEG3 = $(filter netinet/%,$(NET_SRCS:.c=))
 ROOTFS = build/root.fs
 DISK = build/hd.raw
-HEADERS = $(wildcard h/*.h i286/*.h net/*.h netinet/*.h)
+HEADERS = $(wildcard h/*.h ia16/*.h net/*.h netinet/*.h)
+
+.PHONY: build/include
 
 all: header-smoke config
 
@@ -92,18 +94,18 @@ build/gen/vers.c: conf/I286 tools/newvers.sh tools/confread.sh
 	@mkdir -p build/gen
 	sh tools/newvers.sh conf/I286 build/version $@
 
-build/i286:
+build/ia16:
 	@mkdir -p $@
 
-build/i286/%.o: i286/%.asm $(AS) | build/i286
+build/ia16/%.o: ia16/%.asm $(AS) | build/ia16
 	$(AS) -o $@ $<
 
-build/i286/%.o: i286/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | build/i286
-	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
-		$< build/i286/$*.i
-	$(C0) build/i286/$*.i build/i286/$*.1 build/i286/$*.2
-	$(C1) build/i286/$*.1 build/i286/$*.2 build/i286/$*.s
-	$(AS) -o $@ build/i286/$*.s
+build/ia16/%.o: ia16/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | build/ia16
+	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Iia16 -Ibuild/gen \
+		$< build/ia16/$*.i
+	$(C0) build/ia16/$*.i build/ia16/$*.1 build/ia16/$*.2
+	$(C1) build/ia16/$*.1 build/ia16/$*.2 build/ia16/$*.s
+	$(AS) -o $@ build/ia16/$*.s
 
 build/I286.recipe: Makefile
 	@mkdir -p build
@@ -134,7 +136,7 @@ build/sys:
 	@mkdir -p $@
 
 build/sys/%.o: sys/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | build/sys
-	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
+	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Iia16 -Ibuild/gen \
 		$< build/sys/$*.i
 	$(C0) build/sys/$*.i build/sys/$*.1 build/sys/$*.2
 	$(C1) build/sys/$*.1 build/sys/$*.2 build/sys/$*.s
@@ -145,14 +147,14 @@ build/net build/netinet:
 
 $(NET_OBJS): build/%.o: %.c $(GEN) $(HEADERS) $(TOOLS) build/include | \
 		build/net build/netinet
-	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
+	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Iia16 -Ibuild/gen \
 		$< build/$*.i
 	$(C0) build/$*.i build/$*.1 build/$*.2
 	$(C1) build/$*.1 build/$*.2 build/$*.s
 	$(AS) $(MFLAG) -o $@ build/$*.s
 
 build/gen/%.o: build/gen/%.c $(GEN) $(HEADERS) $(TOOLS) build/include
-	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Ii286 -Ibuild/gen \
+	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Iia16 -Ibuild/gen \
 		$< $(@:.o=.i)
 	$(C0) $(@:.o=.i) $(@:.o=.1) $(@:.o=.2)
 	$(C1) $(@:.o=.1) $(@:.o=.2) $(@:.o=.s)
@@ -165,7 +167,7 @@ build/include:
 	@ln -s ../../net build/include/net
 	@ln -s ../../netinet build/include/netinet
 	@ln -s ../../h build/include/sys
-	@ln -s ../../i286 build/include/machine
+	@ln -s ../../ia16 build/include/machine
 
 # The root file system (../user builds what goes in it), on a 120MB disk
 # whose label (../tools/disklabel.py) makes partition a the root, b swap,
@@ -250,16 +252,16 @@ test: $(KERNEL) $(ROOTFS) test.script
 	python3 -I $(ROOT)/tools/fdcheck.py $(TESTFD)
 	@echo "boot test passed"
 
-# The VT100 emulator (i286/vt100.c) on the host, with a screen of the
+# The VT100 emulator (ia16/vt100.c) on the host, with a screen of the
 # host's in place of vga.c.
 vttest: build/vttest
 	build/vttest
 
 build/vttest: $(ROOT)/tools/vttest/vttest.c $(ROOT)/tools/vttest/param.h \
-		i286/vt100.c i286/vt.h
+		ia16/vt100.c ia16/vt.h
 	@mkdir -p build
 	cc -g -w -std=gnu89 -Wno-return-mismatch -fsanitize=undefined \
-		-fno-sanitize-recover=all -I$(ROOT)/tools/vttest -Ii286 \
+		-fno-sanitize-recover=all -I$(ROOT)/tools/vttest -Iia16 \
 		-o $@ $(ROOT)/tools/vttest/vttest.c
 
 # The console on the screen: the system booted as it is for use, typed at

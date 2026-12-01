@@ -20,7 +20,7 @@
 # The CPU. There is no I/D split in the sense the PDP-11 ports mean: on a 286
 # code and data are separate segments, which separates them completely, and
 # the kernel runs in one of them at CPL 0. SPLLEVEL values come from
-# sys/i286/cpu.h when it is written; for now they are the PDP-11 ones
+# sys/ia16/cpu.h when it is written; for now they are the PDP-11 ones
 # unchanged, which is wrong in detail and right in shape.
 MACHINE		i286			# this port
 SPLLEVEL	0			# nothing to tune yet: one CPU, no DMA locks
@@ -48,10 +48,10 @@ MAXUSERS	4			# 2.11BSD GENERIC ships 4. Each user costs
 					# phase 1 can show it is safe.
 NBUF		32			# buffers, as GENERIC has. Their data is
 					# outside the 64K data segment, reached
-					# through a window in it (i286/seg.h).
+					# through a window in it (ia16/seg.h).
 
 # Where the kernel is loaded from. /boot passes this in; the machine layer's
-# stage 1 (bsd/sys/i286/boot286.asm) loads the kernel to 0x10000 and hands the
+# stage 1 (bsd/sys/ia16/boot286.asm) loads the kernel to 0x10000 and hands the
 # data paragraph over in BX:DL, which is where the linker read the entry point
 # and the data segment's paragraph from (bsd/Makefile, tools/exehdr.sh).
 BOOTDEV		fd0			# the raw boot floppy
@@ -65,7 +65,7 @@ DST		1			# daylight saving, as 2.11BSD counts it
 
 # Devices: how many of each this machine has, as 2.11BSD's GENERIC counts
 # them (NRK, NXPD, ...). tools/mkconf.sh writes each count into the header
-# the driver and sys/i286/conf.c include - NFD into fd.h, NHD into hd.h -
+# the driver and sys/ia16/conf.c include - NFD into fd.h, NHD into hd.h -
 # as sys/conf/config did. A count of 0 configures the driver out: its
 # switch entries stay, pointing at nodev, so no major number moves.
 #
@@ -89,7 +89,7 @@ ROOTDEV		makedev(1,0)		# hd0a: tools/mkfs211.py makes it
 SWAPDEV		makedev(1,1)		# hd0b
 PIPEDEV		makedev(1,0)
 
-# The console, character major 0, is always configured (sys/i286/cons.c):
+# The console, character major 0, is always configured (sys/ia16/cons.c):
 # a VT100 on the VGA text screen (vt100.c, vga.c) with the 8042 keyboard
 # (kbd.c), or the first serial port if the boot floppy says so
 # (docs/CONSOLE.md).
@@ -101,7 +101,7 @@ DUMPLO		0
 DUMPROUTINE	nulldev
 
 # Networking: 2.11BSD's TCP/IP (sys/net, sys/netinet), over the loopback
-# interface and an NE2000 Ethernet card (sys/i286/if_ne.c), which QEMU
+# interface and an NE2000 Ethernet card (sys/ia16/if_ne.c), which QEMU
 # emulates.
 INET		YES
 NLOOP		1		# lo0

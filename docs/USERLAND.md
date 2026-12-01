@@ -299,7 +299,7 @@ stack area past the break and counted on the PDP-11's memory fault to
 make it call `sbrk` (`bin/sh/fault.c`). For it to work, the kernel treats
 what is above the break as the process's own: exec clears the whole
 segment, `sbrk` does not clear what it adds, and `fork` copies the whole
-segment (`sys/sys/kern_mman.c`, `sys/i286/vm286.c`).
+segment (`sys/sys/kern_mman.c`, `sys/ia16/vm286.c`).
 
 ## The games
 

@@ -58,7 +58,7 @@ caller, under `#ifndef ASM286`.
 
 ## Randomness
 
-The kernel's `/dev/entropy` (`sys/i286/mem.c`) is 32 bytes into which
+The kernel's `/dev/entropy` (`sys/ia16/mem.c`) is 32 bytes into which
 every interrupt folds the 8253's count at that moment. A read gives them
 as they are: raw material, which `random.c` hashes with the time and the
 process's number. `fetch` makes its key after the name server has

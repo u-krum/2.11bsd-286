@@ -1,6 +1,6 @@
 ; sigaction(sig, act, oact), as pdp/sys/sigaction.s: the kernel's takes
 ; the address of the signal trampoline first (sys/kern_sig2.c), and
-; sendsig() (sys/i286/machdep.c) starts a caught signal's handler through
+; sendsig() (sys/ia16/machdep.c) starts a caught signal's handler through
 ; it, with the handler's address in ax and the handler's arguments, the
 ; signal number, a code and the context, at sp. The trampoline calls the
 ; handler, and gives the context to sigreturn, which does not return.

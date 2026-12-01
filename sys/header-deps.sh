@@ -20,7 +20,7 @@ mkdir -p "$OUT" "$INC" "$HERE/build/gen" || exit 1
 # rm first: ln -sf onto a link to a directory makes a link inside it
 rm -f "$INC/sys" "$INC/machine"
 ln -s ../../h "$INC/sys"
-ln -s ../../i286 "$INC/machine"
+ln -s ../../ia16 "$INC/machine"
 
 prereq() {
 	case $1 in
@@ -70,7 +70,7 @@ portname() {
 	base=`basename "$n"`
 	case $n in
 	../machine/*|machine/*|../pdp/*)
-		[ -f "$HERE/i286/$base" ] && echo "machine/$base" ;;
+		[ -f "$HERE/ia16/$base" ] && echo "machine/$base" ;;
 	../*|*/*/*)
 		;;
 	*)

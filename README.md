@@ -147,7 +147,7 @@ cc/            the compiler, assembler, linker and runtime; cc/Makefile builds t
   as ld        the port's assembler and linker
   lib286       the runtime: long.s, float.s
   tests286     programs run in QEMU, with the PDP-11's output as expected
-sys/           the kernel: 2.11BSD's sys/sys and sys/h, and i286, the machine layer
+sys/           the kernel: 2.11BSD's sys/sys and sys/h, and ia16, the machine layer
 include/       2.11BSD's /usr/include (the installed one, from the distribution)
 lib/libc/      2.11BSD's libc; i286/ is the 286's part of it
 bin/ sbin/ ucb/ usr.bin/ usr.sbin/ usr.lib/ libexec/ etc/

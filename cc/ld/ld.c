@@ -1136,7 +1136,7 @@ unsigned addr;
 
 /*
  * A program's selectors, with RPL 3, as the kernel's table has them
- * (sys/i286/machine.h): code segment 0 and the data where they always
+ * (sys/ia16/machine.h): code segment 0 and the data where they always
  * were, and the further code segments after the kernel's own descriptors.
  */
 #define	USEL_CODE	0x0b

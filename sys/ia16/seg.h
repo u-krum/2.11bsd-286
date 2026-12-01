@@ -72,7 +72,7 @@ typedef	int	mapinfo;
 
 /*
  * What the PDP-11 mapped in, the 286 copies, through a descriptor re-aimed
- * per copy (sys/i286/vm286.c): kernel data to and from core outside the
+ * per copy (sys/ia16/vm286.c): kernel data to and from core outside the
  * data segment, at a physical address.
  */
 kcopyin();

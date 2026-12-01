@@ -72,7 +72,7 @@ def qemu_cmd(img, hda, fdb, debug, net=False, forwards=(), pcap=None,
         cmd += ["-drive", "file=%s,format=raw,if=floppy,index=1" %
                 os.path.abspath(fdb)]
     if net:
-        # the NE2000 the kernel drives (sys/i286/if_ne.c), on QEMU's own
+        # the NE2000 the kernel drives (sys/ia16/if_ne.c), on QEMU's own
         # network: the guest is 10.0.2.15, the host 10.0.2.2, a name
         # server 10.0.2.3
         user = "user,id=n0" + "".join(",hostfwd=" + f for f in forwards)

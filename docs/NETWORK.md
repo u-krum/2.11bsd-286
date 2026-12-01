@@ -85,9 +85,9 @@ The PDP-11 ran the network in the processor's supervisor mode, a second
 64K code and data space, loaded from `/netnix`. The 286 port has one
 kernel.
 
-- `sys/i286/net_mac.h` makes the cross-mode calls (`KScall`, `SKcall`,
+- `sys/ia16/net_mac.h` makes the cross-mode calls (`KScall`, `SKcall`,
   `mfsd`) plain calls and references.
-- `sys/i286/netglue.c` starts the network and is its software interrupt:
+- `sys/ia16/netglue.c` starts the network and is its software interrupt:
   `splx()` and `spl0()` take it when they turn interrupts on with `netisr`
   set, and so does the end of a hardware interrupt. There is one priority
   level, so `splnet` and `splimp` turn interrupts off.
@@ -99,7 +99,7 @@ kernel.
 - The network calls through the protocol and interface switches from
   whatever code segment it is in: its modules are assembled with `as -m`
   (OBJECT.md section 5).
-- `sys/i286/if_ne.c` drives the NE2000 (`if_nereg.h`), one card at I/O
+- `sys/ia16/if_ne.c` drives the NE2000 (`if_nereg.h`), one card at I/O
   0x300, IRQ 9. `netasm.asm` has the byte-order functions and the
   checksum's inner loop, `in_cksum.c` the rest of it.
 
@@ -109,7 +109,7 @@ under `#ifdef NS` and `#ifdef IMP`.
 ## Room
 
 The data segment is 64K, with about 4.7K of it free. To make room the
-disk buffers' data was moved out (`sys/i286/seg.h`), the u area made 80
+disk buffers' data was moved out (`sys/ia16/seg.h`), the u area made 80
 clicks, 3.5K of it kernel stack (the tests use 1.5K), the ARP table
 halved, and the system calls' names, which nothing in the kernel read,
 left out. What the network takes of it is chiefly the mbufs: `NMBUFS` is

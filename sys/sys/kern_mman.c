@@ -22,7 +22,7 @@
  * a little below the stack pointer and nothing moves. The text is never in
  * the data's addresses: a 0411 text is a segment of its own, and a 0407
  * one counts as data. estabur() and sureg(), the PDP-11's prototype page
- * registers, are the 286's descriptors in sys/i286/vm286.c; there are no
+ * registers, are the 286's descriptors in sys/ia16/vm286.c; there are no
  * overlays, so no choverlay().
  */
 #define	SBRKGAP	256		/* bytes kept between the break and sp */

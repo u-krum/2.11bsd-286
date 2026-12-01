@@ -81,7 +81,7 @@ load:
 drive:	db	0
 	times	0x1f9-($-$$) db 0
 ; The console the system is to use, at 0:0x7df9, where the kernel reads it
-; (sys/i286/cons.c): 0 the screen and keyboard, 1 the first serial port.
+; (sys/ia16/cons.c): 0 the screen and keyboard, 1 the first serial port.
 ; run286.py sets it.
 console: db	0
 nloader:	dw	0

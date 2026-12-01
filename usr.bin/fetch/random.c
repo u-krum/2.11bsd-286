@@ -1,6 +1,6 @@
 /*
  * fetch's random numbers: SHA-256 of a pool and a count.  The pool is the
- * hash of what the kernel's /dev/entropy holds (sys/i286/entropy.c: when
+ * hash of what the kernel's /dev/entropy holds (sys/ia16/entropy.c: when
  * the interrupts have come), the time and the process's number.  Without
  * the device only the last two are left, which a listener can guess, and
  * so decrypt what passes: fetch says so.

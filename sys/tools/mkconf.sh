@@ -30,7 +30,7 @@ if [ -z "$CONF" ] || [ -z "$TEMPLATES" ] || [ -z "$OUT" ]; then
 	exit 2
 fi
 
-# header:COUNT for each driver in sys/i286/conf.c's switches.
+# header:COUNT for each driver in sys/ia16/conf.c's switches.
 DEVICES="fd:NFD hd:NHD bk:NBK ingres:NINGRES pty:NPTY sl:NSL tb:NTB \
 	ne:NNE loop:NLOOP ether:NETHER imp:NIMP hy:NHY"
 

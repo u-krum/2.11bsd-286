@@ -640,7 +640,7 @@ indirtrunc(ip, bn, lastbn, level, aflags)
 			return;
 		}
 		cpy = geteblk();
-		/* 286 port: upstream's copy() of clicks (sys/i286/seg.h) */
+		/* 286 port: upstream's copy() of clicks (sys/ia16/seg.h) */
 		bufcopy(bp, cpy);
 		bap = (daddr_t *)mapin(bp);
 		bzero((caddr_t)&bap[last + 1],

@@ -1,7 +1,7 @@
 ; byteorder.s - htons(3), ntohs, htonl and ntohl: the network's order is
 ; the high byte first, the 286's the low one, so each turns its argument
 ; about (as pdp/net/*.s did for the PDP-11's order). The kernel's are in
-; sys/i286/netasm.asm.
+; sys/ia16/netasm.asm.
 
 	cpu	286
 	bits	16

@@ -3,7 +3,7 @@
 Character major 0, `/dev/console`, is the PC's own screen and keyboard: a
 DEC VT100 on the VGA's text screen.
 
-| file in `sys/i286` | what |
+| file in `sys/ia16` | what |
 |---|---|
 | `cons.c` | the tty, the kernel's `printf`, the bell, the serial console |
 | `vt100.c` | what the output means: the terminal |

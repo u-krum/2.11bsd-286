@@ -57,7 +57,7 @@ reference for the kernel. Its *code* is a mixed inheritance:
   upstream: 1,193 of 19,037 lines changed, 18 files untouched;
 - its headers (`bsd/include`) are upstream's with the 286 changes PORT.md
   §4 step 1 lists, K&R except four prototypes;
-- its machine layer (`bsd/sys/i286`, 8,000 lines) is Smaller C's ANSI C
+- its machine layer (`bsd/sys/ia16`, 8,000 lines) is Smaller C's ANSI C
   throughout, with inline assembly and Smaller C's calling convention,
   and is to be **rewritten**, using the old code for hints only. Do not
   carry Smaller C workarounds forward (PORT.md mentions several, such as
@@ -91,7 +91,7 @@ layer does not compile at all.
 | cpp, c0, c1, as, ld, lib286 | done for user programs; `make -C cc test` passes |
 | operator coverage | 38,290 generated cases agree with the PDP-11, through both toolchains |
 | kernel | boots in QEMU to 2.11BSD's init, single-user and multi-user; `make -C sys test` drives a session on its console (`sys/test.script`), `make -C sys run` boots to the VGA screen, `run-serial` gives the console to the terminal |
-| kernel machine layer | `sys/i286`: locore, descriptor tables, traps and system calls, the u-area switch, process memory, console (a VT100 on VGA text, keyboard; or the serial port), clock, IDE disk and floppy (block and raw), `/dev/mem` |
+| kernel machine layer | `sys/ia16`: locore, descriptor tables, traps and system calls, the u-area switch, process memory, console (a VT100 on VGA text, keyboard; or the serial port), clock, IDE disk and floppy (block and raw), `/dev/mem` |
 | multi-segment linking | selectors, stubs that keep every register, function pointers as segment-0 addresses, B286EXE boot done |
 | libc | upstream's, with `lib/libc/i286` for the 286: startup, system call stubs, setjmp, printf's engine; `ld` reads archives |
 | userland | upstream's Bourne shell, init, getty, login, and some 60 commands, in `bin`, `sbin`, `ucb`, `usr.bin`, `usr.sbin`, `libexec`; `user/` builds them and the root (docs/USERLAND.md) |
@@ -245,7 +245,7 @@ These are toolchain changes; each lands with its test and must keep
 
 - [x] **2.3 The kernel build.** `sys/Makefile`: `make kernel`, and
   `make test`, which boots it with a root made from `user/`. A `sys/Makefile` (or a build under
-  `sys/i286/`) that compiles with `cc/cpp`, `cc/c0`, `cc/c1` and `cc/as`,
+  `sys/ia16/`) that compiles with `cc/cpp`, `cc/c0`, `cc/c1` and `cc/as`,
   generates `param.c`, `ioconf.c` and the device-count headers from a
   machine configuration (the earlier port's `bsd/conf/I286`,
   `tools/mkconf.sh` and `tools/confread.sh` do config's part and nothing
@@ -256,7 +256,7 @@ These are toolchain changes; each lands with its test and must keep
 
 ## Phase 3: the machine layer, rewritten
 
-`sys/i286/`, in K&R C and the nasm subset (ABI §7), to this repository's
+`sys/ia16/`, in K&R C and the nasm subset (ABI §7), to this repository's
 ABI. Each item is a rewrite of the earlier port's file of the same name:
 read it for what it does and why, then write it for this compiler.
 Smaller C's ANSI prototypes, `asm()` blocks and `-cpu286` workarounds do
@@ -369,7 +369,7 @@ Smaller C. Each step is a boot test.
   address) still apply. Gate: the version line, then `no root device`.
   (Since changed for the buffers, to make room in the data segment: their
   data is outside it, mapped one at a time into a window, and `NBUF` is
-  32; `sys/i286/seg.h`.)
+  32; `sys/ia16/seg.h`.)
 - [x] **4.2 The segment layout.** By now the kernel will not fit one code
   segment. Use PORT.md §3.1.4–3.1.5: segment 0 the machine layer and the
   hot, much-called code; segment 1 the file system; others along

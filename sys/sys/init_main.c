@@ -79,7 +79,7 @@ main()
 	 * 286 port: the PDP-11's u area is the click kernel segment 6 maps
 	 * (*ka6). The running process's is at a fixed place in the data
 	 * segment, and each process has USIZE clicks of core that a switch
-	 * copies it to and from (sys/i286/vm286.c); this is process 0's.
+	 * copies it to and from (sys/ia16/vm286.c); this is process 0's.
 	 */
 	{
 		extern memaddr ucur;
@@ -250,7 +250,7 @@ main()
  * "online" messages can appear before the memory sizes.
  *
  * 286 port: free core is in more than one piece (conventional and extended
- * memory, sys/i286/machdep.c), so what is available is the sum of the core
+ * memory, sys/ia16/machdep.c), so what is available is the sum of the core
  * map, not its first entry.
 */
 	printf("\nphys mem  = %D\n", ctob((long)physmem));
@@ -302,7 +302,7 @@ bhinit()
 
 /*
  * 286 port: the click address of the buffers' data, outside the data
- * segment (sys/i286/seg.h); b_phys holds each one's physical address, as
+ * segment (sys/ia16/seg.h); b_phys holds each one's physical address, as
  * the PDP-11's b_xmem and b_addr did.
  */
 memaddr	bufclick;

@@ -226,7 +226,7 @@ that, and segment 1 calls them in segment 0 through this path.
 The shadow state is `_xcall_depth` and, after it, `_xcall_frames`, frames
 of 8 bytes (far IP, far CS, near return, `bx`). `ld` generates 256 of
 them in the data segment, unless an object defines the two symbols, as the
-kernel does to keep its own 40 in its u area (`sys/i286/locore.asm`);
+kernel does to keep its own 40 in its u area (`sys/ia16/locore.asm`);
 they are a process's state, and a context switch saves and restores them.
 A crossing past the last frame executes `int 3`. There may be 512 callees
 and 512 thunks. The thunks, the far entries and their sizes appear in
@@ -251,7 +251,7 @@ are refused: only direct near calls receive generated bridges.
 A module that calls through pointers can be placed elsewhere if it is
 assembled with `as -m`. Each such call (`call ax`, `call [bx+4]`) then
 becomes `mov bx,<operand>` and `call ___icall`, a direct call to a
-`jmp bx` that is linked into segment 0 (`sys/i286/locore.asm`), and the
+`jmp bx` that is linked into segment 0 (`sys/ia16/locore.asm`), and the
 section is not marked **icall**. The linker bridges the direct call like
 any other, so the call through the pointer is made from segment 0, and the
 function returns by way of the bridge. A call that crosses this way takes
@@ -293,7 +293,7 @@ three, it writes 0431, upstream's overlaid separate I&D: `struct ovlhdr`
 `a_text` is segment 0's size, and the others' text follows it, then the
 data.  They are all in core at once.  Selector fields then hold the
 program's selectors: 0x0b for code segment 0, 0x7b, 0x83 and 0x8b for
-segments 1 to 3, 0x13 for the data (`sys/i286/machine.h`).
+segments 1 to 3, 0x13 for the data (`sys/ia16/machine.h`).
 
 The file is made executable, as far as the umask lets it.
 

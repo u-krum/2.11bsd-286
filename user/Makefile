@@ -42,8 +42,8 @@ all: libc programs proto.build
 # As upstream's include/Makefile installs it: sys, net and netinet are the
 # kernel's headers, machine the 286's, and errno.h, signal.h and syslog.h
 # are sys's.
-$(INC)/.made: $(wildcard $(ROOT)/include/*.h $(ROOT)/sys/h/*.h \
-		$(ROOT)/sys/i286/*.h $(ROOT)/sys/net/*.h $(ROOT)/sys/netinet/*.h)
+$(INC)/.made: Makefile $(wildcard $(ROOT)/include/*.h $(ROOT)/sys/h/*.h \
+		$(ROOT)/sys/ia16/*.h $(ROOT)/sys/net/*.h $(ROOT)/sys/netinet/*.h)
 	@mkdir -p $(INC)
 	@for f in $(abspath $(wildcard $(ROOT)/include/*.h)); do \
 		ln -sfn $$f $(INC)/; done
@@ -55,7 +55,7 @@ $(INC)/.made: $(wildcard $(ROOT)/include/*.h $(ROOT)/sys/h/*.h \
 	@ln -s $(TOP)/sys/net $(INC)/net
 	@ln -s $(TOP)/sys/netinet $(INC)/netinet
 	@ln -s $(TOP)/sys/h $(INC)/sys
-	@ln -s $(TOP)/sys/i286 $(INC)/machine
+	@ln -s $(TOP)/sys/ia16 $(INC)/machine
 	@touch $@
 
 # ------------------------------------------------------------------- libc

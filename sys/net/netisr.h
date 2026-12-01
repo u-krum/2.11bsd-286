@@ -24,7 +24,7 @@
 #define	setsoftnet()	mtpr(SIRR, 12)
 #endif
 #ifdef i286
-/* netsoft() runs when interrupts are next enabled (sys/i286/netglue.c) */
+/* netsoft() runs when interrupts are next enabled (sys/ia16/netglue.c) */
 #define	setsoftnet()
 #endif
 #ifdef pdp11

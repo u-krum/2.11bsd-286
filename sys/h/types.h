@@ -47,7 +47,7 @@ typedef	struct	label_t	{
  * 286: setjmp-style kernel code saves the three callee-saved registers,
  * stack pointer and return address; CS, the active cross-call depth and
  * the shadow frame below it are needed because a resume may land in
- * another code segment, through a stub (sys/i286/locore.asm).
+ * another code segment, through a stub (sys/ia16/locore.asm).
  */
 typedef	struct	label_t	{
 	int	val[11];	/* bp, sp, ip, si, di, cs, depth, frame[4] */

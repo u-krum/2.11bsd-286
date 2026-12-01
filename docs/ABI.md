@@ -286,7 +286,7 @@ the two descriptors in `ax` and `dx`.
 A caught signal is delivered through a trampoline in the program that
 libc hands the kernel as `sigaction`'s first argument (the kernel's
 `sigaction` takes it before the signal number, `sys/kern_sig2.c`). The
-kernel (`sys/i286/machdep.c`, `sendsig`) pushes a frame on the user
+kernel (`sys/ia16/machdep.c`, `sendsig`) pushes a frame on the user
 stack, the handler's arguments (signal number, code, and a pointer to
 the saved context) above the context itself, and resumes the process at
 the trampoline with the handler's address in `ax`. The trampoline calls
