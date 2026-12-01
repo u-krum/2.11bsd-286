@@ -1,5 +1,24 @@
 # 2.11BSD kernel for the 80286.
 
+CPU ?= 286
+ifeq ($(CPU),8086)
+OBJROOT = build/i8086
+KERNEL = build/I8086.exe
+PMOBJ = $(OBJROOT)/ia16/pm8086.o
+C1FLAGS = -8086
+LDCPU = -8086
+LDSEG =
+CPUDEF = -DI8086
+else
+OBJROOT = build
+KERNEL = build/I286.exe
+PMOBJ = $(OBJROOT)/ia16/pm286.o
+C1FLAGS =
+LDCPU =
+LDSEG = -S 0x18
+CPUDEF =
+endif
+
 ROOT = ..
 CPP = $(ROOT)/cc/cpp/cpp
 C0 = $(ROOT)/cc/c0/c0
@@ -14,19 +33,18 @@ GEN = build/gen/param.c build/gen/ioconf.c build/gen/fd.h \
 	build/gen/loop.h build/gen/ether.h build/gen/imp.h \
 	build/gen/hy.h
 # What every kernel source is compiled with.
-KDEFS = -DKERNEL -DINET -Di286
+KDEFS = -DKERNEL -DINET -Di286 $(CPUDEF)
 # The machine layer, in code segment 0 with everything that calls through
 # a function pointer (ld refuses one elsewhere: docs/OBJECT.md section 5).
-MACHINE_OBJS = build/ia16/locore.o build/ia16/pm286.o build/ia16/trap.o \
-	build/ia16/vm286.o build/ia16/machdep.o build/ia16/cons.o \
-	build/ia16/kbd.o build/ia16/mem.o build/ia16/conf.o \
-	build/ia16/hd.o build/ia16/ata.o build/ia16/fd.o \
-	build/ia16/libkern.o build/ia16/netglue.o build/ia16/netasm.o \
-	build/ia16/if_ne.o build/ia16/in_cksum.o
+MACHINE_OBJS = $(OBJROOT)/ia16/locore.o $(PMOBJ) $(OBJROOT)/ia16/trap.o \
+	$(OBJROOT)/ia16/vm286.o $(OBJROOT)/ia16/machdep.o $(OBJROOT)/ia16/cons.o \
+	$(OBJROOT)/ia16/kbd.o $(OBJROOT)/ia16/mem.o $(OBJROOT)/ia16/conf.o \
+	$(OBJROOT)/ia16/hd.o $(OBJROOT)/ia16/ata.o $(OBJROOT)/ia16/fd.o \
+	$(OBJROOT)/ia16/libkern.o $(OBJROOT)/ia16/netglue.o $(OBJROOT)/ia16/netasm.o \
+	$(OBJROOT)/ia16/if_ne.o $(OBJROOT)/ia16/in_cksum.o
 # The machine layer's modules that are not in segment 0: the console's
 # screen, which makes no call through a pointer.
-SCREEN_OBJS = build/ia16/vt100.o build/ia16/vga.o
-KERNEL = build/I286.exe
+SCREEN_OBJS = $(OBJROOT)/ia16/vt100.o $(OBJROOT)/ia16/vga.o
 # syscalls.c is the calls' names, which nothing in the kernel reads.
 KERNEL_SRCS = $(filter-out sys/ingreslock.c sys/sys_net.c sys/syscalls.c,\
 	$(wildcard sys/*.c))
@@ -34,14 +52,14 @@ KERNEL_SRCS = $(filter-out sys/ingreslock.c sys/sys_net.c sys/syscalls.c,\
 # protocol and interface switches) from whatever code segment it is in
 # (docs/OBJECT.md section 5).
 NET_SRCS = $(wildcard net/*.c netinet/*.c)
-NET_OBJS = $(patsubst %.c,build/%.o,$(NET_SRCS))
-SOCK_OBJS = $(patsubst %,build/sys/%.o,sys_socket uipc_domain uipc_mbuf \
+NET_OBJS = $(patsubst %.c,$(OBJROOT)/%.o,$(NET_SRCS))
+SOCK_OBJS = $(patsubst %,$(OBJROOT)/sys/%.o,sys_socket uipc_domain uipc_mbuf \
 	uipc_proto uipc_socket uipc_socket2 uipc_syscalls uipc_usrreq)
-KERNEL_OBJS = $(patsubst sys/%.c,build/sys/%.o,$(KERNEL_SRCS)) \
-	$(NET_OBJS) build/gen/param.o build/gen/ioconf.o
+KERNEL_OBJS = $(patsubst sys/%.c,$(OBJROOT)/sys/%.o,$(KERNEL_SRCS)) \
+	$(NET_OBJS) $(OBJROOT)/gen/param.o $(OBJROOT)/gen/ioconf.o
 # tty_pty.c calls through pointers and is in segment 1, kern_sysctl.c in
 # segment 2.
-$(NET_OBJS) $(SOCK_OBJS) build/sys/tty_pty.o build/sys/kern_sysctl.o: \
+$(NET_OBJS) $(SOCK_OBJS) $(OBJROOT)/sys/tty_pty.o $(OBJROOT)/sys/kern_sysctl.o: \
 	MFLAG = -m
 # Code segment 1: modules that make no call through a pointer, but for
 # those assembled with -m (below).
@@ -56,10 +74,15 @@ SEG1 = ufs_alloc ufs_bmap ufs_dsort ufs_fio ufs_inode ufs_namei \
 # protocols.
 SEG2 = $(filter net/%,$(NET_SRCS:.c=)) $(patsubst %,sys/%,uipc_domain \
 	uipc_mbuf uipc_proto uipc_socket uipc_socket2 uipc_syscalls \
-	uipc_usrreq sys_socket kern_sysctl) $(SCREEN_OBJS:build/%.o=%)
+	uipc_usrreq sys_socket kern_sysctl) ia16/vt100 ia16/vga
 SEG3 = $(filter netinet/%,$(NET_SRCS:.c=))
-ROOTFS = build/root.fs
-DISK = build/hd.raw
+ROOTFS = $(OBJROOT)/root.fs
+DISK = $(OBJROOT)/hd.raw
+ROOTPROTO = ../user/proto.build
+ifeq ($(CPU),8086)
+ROOTPROTO = $(OBJROOT)/proto8086
+USER8086ROOT = ../user/build8086/root
+endif
 HEADERS = $(wildcard h/*.h ia16/*.h net/*.h netinet/*.h)
 
 .PHONY: build/include
@@ -94,70 +117,77 @@ build/gen/vers.c: conf/I286 tools/newvers.sh tools/confread.sh
 	@mkdir -p build/gen
 	sh tools/newvers.sh conf/I286 build/version $@
 
-build/ia16:
+$(OBJROOT)/ia16:
 	@mkdir -p $@
 
-build/ia16/%.o: ia16/%.asm $(AS) | build/ia16
-	$(AS) -o $@ $<
+$(OBJROOT)/ia16/%.o: ia16/%.asm $(AS) | $(OBJROOT)/ia16
+	$(CPP) -P $(CPUDEF) $< $(OBJROOT)/ia16/$*.asm
+	$(AS) -o $@ $(OBJROOT)/ia16/$*.asm
 
-build/ia16/%.o: ia16/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | build/ia16
+$(OBJROOT)/ia16/%.o: ia16/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | $(OBJROOT)/ia16
 	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Iia16 -Ibuild/gen \
-		$< build/ia16/$*.i
-	$(C0) build/ia16/$*.i build/ia16/$*.1 build/ia16/$*.2
-	$(C1) build/ia16/$*.1 build/ia16/$*.2 build/ia16/$*.s
-	$(AS) -o $@ build/ia16/$*.s
+		$< $(OBJROOT)/ia16/$*.i
+	$(C0) $(OBJROOT)/ia16/$*.i $(OBJROOT)/ia16/$*.1 $(OBJROOT)/ia16/$*.2
+	$(C1) $(OBJROOT)/ia16/$*.1 $(OBJROOT)/ia16/$*.2 $(OBJROOT)/ia16/$*.s $(C1FLAGS)
+	$(AS) -o $@ $(OBJROOT)/ia16/$*.s
 
-build/I286.recipe: Makefile
+$(OBJROOT)/kernel.recipe: Makefile
 	@mkdir -p build
+	@mkdir -p $(OBJROOT)
 	@printf 'segment %d code\n' 0 1 2 3 > $@
-	@for o in $(SEG1); do echo "module build/sys/$$o.o 1" >> $@; done
-	@for o in $(SEG2); do echo "module build/$$o.o 2" >> $@; done
-	@for o in $(SEG3); do echo "module build/$$o.o 3" >> $@; done
+	@for o in $(SEG1); do echo "module $(OBJROOT)/sys/$$o.o 1" >> $@; done
+	@for o in $(SEG2); do echo "module $(OBJROOT)/$$o.o 2" >> $@; done
+	@for o in $(SEG3); do echo "module $(OBJROOT)/$$o.o 3" >> $@; done
 
-build/long.o: $(ROOT)/cc/lib286/long.s $(AS)
-	$(AS) -o $@ $<
+$(OBJROOT)/long.o: $(ROOT)/cc/lib286/long.s $(AS)
+	@mkdir -p $(OBJROOT)
+	@if [ "$(CPU)" = 8086 ]; then \
+		sed 's/^[[:space:]]*cpu[[:space:]]*286/cpu 8086/' $< > $(@:.o=.s); \
+	else cp $< $(@:.o=.s); fi
+	$(AS) -o $@ $(@:.o=.s)
 
 # The kernel: B286EXE, code segments 0 to 3 and the data segment, with
 # the loader's selectors (-S); each code segment must stop short of 64K
 # (../tools/segcheck.py), as the programs' do (../tools/ldplace.py).
-$(KERNEL): $(MACHINE_OBJS) $(SCREEN_OBJS) $(KERNEL_OBJS) build/long.o \
-		build/I286.recipe $(LD)
-	$(LD) -T build/I286.recipe -f image -S 0x18 -l 0x10000 \
-		-e _start -o $@ -m build/I286.map \
-		$(MACHINE_OBJS) $(SCREEN_OBJS) $(KERNEL_OBJS) build/long.o
-	@grep '^segment [0-9]* [a-z]* size' build/I286.map
-	@python3 -I $(ROOT)/tools/segcheck.py build/I286.map
+$(KERNEL): $(MACHINE_OBJS) $(SCREEN_OBJS) $(KERNEL_OBJS) $(OBJROOT)/long.o \
+		$(OBJROOT)/kernel.recipe $(LD)
+	$(LD) $(LDCPU) -T $(OBJROOT)/kernel.recipe -f image $(LDSEG) -l 0x10000 \
+		-e _start -o $@ -m $(OBJROOT)/kernel.map \
+		$(MACHINE_OBJS) $(SCREEN_OBJS) $(KERNEL_OBJS) $(OBJROOT)/long.o
+	@grep '^segment [0-9]* [a-z]* size' $(OBJROOT)/kernel.map
+	@python3 -I $(ROOT)/tools/segcheck.py $(OBJROOT)/kernel.map
 
 kernel: $(KERNEL)
 
 objects: $(KERNEL_OBJS)
 
-build/sys:
+$(OBJROOT)/sys:
 	@mkdir -p $@
 
-build/sys/%.o: sys/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | build/sys
+$(OBJROOT)/sys/%.o: sys/%.c $(GEN) $(HEADERS) $(TOOLS) build/include | $(OBJROOT)/sys
 	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Iia16 -Ibuild/gen \
-		$< build/sys/$*.i
-	$(C0) build/sys/$*.i build/sys/$*.1 build/sys/$*.2
-	$(C1) build/sys/$*.1 build/sys/$*.2 build/sys/$*.s
-	$(AS) $(MFLAG) -o $@ build/sys/$*.s
+		$< $(OBJROOT)/sys/$*.i
+	$(C0) $(OBJROOT)/sys/$*.i $(OBJROOT)/sys/$*.1 $(OBJROOT)/sys/$*.2
+	$(C1) $(OBJROOT)/sys/$*.1 $(OBJROOT)/sys/$*.2 $(OBJROOT)/sys/$*.s $(C1FLAGS)
+	$(AS) $(MFLAG) -o $@ $(OBJROOT)/sys/$*.s
 
-build/net build/netinet:
+$(OBJROOT)/net $(OBJROOT)/netinet:
 	@mkdir -p $@
 
-$(NET_OBJS): build/%.o: %.c $(GEN) $(HEADERS) $(TOOLS) build/include | \
-		build/net build/netinet
+$(NET_OBJS): $(OBJROOT)/%.o: %.c $(GEN) $(HEADERS) $(TOOLS) build/include | \
+		$(OBJROOT)/net $(OBJROOT)/netinet
 	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Iia16 -Ibuild/gen \
-		$< build/$*.i
-	$(C0) build/$*.i build/$*.1 build/$*.2
-	$(C1) build/$*.1 build/$*.2 build/$*.s
-	$(AS) $(MFLAG) -o $@ build/$*.s
+		$< $(OBJROOT)/$*.i
+	$(C0) $(OBJROOT)/$*.i $(OBJROOT)/$*.1 $(OBJROOT)/$*.2
+	$(C1) $(OBJROOT)/$*.1 $(OBJROOT)/$*.2 $(OBJROOT)/$*.s $(C1FLAGS)
+	$(AS) $(MFLAG) -o $@ $(OBJROOT)/$*.s
 
-build/gen/%.o: build/gen/%.c $(GEN) $(HEADERS) $(TOOLS) build/include
+$(OBJROOT)/gen/%.o: build/gen/%.c $(GEN) $(HEADERS) $(TOOLS) build/include
+	@mkdir -p $(OBJROOT)/gen
 	$(CPP) -P $(KDEFS) -Ibuild/include -Ih -I. -Iia16 -Ibuild/gen \
 		$< $(@:.o=.i)
 	$(C0) $(@:.o=.i) $(@:.o=.1) $(@:.o=.2)
-	$(C1) $(@:.o=.1) $(@:.o=.2) $(@:.o=.s)
+	$(C1) $(@:.o=.1) $(@:.o=.2) $(@:.o=.s) $(C1FLAGS)
 	$(AS) -o $@ $(@:.o=.s)
 
 build/include:
@@ -185,12 +215,28 @@ PARTITIONS = a:204800:0:2.11BSD b:8192:204800:swap c:245760:0:unused \
 MKDISK = dd if=/dev/zero of=$@ bs=512 count=$(DISKSECTORS) 2>/dev/null && \
 	dd if=$(ROOTFS) of=$@ conv=notrunc 2>/dev/null && \
 	$(LABEL) $@ $(PARTITIONS)
-$(ROOTFS): userland $(KERNEL)
+$(ROOTFS): userland $(KERNEL) $(ROOTPROTO)
 	python3 -I $(ROOT)/tools/mkfs211.py $@ $(ROOTBLOCKS) $(ROOTINODES) \
-		../user/proto.build
+		$(ROOTPROTO)
 
 userland:
+ifeq ($(CPU),8086)
+	$(MAKE) -C ../user CPU=8086 B=build8086 \
+		build8086/root/sbin/init build8086/root/bin/sh
+else
 	$(MAKE) -C ../user
+endif
+
+ifeq ($(CPU),8086)
+$(ROOTPROTO): ia16/proto8086 $(KERNEL) \
+		../user/build8086/root/sbin/init ../user/build8086/root/bin/sh
+	@mkdir -p $(dir $@) $(USER8086ROOT)/etc
+	python3 -I $(ROOT)/tools/mkerrlst.py \
+		$(ROOT)/usr.lib/liberrlst/errlst.c $(USER8086ROOT)/etc/syserrlst
+	sed -e 's|@R@|$(abspath $(USER8086ROOT))|g' \
+		-e 's|@KERNEL@|$(abspath $(KERNEL))|g' \
+		-e 's|@TOP@|$(abspath $(ROOT))|g' $< > $@
+endif
 
 # After |: a newer root does not replace a disk that is there.
 $(DISK): | $(ROOTFS)
@@ -251,6 +297,22 @@ test: $(KERNEL) $(ROOTFS) test.script
 		exit 1; }
 	python3 -I $(ROOT)/tools/fdcheck.py $(TESTFD)
 	@echo "boot test passed"
+
+TEST8086DISK = $(OBJROOT)/test8086.raw
+
+$(TEST8086DISK): $(ROOTFS)
+	$(MKDISK)
+
+test-8086: $(KERNEL) $(ROOTFS) ia16/prompt8086.script
+	rm -f $(TEST8086DISK)
+	$(MAKE) CPU=8086 $(TEST8086DISK)
+	python3 -I $(ROOT)/tools/run286/session.py --8086 \
+		--image $(KERNEL) --hda $(TEST8086DISK) \
+		-s ia16/prompt8086.script -t 60 -w 30 \
+		--stop-on-script
+	@echo "8086 root prompt test passed"
+
+.PHONY: kernel objects userland test-8086
 
 # The VT100 emulator (ia16/vt100.c) on the host, with a screen of the
 # host's in place of vga.c.

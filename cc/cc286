@@ -45,8 +45,17 @@ recipe=
 inputs=
 libs=
 nostd=
+c1flags=
+ldflags=
 tmp=${TMPDIR:-/tmp}/cc286.$$
 trap 'rm -f $tmp.*' 0 1 2 15
+
+if [ "${CPU8086:-0}" = 1 ]; then
+	cppflags="$cppflags -Di8086"
+	c1flags=-8086
+	asflags=-8
+	ldflags=-8086
+fi
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -59,7 +68,7 @@ while [ $# -gt 0 ]; do
 	-w)	c0flags=-w ;;
 	-O*|-g|-s|-n|-i|-X|-x)
 		;;
-	-M|-mm)	asflags=-m ;;
+	-M|-mm)	asflags="$asflags -m" ;;
 	-m)	shift; map=$1 ;;
 	-T)	shift; recipe=$1 ;;
 	-nostdlib)
@@ -91,7 +100,7 @@ for f in $inputs; do
 		else
 			s=$tmp.s
 		fi
-		$C1 $tmp.1 $tmp.2 $s || { status=1; continue; }
+		$C1 $tmp.1 $tmp.2 $s $c1flags || { status=1; continue; }
 		[ $mode = asm ] && continue
 		if [ $mode = obj ]; then
 			o=${out:-$b.o}
@@ -109,7 +118,7 @@ for f in $inputs; do
 		else
 			o=$tmp.$b.o
 		fi
-		$AS -o $o "$f" || { status=1; continue; }
+		$AS $asflags -o $o "$f" || { status=1; continue; }
 		objs="$objs $o"
 		;;
 	*)
@@ -130,4 +139,4 @@ fi
 mapopt=
 [ -n "$map" ] && mapopt="-m $map"
 [ -n "$recipe" ] && mapopt="$mapopt -T $recipe"
-exec $LD -f aout -e start -o "${out:-a.out}" $mapopt $start $objs $libs $std
+exec $LD $ldflags -f aout -e start -o "${out:-a.out}" $mapopt $start $objs $libs $std

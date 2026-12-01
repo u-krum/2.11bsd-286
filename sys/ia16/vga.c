@@ -31,6 +31,9 @@
 int	vga_mono;
 static	int crtc = CRTC_COLOR;
 static	int curstart;			/* the cursor's first scan line */
+#ifdef I8086
+static	u16 vga_seg;
+#endif
 
 static
 crtcout(reg, val)
@@ -49,8 +52,12 @@ vga_init()
 		vga_mono = 1;
 		crtc = CRTC_MONO;
 	}
+#ifdef I8086
+	vga_seg = vga_mono ? 0xb000 : 0xb800;
+#else
 	setdesc(SEL_VGA, vga_mono ? 0xb0000L : 0xb8000L,
 	    VT_CELLS * 2 - 1, ACC_KDATA);
+#endif
 	/* the first page, from its start */
 	crtcout(CR_STARTHI, 0);
 	crtcout(CR_STARTLO, 0);
@@ -74,7 +81,11 @@ vga_write(pos, buf, n)
 	int n;
 {
 	if (n > 0)
+#ifdef I8086
+		xcopy(kdsel(), (u16)buf, vga_seg, pos * 2, n * 2);
+#else
 		xcopy(kdsel(), (u16)buf, SEL_VGA, pos * 2, n * 2);
+#endif
 }
 
 /* n cells of the screen at pos to buf. */
@@ -84,7 +95,11 @@ vga_read(pos, buf, n)
 	int n;
 {
 	if (n > 0)
+#ifdef I8086
+		xcopy(vga_seg, pos * 2, kdsel(), (u16)buf, n * 2);
+#else
 		xcopy(SEL_VGA, pos * 2, kdsel(), (u16)buf, n * 2);
+#endif
 }
 
 /*
@@ -95,14 +110,22 @@ vga_move(from, to, n)
 	int from, to, n;
 {
 	if (n > 0)
+#ifdef I8086
+		xcopy(vga_seg, from * 2, vga_seg, to * 2, n * 2);
+#else
 		xcopy(SEL_VGA, from * 2, SEL_VGA, to * 2, n * 2);
+#endif
 }
 
 vga_fill(pos, cell, n)
 	int pos, cell, n;
 {
 	if (n > 0)
+#ifdef I8086
+		xfill(vga_seg, pos * 2, cell, n);
+#else
 		xfill(SEL_VGA, pos * 2, cell, n);
+#endif
 }
 
 /* The hardware cursor at pos, shown or not. */

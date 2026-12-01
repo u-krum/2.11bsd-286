@@ -498,6 +498,19 @@ struct op *o;
 	return (o->kind == OP_IMM);
 }
 
+static void cpuneed(level, name)
+int level;
+char *name;
+{
+	char msg[96];
+
+	if (cpulevel < level) {
+		sprintf(msg, "%s requires an %s CPU", name,
+		    level == 2 ? "80286" : "80186");
+		bad(msg);
+	}
+}
+
 static int iss(o)
 struct op *o;
 {
@@ -744,6 +757,20 @@ int n;
 		return;
 	}
 	if (n == 2 && isi(b)) {
+		if (!b->e.sym && cpulevel == 0) {
+			int k;
+
+			if (b->e.val < 0 || b->e.val > 255) {
+				bad("shift count out of range");
+				return;
+			}
+			for (k = 0; k < b->e.val; k++) {
+				outb(s == 8 ? 0xd0 : 0xd1);
+				modrm(a, digit);
+			}
+			return;
+		}
+		cpuneed(1, "immediate shift");
 		outb(s == 8 ? 0xc0 : 0xc1);
 		modrm(a, digit);
 		emitimm(b, 8);
@@ -766,6 +793,7 @@ int n;
 		n = 3;
 	}
 	if (n == 3 && isr16(a) && rm(b) && isi(c)) {
+		cpuneed(1, "three-operand imul");
 		if (!c->e.sym && fits8(signed16(c->e.val))) {
 			outb(0x6b);
 			modrm(b, a->reg);
@@ -806,6 +834,12 @@ int n;
 		return;
 	}
 	if (isi(a)) {
+		if (cpulevel == 0) {
+			outb(0xb8);
+			emitimm(a, 16);
+			outb(0x50);
+			return;
+		}
 		if (!a->e.sym && fits8(signed16(a->e.val))) {
 			outb(0x6a);
 			outb(a->e.val & 0xff);
@@ -1205,6 +1239,11 @@ char *args;
 		}
 	for (i = 0; simpletab[i].name; i++)
 		if (strcmp(mnem, simpletab[i].name) == 0) {
+			if (!strcmp(mnem, "pusha") || !strcmp(mnem, "popa") ||
+			    !strcmp(mnem, "leave"))
+				cpuneed(1, mnem);
+			else if (!strcmp(mnem, "clts"))
+				cpuneed(2, mnem);
 			if (n)
 				bad("this instruction takes no operands");
 			if (simpletab[i].opc > 0xff)
@@ -1214,6 +1253,7 @@ char *args;
 		}
 	for (i = 0; systab[i].name; i++)
 		if (strcmp(mnem, systab[i].name) == 0) {
+			cpuneed(2, mnem);
 			if (n != 1) {
 				bad("one operand needed");
 				return (here() - start);
@@ -1320,6 +1360,7 @@ char *args;
 			emitimm(&a, 8);
 		}
 	} else if (!strcmp(mnem, "enter")) {
+		cpuneed(1, mnem);
 		if (n != 2 || !isi(&a) || !isi(&b))
 			bad("enter needs two numbers");
 		else {
@@ -1328,6 +1369,7 @@ char *args;
 			emitimm(&b, 8);
 		}
 	} else if (!strcmp(mnem, "bound")) {
+		cpuneed(1, mnem);
 		if (n != 2 || !isr16(&a) || !ism(&b))
 			bad("bad bound");
 		else {
@@ -1335,6 +1377,7 @@ char *args;
 			modrm(&b, a.reg);
 		}
 	} else if (!strcmp(mnem, "arpl")) {
+		cpuneed(2, mnem);
 		if (n != 2 || !rm(&a) || !isr16(&b))
 			bad("bad arpl");
 		else {
@@ -1342,6 +1385,7 @@ char *args;
 			modrm(&a, b.reg);
 		}
 	} else if (!strcmp(mnem, "lar") || !strcmp(mnem, "lsl")) {
+		cpuneed(2, mnem);
 		if (n != 2 || !isr16(&a) || !rm(&b))
 			bad("bad lar/lsl");
 		else {

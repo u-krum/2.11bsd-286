@@ -51,7 +51,7 @@ import run286  # noqa: E402
 
 
 def qemu_cmd(img, hda, fdb, debug, net=False, forwards=(), pcap=None,
-             screen=None):
+             screen=None, cpu8086=False):
     """screen is None for a machine with no display adapter, or the
     -display its VGA is shown with, "window" being QEMU's own choice."""
     if screen is None:
@@ -63,8 +63,8 @@ def qemu_cmd(img, hda, fdb, debug, net=False, forwards=(), pcap=None,
         if screen != "none":
             shown += ["-monitor", "vc"]
     cmd = ["qemu-system-i386", "-nodefaults"] + shown + [
-            # 16MB, all a 286 can address
-            "-machine", "pc", "-m", "16", "-fda", img, "-boot", "a",
+            "-machine", "pc", "-m", "1" if cpu8086 else "16",
+            "-fda", img, "-boot", "a",
             "-no-reboot", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x01",
             "-debugcon", "file:" + debug,
             "-drive", "file=%s,format=raw,if=ide" % os.path.abspath(hda)]
@@ -155,7 +155,7 @@ class Console:
             self.pump(0)
 
 
-def scripted(cmd, steps, total, step_timeout, calls={}):
+def scripted(cmd, steps, total, step_timeout, calls={}, stop_on_script=False):
     deadline = time.time() + total
     p = subprocess.Popen(cmd + ["-serial", "stdio"], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -181,6 +181,8 @@ def scripted(cmd, steps, total, step_timeout, calls={}):
                 status = 1
                 break
         if status == 0:
+            if stop_on_script:
+                return 0
             # the script has run: let the system finish, halting
             while time.time() < deadline and p.poll() is None:
                 if not con.pump(0.2):
@@ -225,6 +227,10 @@ def main():
     ap.add_argument("--hostfwd", action="append", default=[],
                     help="tcp::2323-:23, a host port to one of its own")
     ap.add_argument("--pcap", help="write the packets to this file")
+    ap.add_argument("--8086", dest="cpu8086", action="store_true",
+                    help="use the 8086 real-mode loader in 1MB RAM")
+    ap.add_argument("--stop-on-script", action="store_true",
+                    help="stop successfully after the script finishes")
     a = ap.parse_args()
     if a.i == bool(a.s):
         ap.error("one of -i and -s")
@@ -233,12 +239,12 @@ def main():
     try:
         serial = bool(a.s) or a.serial
         img = run286.build_image(os.path.abspath(a.image), work,
-                                 serial=serial)
+                                 serial=serial, cpu8086=a.cpu8086)
         debug = os.path.abspath(a.debug) if a.debug else \
             os.path.join(work, "debug.txt")
         cmd = qemu_cmd(img, a.hda, a.fdb, debug, a.net or bool(a.hostfwd),
                        a.hostfwd, a.pcap,
-                       None if serial else a.display)
+                       None if serial else a.display, a.cpu8086)
         if a.i and serial:
             print("session: Ctrl-A x leaves QEMU", file=sys.stderr)
             return subprocess.call(cmd + ["-serial", "mon:stdio"])
@@ -246,7 +252,8 @@ def main():
             # 2*code+1 from isa-debug-exit, as in scripted()
             rc = subprocess.call(cmd)
             return rc >> 1 if rc % 2 else rc
-        return scripted(cmd, parse(a.s), a.t, a.w)
+        return scripted(cmd, parse(a.s), a.t, a.w,
+                        stop_on_script=a.stop_on_script)
     finally:
         if not a.k:
             shutil.rmtree(work, ignore_errors=True)

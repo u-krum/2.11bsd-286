@@ -25,8 +25,13 @@ B = build
 # Everything is rebuilt when the compiler or any header changes.
 DRIVER = $(ROOT)/cc/cc286 $(ROOT)/cc/cpp/cpp $(ROOT)/cc/c0/c0 \
 	$(ROOT)/cc/c1/c1 $(ROOT)/cc/as/as $(ROOT)/cc/ld/ld
+ifeq ($(CPU),8086)
+CC = CPU8086=1 LIB286=$(abspath $(B)) $(TOP)/cc/cc286
+AS = $(ROOT)/cc/as/as -8
+else
 CC = LIB286=$(abspath $(B)) $(TOP)/cc/cc286
 AS = $(ROOT)/cc/as/as
+endif
 AR = ar
 INC = $(B)/include
 LIBC = $(B)/lib/libc.a

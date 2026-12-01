@@ -60,6 +60,9 @@ make -C cc          # cpp, c0, c1, as, ld
 make -C cc test     # every test
 make -C sys test    # build the kernel, libc, the userland and a root disk,
                     # and boot it through a scripted session
+make -C sys CPU=8086 test-8086
+                    # build a real-mode 8086 kernel and minimal root; assert
+                    # that init reaches the single-user root prompt
 make -C sys nettest # boot it with a network card and test that
 make -C sys unziptest # unzip(1) on the host and in the system
 make -C sys fetchtest # fetch(1) copies files from GitHub: needs the Internet
@@ -112,6 +115,23 @@ sys install-kernel` puts the new one there; the rest of the disk is kept.
 filters, the editor, tar and find, an fsck of the root afterwards, an
 interrupt from the keyboard, then multi-user, a login, and halt. Every
 answer the script waits for must come.
+
+## 8086 first milestone
+
+`CPU=8086` is a separate real-mode build. It keeps the generic 2.11BSD
+kernel and the existing 16-bit object format, but uses 8086-only code,
+real-mode IVT interrupts, paragraph-based process segments and a real-mode
+boot loader. The 8086 root contains only `/sbin/init` and `/bin/sh` for this
+milestone; networking, kernel message logging, multi-user operation and
+multi-segment user programs are intentionally omitted. Real mode has no
+286 privilege or hardware bounds checks.
+
+The own assembler's `-8` mode rejects 80186/286 instructions and expands
+immediate pushes and shifts which the C compiler emits. The linker generates
+8086-valid cross-segment stubs and assigns the kernel's fixed physical
+paragraphs. QEMU does not provide an actual 8086 CPU model, so the scripted
+boot uses 1MB real mode while the assembler and final link provide the
+instruction-level 8086 check.
 
 The tests that need the PDP-11 (cpp's, and regenerating
 `cc/tests286/expect`) need the reference system set up as

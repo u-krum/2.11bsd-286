@@ -20,4 +20,5 @@ cc/c0/pdp11/
 # build products of the kernel and of the boot test's programs
 sys/build/
 user/build/
+user/build8086/
 user/proto.build

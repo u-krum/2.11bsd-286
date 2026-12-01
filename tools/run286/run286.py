@@ -133,13 +133,20 @@ def assemble_bin(asm, source, output):
         run(["nasm", "-f", "bin", "-o", output, source])
 
 
-def build_image(image, work, asm=None, serial=False):
+def build_image(image, work, asm=None, serial=False, cpu8086=False):
     """A boot floppy for a B286EXE image; serial says the kernel's console
     is the first serial port, rather than the screen and keyboard."""
     boot_bin = os.path.join(work, "imageboot.bin")
     loader_bin = os.path.join(work, "imageload.bin")
-    assemble_bin(asm, os.path.join(HERE, "imageboot.asm"), boot_bin)
-    assemble_bin(asm, os.path.join(HERE, "imageload.asm"), loader_bin)
+    if cpu8086:
+        mach = os.path.normpath(os.path.join(HERE, "..", "..", "sys", "ia16"))
+        bootsrc = os.path.join(mach, "imageboot8086.asm")
+        loadersrc = os.path.join(mach, "imageload8086.asm")
+    else:
+        bootsrc = os.path.join(HERE, "imageboot.asm")
+        loadersrc = os.path.join(HERE, "imageload.asm")
+    assemble_bin(asm, bootsrc, boot_bin)
+    assemble_bin(asm, loadersrc, loader_bin)
     boot = bytearray(open(boot_bin, "rb").read())
     loader = sectors(open(loader_bin, "rb").read())
     payload = sectors(open(image, "rb").read())

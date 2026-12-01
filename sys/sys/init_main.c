@@ -230,7 +230,9 @@ main()
 	u.u_rdir = NULL;
 
 #ifdef INET
-#ifdef i286
+#ifdef I8086
+	netoff = 1;
+#elif defined(i286)
 	netattach();		/* it is in this kernel (netglue.c) */
 #else
 	if (netoff = netinit())

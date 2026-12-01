@@ -1,0 +1,29 @@
+/		d 755 0 0
+/bin		d 755 3 20
+/sbin		d 755 3 20
+/etc		d 755 0 0
+/dev		d 755 0 0
+/tmp		d 1777 0 0
+/var		d 755 0 0
+/var/run	d 755 0 0
+/dev/console	c 622 0 0 0 0
+/dev/tty	c 666 0 0 2 0
+/dev/mem	c 640 0 2 1 0
+/dev/kmem	c 640 0 2 1 1
+/dev/null	c 666 0 0 1 2
+/dev/klog	c 600 0 0 5 0
+/dev/stdin	c 666 0 0 6 0
+/dev/stdout	c 666 0 0 6 1
+/dev/stderr	c 666 0 0 6 2
+/dev/hd0a	b 640 0 5 1 0
+/dev/hd0b	b 640 0 5 1 1
+/dev/rhd0a	c 640 0 5 3 0
+/dev/rhd0b	c 640 0 5 3 1
+/unix		f 644 0 0 @KERNEL@
+/etc/passwd	f 644 0 0 @TOP@/etc/passwd
+/etc/group	f 644 0 0 @TOP@/etc/group
+/etc/ttys	f 644 0 0 @TOP@/etc/ttys
+/etc/syserrlst	f 644 0 0 @R@/etc/syserrlst
+/var/run/utmp	f 644 0 0 /dev/null
+/sbin/init	f 700 0 0 @R@/sbin/init
+/bin/sh		f 755 3 20 @R@/bin/sh

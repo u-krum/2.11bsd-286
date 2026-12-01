@@ -22,6 +22,8 @@ int pass;
 int emitting;
 long orgbase;
 int binmode;
+int cpulevel = 2;
+int forcecpu8086;
 int msicall;
 int errors;
 char *filename;
@@ -1489,9 +1491,16 @@ char *line, *rest;
 		getword(p, w);
 		if (strcmp(m, "bits") == 0 && strcmp(w, "16") != 0)
 			error("only bits 16 is supported");
-		if (strcmp(m, "cpu") == 0 && strcmp(w, "286") != 0 &&
-		    strcmp(w, "8086") != 0 && strcmp(w, "186") != 0)
-			error("cpu must be 286");
+		if (strcmp(m, "cpu") == 0 && !forcecpu8086) {
+			if (strcmp(w, "8086") == 0)
+				cpulevel = 0;
+			else if (strcmp(w, "186") == 0)
+				cpulevel = 1;
+			else if (strcmp(w, "286") == 0)
+				cpulevel = 2;
+			else
+				error("cpu must be 8086, 186 or 286");
+		}
 		return;
 	}
 	if (strcmp(m, "db") == 0 || strcmp(m, "dw") == 0 ||
@@ -1678,7 +1687,7 @@ static void dumpsections()
 
 static void usage()
 {
-	fprintf(stderr, "usage: as [-m] [-f obj|bin] [-o out] [-D name=value] file.s\n");
+	fprintf(stderr, "usage: as [-8] [-m] [-f obj|bin] [-o out] [-D name=value] file.s\n");
 	exit(2);
 }
 
@@ -1694,7 +1703,10 @@ char **argv;
 	infile = NULL;
 	outname = NULL;
 	for (i = 1; i < argc; i++) {
-		if (strcmp(argv[i], "-o") == 0 && i + 1 < argc)
+		if (strcmp(argv[i], "-8") == 0) {
+			forcecpu8086 = 1;
+			cpulevel = 0;
+		} else if (strcmp(argv[i], "-o") == 0 && i + 1 < argc)
 			outname = argv[++i];
 		else if (strcmp(argv[i], "-m") == 0)
 			msicall = 1;

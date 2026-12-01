@@ -1666,7 +1666,7 @@ cr42:
 
 %n,c
 	F
-	imul	R,R,A2
+	W2
 
 %n,aw
 	F

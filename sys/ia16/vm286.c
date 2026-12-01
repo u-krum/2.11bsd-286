@@ -41,6 +41,10 @@
 
 /* The click address of the u area now in the data segment. */
 memaddr	ucur;
+#ifdef I8086
+extern u16 user_cs[NCSEG];
+extern u16 user_ds;
+#endif
 
 /* What of the u area is copied besides the live stack. */
 #define	UFIXED	(U_XCALL + U_XCALLSIZE)
@@ -48,6 +52,101 @@ memaddr	ucur;
 /* ------------------------------------------------------------ windows */
 
 /* Kernel data to and from physical memory; n is less than 64K. */
+#ifdef I8086
+static
+physcopy(buf, pa, n, out)
+	caddr_t buf;
+	long pa;
+	u_int n;
+	int out;
+{
+	u_int done, off, chunk;
+
+	done = 0;
+	while (done < n) {
+		off = (u_int)(pa & 15L);
+		chunk = n - done;
+		if (off && chunk > 0x10000L - off)
+			chunk = (u_int)(0x10000L - off);
+		if (out)
+			xcopy(kdsel(), (u16)(buf + done), (u16)(pa >> 4),
+			    off, chunk);
+		else
+			xcopy((u16)(pa >> 4), off, kdsel(),
+			    (u16)(buf + done), chunk);
+		pa += chunk;
+		done += chunk;
+	}
+}
+
+kcopyout(from, pa, n)
+	caddr_t from;
+	long pa;
+	u_int n;
+{
+	physcopy(from, pa, n, 1);
+}
+
+kcopyin(pa, to, n)
+	long pa;
+	caddr_t to;
+	u_int n;
+{
+	physcopy(to, pa, n, 0);
+}
+
+dkcopyout(from, pa, n)
+	caddr_t from;
+	long pa;
+	u_int n;
+{
+	physcopy(from, pa, n, 1);
+}
+
+dkcopyin(pa, to, n)
+	long pa;
+	caddr_t to;
+	u_int n;
+{
+	physcopy(to, pa, n, 0);
+}
+
+copy(src, dst, count)
+	memaddr src, dst;
+	u_int count;
+{
+	register u_int n;
+	long spa, dpa;
+
+	while (count) {
+		n = count > 512 ? 512 : count;
+		spa = ctob((long)src);
+		dpa = ctob((long)dst);
+		xcopy((u16)(spa >> 4), (u16)(spa & 15L),
+		    (u16)(dpa >> 4), (u16)(dpa & 15L), (u16)ctob(n));
+		src += n;
+		dst += n;
+		count -= n;
+	}
+}
+
+clear(addr, count)
+	memaddr addr;
+	u_int count;
+{
+	register u_int n;
+
+	while (count) {
+		long pa;
+
+		n = count > 512 ? 512 : count;
+		pa = ctob((long)addr);
+		xzero((u16)(pa >> 4), (u16)(pa & 15L), (u16)ctob(n));
+		addr += n;
+		count -= n;
+	}
+}
+#else
 kcopyout(from, pa, n)
 	caddr_t from;
 	long pa;
@@ -130,6 +229,7 @@ clear(addr, count)
 		count -= n;
 	}
 }
+#endif
 
 /* ------------------------------------------------ the running process */
 
@@ -152,7 +252,11 @@ copyin(from, to, len)
 	if (uspan(from, len) || u.u_segd[USEG_DATA].sd_access == 0)
 		return (EFAULT);
 	if (len)
+#ifdef I8086
+		xcopy(user_ds, (u16)from, kdsel(), (u16)to, len);
+#else
 		xcopy(SEL_UDATA, (u16)from, kdsel(), (u16)to, len);
+#endif
 	return (0);
 }
 
@@ -163,7 +267,11 @@ copyout(from, to, len)
 	if (uspan(to, len) || u.u_segd[USEG_DATA].sd_access == 0)
 		return (EFAULT);
 	if (len)
+#ifdef I8086
+		xcopy(kdsel(), (u16)from, user_ds, (u16)to, len);
+#else
 		xcopy(kdsel(), (u16)from, SEL_UDATA, (u16)to, len);
+#endif
 	return (0);
 }
 
@@ -192,7 +300,11 @@ copyiin(from, to, len)
 	if (ispan(from, len))
 		return (EFAULT);
 	if (len)
+#ifdef I8086
+		xcopy(user_cs[u.u_uiseg], (u16)from, kdsel(), (u16)to, len);
+#else
 		xcopy(SEL_UIDATA, (u16)from, kdsel(), (u16)to, len);
+#endif
 	return (0);
 }
 
@@ -203,7 +315,11 @@ copyiout(from, to, len)
 	if (ispan(to, len))
 		return (EFAULT);
 	if (len)
+#ifdef I8086
+		xcopy(kdsel(), (u16)from, user_cs[u.u_uiseg], (u16)to, len);
+#else
 		xcopy(kdsel(), (u16)from, SEL_UIDATA, (u16)to, len);
+#endif
 	return (0);
 }
 

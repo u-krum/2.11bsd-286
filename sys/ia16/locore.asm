@@ -6,7 +6,11 @@
 ; every trap gate names. The C calling convention is docs/ABI.md's: the
 ; arguments at [sp+2] on entry, ax (and dx) the result, si, di and bp kept.
 
+#ifdef I8086
+	cpu	8086
+#else
 	cpu	286
+#endif
 	bits	16
 
 USIZE_BYTES	equ	5120		; USIZE clicks (machparam.h)
@@ -22,8 +26,8 @@ LOADER_GDT	equ	0x08		; the loader's alias of its own GDT
 	global	_start
 	extern	_bsd_main
 
-; The loader enters here in protected mode with interrupts off, DS, ES and
-; SS the data segment, and BX:DL the data segment's physical base.
+; The loader enters with interrupts off, DS, ES and SS the data segment,
+; and BX:DL the data segment's physical base.
 _start:
 	cli
 	cld
@@ -40,6 +44,21 @@ _start:
 	; icode at user address 0 (init_main.c): go there in ring 3, as
 	; pdp/mch_start.s's rtt to user mode at 0.
 	cli
+#ifdef I8086
+	mov	ax,[_user_ds]
+	mov	ss,ax
+	xor	ax,ax
+	mov	sp,ax			; the top of its 64K
+	mov	ax,0x0200
+	push	ax			; flags: interrupts on
+	mov	ax,[_user_cs]
+	push	ax			; cs
+	xor	ax,ax
+	push	ax			; ip
+	mov	ax,[_user_ds]
+	mov	ds,ax
+	mov	es,ax
+#else
 	push	word USEL_DATA		; ss
 	push	word 0			; sp: the top of its 64K
 	push	word 0x0200		; flags: interrupts on
@@ -48,6 +67,7 @@ _start:
 	mov	ax,USEL_DATA
 	mov	ds,ax
 	mov	es,ax
+#endif
 	iret
 .again:
 	mov	ax,seg _u
@@ -61,6 +81,156 @@ _start:
 	jmp	_cpu_halt
 
 ; ---------------------------------------------------------------- traps
+#ifdef I8086
+
+%macro	REALVEC 2
+	global	%1
+%1:
+	push	ax
+	push	bx
+	mov	ax,%2
+	xor	bx,bx
+	push	ax
+	push	bx
+	jmp	isr_common
+%endmacro
+
+	REALVEC	_vec0,0
+	REALVEC	_vec1,1
+	REALVEC	_vec2,2
+	REALVEC	_vec3,3
+	REALVEC	_vec4,4
+	REALVEC	_vec5,5
+	REALVEC	_vec6,6
+	REALVEC	_vec7,7
+	REALVEC	_vec8,8
+	REALVEC	_vec9,9
+	REALVEC	_vec10,10
+	REALVEC	_vec11,11
+	REALVEC	_vec12,12
+	REALVEC	_vec13,13
+	REALVEC	_vec14,14
+	REALVEC	_vec15,15
+	REALVEC	_vec16,16
+	REALVEC	_vecirq0,0x20
+	REALVEC	_vecirq1,0x21
+	REALVEC	_vecirq2,0x22
+	REALVEC	_vecirq3,0x23
+	REALVEC	_vecirq4,0x24
+	REALVEC	_vecirq5,0x25
+	REALVEC	_vecirq6,0x26
+	REALVEC	_vecirq7,0x27
+	REALVEC	_vecirq8,0x28
+	REALVEC	_vecirq9,0x29
+	REALVEC	_vecirq10,0x2a
+	REALVEC	_vecirq11,0x2b
+	REALVEC	_vecirq12,0x2c
+	REALVEC	_vecirq13,0x2d
+	REALVEC	_vecirq14,0x2e
+	REALVEC	_vecirq15,0x2f
+	REALVEC	_vecsys,0x80
+	REALVEC	_vecbad,0xff
+
+	extern	_user_cs, _user_ds
+isr_common:
+	push	cx
+	push	dx
+	push	ds
+	push	es
+	push	si
+	push	di
+	push	bp
+	mov	dx,sp
+	mov	cx,ss
+	mov	ax,seg _u
+	mov	es,ax
+	mov	[es:_isr_oldsp],dx
+	mov	[es:_isr_oldss],cx
+	mov	ds,cx
+	mov	si,dx
+	mov	di,_isr_save
+	mov	cx,14
+	cld
+	rep	movsw
+	mov	ax,seg _u
+	mov	ds,ax
+	mov	es,ax
+	mov	ax,[_isr_oldsp]
+	add	ax,28
+	mov	[_isr_usersp],ax
+	mov	ax,[_isr_oldss]
+	mov	[_isr_userss],ax
+	mov	ax,[_isr_save+24]
+	cmp	ax,[_user_cs]
+	je	.user_stack
+	cmp	ax,[_user_cs+2]
+	je	.user_stack
+	cmp	ax,[_user_cs+4]
+	je	.user_stack
+	cmp	ax,[_user_cs+6]
+	je	.user_stack
+	jmp	.kernel_stack
+.user_stack:
+	mov	ax,ds
+	mov	ss,ax
+	mov	sp,_kstack_top
+	jmp	.build_frame
+.kernel_stack:
+	mov	ss,[_isr_userss]
+	mov	sp,[_isr_oldsp]
+	add	sp,28
+.build_frame:
+	push	word [_isr_userss]
+	push	word [_isr_usersp]
+	push	word [_isr_save+26]
+	push	word [_isr_save+24]
+	push	word [_isr_save+22]
+	push	word [_isr_save+14]
+	push	word [_isr_save+16]
+	push	word [_isr_save+20]
+	push	word [_isr_save+18]
+	push	word [_isr_save+12]
+	push	word [_isr_save+10]
+	push	word [_isr_save+8]
+	push	word [_isr_save+6]
+	push	word [_isr_save+4]
+	push	word [_isr_save+2]
+	push	word [_isr_save]
+	extern	_trap
+	mov	ax,sp
+	push	ax
+	call	_trap
+	add	sp,2
+	; Rebuild the interrupt return on the stack that was interrupted.
+	mov	bx,sp
+	mov	di,[bx+30]
+	mov	ax,[bx+28]
+	mov	ss,di
+	mov	sp,ax
+	push	word [bx+26]
+	push	word [bx+24]
+	push	word [bx+22]
+	push	word [bx+16]
+	push	word [bx+14]
+	push	word [bx+12]
+	push	word [bx+10]
+	push	word [bx+8]
+	push	word [bx+6]
+	push	word [bx+4]
+	push	word [bx+2]
+	push	word [bx]
+isr_iret:
+	pop	bp
+	pop	di
+	pop	si
+	pop	es
+	pop	ds
+	pop	dx
+	pop	cx
+	pop	bx
+	pop	ax
+	iret
+#else
 ;
 ; Every vector pushes an error code (0 where the processor pushes none)
 ; and its number, and joins isr_common, which saves the registers below
@@ -206,6 +376,7 @@ isr_common:
 	pop	ax
 	add	sp,4
 	iret
+#endif
 
 ; ---------------------------------------------------------------- labels
 ;
@@ -394,6 +565,7 @@ _xzero:
 
 ; ---------------------------------------------------------------- tables
 ;
+#ifndef I8086
 ; lgdt(p), lidt(p): load the 6-byte pseudo-descriptor at p. sgdt(p).
 ; ltr(sel). kdsel(): the kernel's data selector.
 
@@ -438,6 +610,36 @@ _reload:
 	push	cs
 	push	ax
 	retf
+#endif
+
+#ifdef I8086
+; The real-mode kernel's data paragraph, and direct IVT installation.
+	global	_kdsel, _code_seg, _ivset
+_kdsel:
+	mov	ax,seg _u
+	ret
+
+_code_seg:
+	mov	ax,cs
+	ret
+
+_ivset:
+	push	bp
+	mov	bp,sp
+	push	ds
+	mov	bx,[bp+4]
+	shl	bx,1
+	shl	bx,1
+	xor	ax,ax
+	mov	ds,ax
+	mov	ax,[bp+6]
+	mov	[bx],ax
+	mov	ax,[bp+8]
+	mov	[bx+2],ax
+	pop	ds
+	pop	bp
+	ret
+#endif
 
 ; ---------------------------------------------------------------- ports
 
@@ -503,6 +705,9 @@ __spl0:
 	pushf
 	pop	ax
 	sti
+#ifdef I8086
+	ret
+#else
 	cmp	word [_netisr],0	; the network's software interrupt
 	jne	.net
 	ret
@@ -511,6 +716,7 @@ __spl0:
 	call	_netsoft
 	pop	ax
 	ret
+#endif
 
 _splx:
 	mov	bx,sp
@@ -521,7 +727,11 @@ _splx:
 	jne	.soft
 	ret
 .soft:
+#ifdef I8086
+	ret
+#else
 	jmp	_netsoft		; it returns to our caller
+#endif
 .off:
 	cli
 	ret
@@ -613,6 +823,20 @@ _kdata_lo:
 	dw	0
 _kdata_hi:
 	dw	0
+
+#ifdef I8086
+	global	_isr_save
+_isr_oldsp:
+	dw	0
+_isr_oldss:
+	dw	0
+_isr_usersp:
+	dw	0
+_isr_userss:
+	dw	0
+_isr_save:
+	times	28 db 0
+#endif
 
 ; ---------------------------------------------------------------- the u area
 ;

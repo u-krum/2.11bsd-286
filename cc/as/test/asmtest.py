@@ -321,6 +321,30 @@ def newer_cpu_rejections(work):
     return bad
 
 
+def cpu8086_mode(work):
+    """-8 lowers 186 conveniences and rejects later CPU instructions."""
+    src = os.path.join(work, "cpu8086.s")
+    out = os.path.join(work, "cpu8086.bin")
+    with open(src, "w") as f:
+        f.write("\tcpu\t286\n\tbits\t16\n\torg\t0\n"
+                "\tpush\tword 0x1234\n\tshl\tax,4\n\tpush\tdx\n")
+    run([AS, "-8", "-f", "bin", "-o", out, src])
+    bad = []
+    expected = b"\xb8\x34\x12\x50" + b"\xd1\xe0" * 4 + b"\x52"
+    got = open(out, "rb").read()
+    if got != expected:
+        bad.append("8086 lowering encoded %s, expected %s" %
+                   (got.hex(), expected.hex()))
+    for line in ("pusha", "leave", "imul ax,bx,3", "enter 4,0", "lgdt [bx]"):
+        with open(src, "w") as f:
+            f.write("\tcpu\t286\n\tbits\t16\n\t%s\n" % line)
+        r = subprocess.run([AS, "-8", "-f", "bin", "-o", out, src],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            bad.append("%s: accepted in 8086 mode" % line)
+    return bad
+
+
 def segment_snippets(work):
     """seg SYMBOL uses R_SEG16 in each supported immediate context."""
     bad = []
@@ -428,6 +452,7 @@ def main():
         bad = snippets(work)
         bad += segment_snippets(work)
         bad += icall_snippets(work)
+        bad += cpu8086_mode(work)
         bad += image_loaders(work)
         bad += newer_cpu_rejections(work)
         for src in (args if args else corpus(work)):

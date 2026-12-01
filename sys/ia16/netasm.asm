@@ -1,7 +1,11 @@
 ; netasm.asm - the network's assembly: byte order, and the Internet
 ; checksum's inner loop (pdp/net_xxx.s and in_cksum.c's). In code segment 0.
 
+#ifdef I8086
+	cpu	8086
+#else
 	cpu	286
+#endif
 	bits	16
 	section	.text
 

@@ -26,11 +26,19 @@
 #include "machine.h"
 
 size_t	physmem;		/* clicks of core, to the top of the highest */
+#ifdef I8086
+int	cputype = 8086;
+#else
 int	cputype = 286;
+#endif
 dev_t	bootdev = NODEV;
 caddr_t	bootcsr;
 int	boothowto = RB_DFLTROOT;
+#ifdef I8086
+char	version[] = "2.11BSD for the 8086/8088 (real mode development)\n";
+#else
 char	version[] = "2.11BSD for the 80286 (development)\n";
+#endif
 char	regloc[] = { R0, R1, R2, R3, R4, R5, R6, R7, RPS };
 
 /*
@@ -74,11 +82,23 @@ startup()
 {
 	memaddr lowclick;
 	register int i;
+#ifndef I8086
 	long ext, top;
+#endif
 
 	printf("\n%s", version);
 
 	/* past the 64K the data segment's descriptor reaches */
+#ifdef I8086
+	lowclick = 0x60000L >> 6;
+	mfree(coremap, (size_t)(KERNCLICK - LOWBOT), (memaddr)LOWBOT);
+	mfree(coremap, (size_t)(LOWTOP - lowclick), lowclick);
+	maxmem = (KERNCLICK - LOWBOT) + (LOWTOP - lowclick);
+	physmem = LOWTOP;
+	clear((memaddr)LOWBOT, (u_int)(KERNCLICK - LOWBOT));
+	clear(lowclick, (u_int)(LOWTOP - lowclick));
+	printf("mem: %D KB conventional\n", (long)maxmem / 16);
+#else
 	lowclick = (memaddr)((kvtophys((caddr_t)0) + 0x10000L + 63) >> 6);
 	lowclick = coreround(lowclick);
 	mfree(coremap, (size_t)(KERNCLICK - LOWBOT), (memaddr)LOWBOT);
@@ -100,7 +120,7 @@ startup()
 	clear(lowclick, (u_int)(LOWTOP - lowclick));
 	printf("mem: %D KB conventional, %D KB extended\n",
 	    ((KERNCLICK - LOWBOT) + (LOWTOP - lowclick)) / 16, ext);
-
+#endif
 	if (ata_init())
 		printf("hd0: IDE disk, %D sectors\n", ata_size());
 

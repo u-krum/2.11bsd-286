@@ -25,6 +25,23 @@
 #include "if_nereg.h"
 #include "../net/netisr.h"
 #endif
+#ifdef I8086
+extern u16 user_cs[NCSEG];
+extern u16 user_ds;
+
+static
+usercs(cs)
+	u_int cs;
+{
+	register int n;
+
+	for (n = 0; n < NCSEG; n++)
+		if (cs == user_cs[n] &&
+		    u.u_segd[USEG_CSEG(n)].sd_access)
+			return (1);
+	return (0);
+}
+#endif
 
 /*
  * The "ps" hardclock() and the rest test with USERMODE() and BASEPRI():
@@ -37,7 +54,11 @@ psword(frame)
 	register int ps;
 
 	ps = frame[RFL] & ~PSL_CURMOD;
+#ifdef I8086
+	if (usercs((u_int)frame[RCS]))
+#else
 	if ((frame[RCS] & 3) == 3)
+#endif
 		ps |= PSL_CURMOD;
 	return (ps);
 }
@@ -52,16 +73,27 @@ csegof(cs)
 {
 	register int n;
 
+#ifdef I8086
+	for (n = 0; n < NCSEG; n++)
+		if (cs == user_cs[n] &&
+		    u.u_segd[USEG_CSEG(n)].sd_access)
+			return (n);
+#else
 	for (n = 1; n < NCSEG; n++)
 		if (cs == USEL_CSEG(n) && u.u_segd[USEG_CSEG(n)].sd_access)
 			return (n);
+#endif
 	return (0);
 }
 
 /* exec starts the new image in code segment 0 */
 execcs()
 {
+#ifdef I8086
+	u.u_ar0[RCS] = user_cs[0];
+#else
 	u.u_ar0[RCS] = USEL_CODE;
+#endif
 }
 
 /*
@@ -77,10 +109,17 @@ userframe(frame)
 	register int n;
 
 	n = csegof((u_int)frame[RCS]);
+#ifdef I8086
+	frame[RCS] = user_cs[n];
+	frame[RSS] = user_ds;
+	frame[RDS] = user_ds;
+	frame[RES] = user_ds;
+#else
 	frame[RCS] = USEL_CSEG(n);
 	frame[RSS] = USEL_DATA;
 	frame[RDS] = USEL_DATA;
 	frame[RES] = USEL_DATA;
+#endif
 	frame[RFL] = (frame[RFL] | PSL_USERSET) & ~(PSL_IOPL|PSL_NT);
 }
 
@@ -145,7 +184,11 @@ exception(vec, frame)
 	register int i;
 	time_t syst;
 
+#ifdef I8086
+	if (!usercs((u_int)frame[RCS])) {
+#else
 	if ((frame[RCS] & 3) != 3) {
+#endif
 		printf("\nkernel trap: %s (vector %d), error %x\n",
 		    vec < 17 ? excname[vec] : "unknown", vec, frame[FRAME_ERROR]);
 		printf("cs:ip %x:%x flags %x  ax %x bx %x cx %x dx %x\n",
@@ -279,7 +322,7 @@ intr(line, frame)
 	default:
 		break;
 	}
-#ifdef INET
+#if defined(INET) && !defined(I8086)
 	/* the network's software interrupt, if this one may be interrupted */
 	if (netisr && (frame[RFL] & PSL_I))
 		netsoft();

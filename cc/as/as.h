@@ -78,6 +78,7 @@ extern int pass;		/* 0.. layout passes, -1 the emitting pass */
 extern int emitting;
 extern long orgbase;
 extern int binmode;
+extern int cpulevel;		/* 0: 8086, 1: 186, 2: 286 */
 extern int msicall;		/* -m: calls through a pointer go by ___icall */
 extern int errors;
 extern char *filename;

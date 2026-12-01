@@ -330,7 +330,11 @@ putchar(c, flags, tp)
 		splx(s);
 	}
 	if ((flags & TOLOG) && c != '\0' && c != '\r' && c != 0177)
+#ifndef I8086
 		logwrt(&c, 1, logMSG);
+#else
+		;
+#endif
 	if ((flags & TOCONS) && c != '\0')
 		cnputc(c);
 }

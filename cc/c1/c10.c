@@ -27,6 +27,8 @@ char	notrel[] = {	NEQUAL, EQUAL, GREAT, GREATEQ, LESS,
 			LESSEQ, GREATP, GREATQP, LESSP, LESSEQP
 };
 
+int	cpu8086;
+
 struct tconst czero = { CON, INT, 0};
 struct tconst cone  = { CON, INT, 1};
 
@@ -43,6 +45,7 @@ char	*argv[];
 {
 	char	buf1[BUFSIZ],
 		buf2[BUFSIZ];
+	int	i;
 
 	if (argc<4) {
 		error("Arg count");
@@ -57,10 +60,13 @@ char	*argv[];
 		error("Can't create %s", argv[3]);
 		exit(1);
 	}
+	for (i = 4; i < argc; i++)
+		if (strcmp(argv[i], "-8086") == 0)
+			cpu8086 = 1;
 	setbuf(stdout,buf2);	/* sbrk problems */
 	funcbase = curbase = coremax = sbrk(0);
-	/* nasm, 286 code only, 16-bit */
-	printf("cpu\t286\nbits\t16\n");
+	/* nasm, 16-bit x86 code */
+	printf("cpu\t%s\nbits\t16\n", cpu8086 ? "8086" : "286");
 	section('t');
 	getree();
 	/*

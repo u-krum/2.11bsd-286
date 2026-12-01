@@ -37,6 +37,7 @@
 #define FARENTRY 6	/* bytes in a far entry (buildstubs) */
 #define FARCOMMON 110	/* and in the routine a segment's entries share */
 #define THUNK	11	/* and in a thunk */
+#define MAXSTUB	128
 
 #define S_ALLOC	1
 #define S_EXEC	2
@@ -156,6 +157,10 @@ static char *reloclog;
 static char *format = "image";
 static long loadbase;
 static long selectorbase = -1;
+static int realmode;
+static int farcommonbytes = FARCOMMON;
+static int farentrybytes = FARENTRY;
+static int thunkbytes = THUNK;
 static struct xfunc *xfuncs;
 static int nxfunc;
 static struct xthunk *xthunks;
@@ -838,7 +843,7 @@ int align;
 	struct dseg *s;
 	long at, old;
 	int pad;
-	static unsigned char zeros[FARCOMMON];
+	static unsigned char zeros[MAXSTUB];
 	unsigned char fillbuf[16];
 
 	s = &segs[seg];
@@ -856,7 +861,7 @@ int align;
 	tailput(seg, old, fillbuf, pad);
 	if (p == NULL)
 		p = zeros;
-	if (n > FARCOMMON) {
+	if (n > MAXSTUB) {
 		error("internal stub is too large");
 		exit(1);
 	}
@@ -1148,6 +1153,8 @@ unsigned addr;
 static long segvalue(seg)
 int seg;
 {
+	if (realmode)
+		return (segs[seg].load >> 4);
 	if (selectorbase >= 0)
 		return (selectorbase + 8 * seg);
 	if (strcmp(format, "aout") == 0) {
@@ -1306,16 +1313,65 @@ static void buildstubs()
 		0xcc, 0xeb, 0xfe		/* overflow: int 3; hang */
 	};
 	char farcommon_size_check[sizeof(farcommon) == FARCOMMON ? 1 : -1];
+	static unsigned char farcommon86[] = {
+		0x53,				/* push bx */
+		0x55,				/* push bp */
+		0x89, 0xe5,			/* mov bp,sp */
+		0x8b, 0x1e, 0x00, 0x00,		/* mov bx,[depth] */
+		0x81, 0xfb, 0x00, 0x00,		/* cmp bx,levels */
+		0x73, 0x5d,			/* jae overflow */
+		0xff, 0x06, 0x00, 0x00,		/* inc word [depth]: claim */
+		0xd1, 0xe3, 0xd1, 0xe3, 0xd1, 0xe3, /* shl bx,1 x 3 */
+		0xff, 0x76, 0x06,		/* push [bp+6]: far IP */
+		0x8f, 0x87, 0x00, 0x00,		/* pop [frames+bx] */
+		0xff, 0x76, 0x08,		/* push [bp+8]: far CS */
+		0x8f, 0x87, 0x00, 0x00,		/* pop [frames+2+bx] */
+		0xff, 0x76, 0x0a,		/* push [bp+10]: near ret */
+		0x8f, 0x87, 0x00, 0x00,		/* pop [frames+4+bx] */
+		0xff, 0x76, 0x02,		/* push [bp+2]: bx */
+		0x8f, 0x87, 0x00, 0x00,		/* pop [frames+6+bx] */
+		0xc7, 0x46, 0x0a, 0x00, 0x00,	/* mov [bp+10],cont */
+		0xff, 0x76, 0x04,		/* push [bp+4]: the callee */
+		0x8f, 0x46, 0x08,		/* pop [bp+8] */
+		0x8b, 0x5e, 0x02,		/* mov bx,[bp+2] */
+		0xff, 0x76, 0x00,		/* push [bp]: the old bp */
+		0x8f, 0x46, 0x06,		/* pop [bp+6] */
+		0x8d, 0x66, 0x06,		/* lea sp,[bp+6] */
+		0x5d,				/* pop bp */
+		0xc3,				/* ret: to the callee */
+		/* cont: */
+		0x53,				/* push bx */
+		0x8b, 0x1e, 0x00, 0x00,		/* mov bx,[depth] */
+		0xd1, 0xe3, 0xd1, 0xe3, 0xd1, 0xe3, /* shl bx,1 x 3 */
+		0x8f, 0x87, 0x00, 0x00,		/* pop [frames-2+bx]: bx */
+		0xff, 0xb7, 0x00, 0x00,		/* push [frames-4+bx] */
+		0xff, 0xb7, 0x00, 0x00,		/* push [frames-6+bx] */
+		0xff, 0xb7, 0x00, 0x00,		/* push [frames-8+bx] */
+		0x8b, 0x9f, 0x00, 0x00,		/* mov bx,[frames-2+bx] */
+		0xff, 0x0e, 0x00, 0x00,		/* dec word [depth] */
+		0xcb,				/* retf */
+		0xcc, 0xeb, 0xfe		/* overflow: int 3; hang */
+	};
 	static int depthat[] = { 6, 16, 77, 104 };
+	static int depthat86[] = { 6, 16, 80, 110 };
 	static int frameat[][2] = {
 		{ 26, 0 }, { 33, 2 }, { 40, 4 }, { 47, 6 }, { 84, -2 },
 		{ 88, -4 }, { 92, -6 }, { 96, -8 }, { 100, -2 }
+	};
+	static int frameat86[][2] = {
+		{ 29, 0 }, { 36, 2 }, { 43, 4 }, { 50, 6 }, { 90, -2 },
+		{ 94, -4 }, { 98, -6 }, { 102, -8 }, { 106, -2 }
 	};
 	static unsigned char farentry[] = {
 		0x68, 0x00, 0x00,		/* push callee */
 		0xe9, 0x00, 0x00		/* jmp common */
 	};
 	char farentry_size_check[sizeof(farentry) == FARENTRY ? 1 : -1];
+	static unsigned char farentry86[] = {
+		0xb8, 0x00, 0x00,		/* mov ax,callee */
+		0x50,				/* push ax */
+		0xe9, 0x00, 0x00		/* jmp common */
+	};
 	long common[MAXSEG];
 	int levels;
 	static unsigned char ptr[4];
@@ -1325,12 +1381,32 @@ static void buildstubs()
 		0xff, 0x2e, 0x00, 0x00,	/* jmp far [farptr] */
 		0xc3				/* ret */
 	};
+	static unsigned char thunk86[] = {
+		0xb8, 0x00, 0x00,		/* mov ax,return selector */
+		0x50,				/* push ax */
+		0xb8, 0x00, 0x00,		/* mov ax,continuation */
+		0x50,				/* push ax */
+		0xff, 0x2e, 0x00, 0x00,	/* jmp far [farptr] */
+		0xc3				/* ret */
+	};
 	static unsigned char epilogue[] = {
 		0x8d, 0x66, 0xfc,		/* lea sp,[bp-4] */
 		0x5f, 0x5e, 0x5d, 0xc3
 	};
 	int i, k;
 	unsigned shadowoff;
+	unsigned char *fc, *fe, *th;
+	int *da;
+	int (*fa)[2];
+
+	fc = realmode ? farcommon86 : farcommon;
+	fe = realmode ? farentry86 : farentry;
+	th = realmode ? thunk86 : thunk;
+	da = realmode ? depthat86 : depthat;
+	fa = realmode ? frameat86 : frameat;
+	farcommonbytes = realmode ? sizeof(farcommon86) : sizeof(farcommon);
+	farentrybytes = realmode ? sizeof(farentry86) : sizeof(farentry);
+	thunkbytes = realmode ? sizeof(thunk86) : sizeof(thunk);
 
 	/*
 	 * First collect every direct call that crosses.  Code placement is
@@ -1480,12 +1556,12 @@ static void buildstubs()
 			} else {
 				for (i = 0; i < nxfunc; i++)
 					if (xfuncs[i].seg == k)
-						n += FARENTRY;
+						n += farentrybytes;
 				for (i = 0; i < nxthunk; i++)
 					if (xthunks[i].seg == k)
-						n += THUNK;
+						n += thunkbytes;
 				if (nxfunc)
-					n += FARCOMMON + 16;
+					n += farcommonbytes + 16;
 			}
 			segs[k].tailroom = n;
 			segs[k].tailfileat = at;
@@ -1564,40 +1640,42 @@ static void buildstubs()
 		if (common[x->seg] < 0) {
 			long at;
 
-			at = stubappend(x->seg, farcommon,
-					sizeof(farcommon), 1);
+			at = stubappend(x->seg, fc, farcommonbytes, 1);
 			common[x->seg] = at;
 			for (k = 0; k < 4; k++)
-				tailput16(x->seg, at + depthat[k], shadowoff);
+				tailput16(x->seg, at + da[k], shadowoff);
 			for (k = 0; k < 9; k++)
-				tailput16(x->seg, at + frameat[k][0],
-				      (long)shadowoff + 2 + frameat[k][1]);
+				tailput16(x->seg, at + fa[k][0],
+				      (long)shadowoff + 2 + fa[k][1]);
 			tailput16(x->seg, at + 10, levels);
-			tailput16(x->seg, at + 52, at + 74);
-			stubbytes[x->seg] += sizeof(farcommon);
+			tailput16(x->seg, at + (realmode ? 55 : 52),
+			    at + (realmode ? 77 : 74));
+			stubbytes[x->seg] += farcommonbytes;
 		}
-		x->entry = stubappend(x->seg, farentry, sizeof(farentry), 1);
+		x->entry = stubappend(x->seg, fe, farentrybytes, 1);
 		target = globaladdr(x->target);
 		tailput16(x->seg, x->entry + 1, target);
-		tailput16(x->seg, x->entry + 4,
-		      common[x->seg] - (long)(x->entry + FARENTRY));
+		tailput16(x->seg, x->entry + (realmode ? 5 : 4),
+		      common[x->seg] - (long)(x->entry + farentrybytes));
 		x->ptr = stubappend(dataseg, ptr, sizeof(ptr), 2);
 		sel = segvalue(x->seg);
 		if (sel < 0 || sel > 0xffffL)
 			error("cross-segment selector does not fit in 16 bits");
 		tailput16(dataseg, x->ptr, (long)x->entry);
 		tailput16(dataseg, x->ptr + 2, sel);
-		stubbytes[x->seg] += sizeof(farentry);
+		stubbytes[x->seg] += farentrybytes;
 	}
 	for (i = 0; i < nxthunk; i++) {
 		struct xthunk *t;
 
 		t = &xthunks[i];
-		t->addr = stubappend(t->seg, thunk, sizeof(thunk), 1);
+		t->addr = stubappend(t->seg, th, thunkbytes, 1);
 		tailput16(t->seg, t->addr + 1, segvalue(t->seg));
-		tailput16(t->seg, t->addr + 4, (long)(t->addr + 10));
-		tailput16(t->seg, t->addr + 8, (long)t->target->ptr);
-		stubbytes[t->seg] += sizeof(thunk);
+		tailput16(t->seg, t->addr + (realmode ? 5 : 4),
+		    (long)(t->addr + (realmode ? 12 : 10)));
+		tailput16(t->seg, t->addr + (realmode ? 10 : 8),
+		    (long)t->target->ptr);
+		stubbytes[t->seg] += thunkbytes;
 	}
 }
 
@@ -1621,12 +1699,12 @@ static void writemap()
 	for (i = 0; i < nxfunc; i++)
 		fprintf(f, "%d:0x%04x far %s (%d bytes)\n",
 			xfuncs[i].seg, xfuncs[i].entry, xfuncs[i].target->name,
-			FARENTRY);
+			farentrybytes);
 	for (i = 0; i < nxthunk; i++)
 		fprintf(f, "%d:0x%04x thunk %s from %d (%d bytes)\n",
 			xthunks[i].seg, xthunks[i].addr,
 			xthunks[i].target->target->name, xthunks[i].seg,
-			THUNK);
+			thunkbytes);
 	for (i = 0; i < nseg; i++)
 		if (stubbytes[i])
 			fprintf(f, "segment %d stubs 0x%04x bytes\n", i,
@@ -2163,7 +2241,7 @@ static void checksizes()
 static void usage()
 {
 	fprintf(stderr,
-	    "usage: ld [-o out] [-f flat|image|aout] [-m map] [-T recipe] [-e entry] [-l loadbase] [-S selector-base] [-v] obj|archive...\n");
+	    "usage: ld [-8086] [-o out] [-f flat|image|aout] [-m map] [-T recipe] [-e entry] [-l loadbase] [-S selector-base] [-v] obj|archive...\n");
 	exit(2);
 }
 
@@ -2178,7 +2256,9 @@ char **argv;
 
 	ninput = 0;
 	for (i = 1; i < argc; i++) {
-		if (!strcmp(argv[i], "-o") && i + 1 < argc)
+		if (!strcmp(argv[i], "-8086"))
+			realmode = 1;
+		else if (!strcmp(argv[i], "-o") && i + 1 < argc)
 			outname = argv[++i];
 		else if (!strcmp(argv[i], "-f") && i + 1 < argc)
 			format = argv[++i];
@@ -2303,6 +2383,19 @@ char **argv;
 	}
 	for (j = 0; j < nseg; j++)
 		segs[j].tailat = segs[j].len;
+	/*
+	 * Real-mode far addresses need final segment values before stubs are
+	 * made. Give every image segment a 64K slot so a 16-bit offset and
+	 * paragraph value always identify the same linked address.
+	 */
+	if (realmode) {
+		if (loadbase == 0 && strcmp(format, "aout") != 0) {
+			error("-8086 requires a physical -l load base");
+		} else {
+			for (j = 0; j < nseg; j++)
+				segs[j].load = loadbase + (long)j * 0x10000L;
+		}
+	}
 	buildstubs();
 	segs[dataseg].filelen = segs[dataseg].len;
 	for (i = 0; i < nobj; i++) {
@@ -2354,7 +2447,8 @@ char **argv;
 		long at = loadbase;
 
 		for (i = 0; i < nseg; i++) {
-			segs[i].load = loadbase ? at : 0;
+			if (!realmode)
+				segs[i].load = loadbase ? at : 0;
 			at += (segs[i].len + 0xfffL) & ~0xfffL;
 		}
 	}
