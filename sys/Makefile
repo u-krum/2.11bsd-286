@@ -395,6 +395,20 @@ unziptest: $(KERNEL) $(ROOTFS)
 		exit 1; }
 	@echo "unzip test passed"
 
+# dpak: crypto.c on the host against hashlib and openssl, then the system,
+# with a signed catalog of the test's own on the second floppy drive
+# (../usr.bin/dpak/test). It needs no network.
+dpaktest: $(KERNEL) $(ROOTFS)
+	python3 -I $(ROOT)/usr.bin/dpak/test/dpaktests.py
+	rm -f $(TESTDISK)
+	$(MAKE) $(TESTDISK)
+	python3 -I $(ROOT)/usr.bin/dpak/test/dpaktests.py \
+		--image $(KERNEL) --hda $(TESTDISK) > build/dpak.out; \
+		status=$$?; cat build/dpak.out; \
+		[ $$status = 0 ] || { echo "FAIL: dpak test, exit $$status"; \
+		exit 1; }
+	@echo "dpak test passed"
+
 # fetch(1) against GitHub: its cryptography against the host's first
 # (../usr.bin/fetch/test), then the system, on QEMU's network, copying
 # files of FETCHREPO, which fetch.script names.  Unlike nettest, it needs
@@ -445,5 +459,5 @@ sweep: $(GEN)
 clean:
 	rm -rf build
 
-.PHONY: all test pcjs pcjs-site pcjstest pcjs-serial pcjsdisk pcjs-install-kernel vttest vgatest run-serial install-kernel nettest unziptest fetchtest selftest maketest run disk kernel objects config sweep userland \
+.PHONY: all test pcjs pcjs-site pcjstest pcjs-serial pcjsdisk pcjs-install-kernel vttest vgatest run-serial install-kernel nettest unziptest dpaktest fetchtest selftest maketest run disk kernel objects config sweep userland \
 	header-smoke header-deps clean

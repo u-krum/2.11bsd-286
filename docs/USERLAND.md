@@ -31,6 +31,22 @@ Three programs are new to the port: `httpd`, a web server
 in assembly. `make -C sys unziptest` checks `unzip` against the host's zlib,
 there and then in the system.
 
+A fourth, `dpak` (`usr.bin/dpak`), is the 2.11BSD package manager from
+`davepl/pdpsrc`'s `bsd/dpak` (client 1.6), built with the port's compiler.
+It keeps the catalog and receipts under `/usr/local/lib/dpak` and installs
+packages under `/usr/local`, as on the PDP-11: it downloads from the mirror
+in `/usr/local/etc/dpak.conf` (or a directory) with `net.c`, verifies the
+signed catalog and every archive with its own SHA-256 and RSA-2048 in
+`crypto.c`, reads package tars itself, and records each file's mode, size and
+CRC. What the port changed is three conditionals: `client.c` takes
+`<sys/dir.h>` and `net.c` its own 2.11BSD declarations (there is no
+`<dirent.h>` or `<termcap.h>`) under `i286` as under `pdp11`, and
+`crypto.c`'s `release_key` is not `const`, which 2.11BSD's C does not have.
+The published catalog's packages are PDP-11 executables; the client installs
+and verifies them, but they do not run here. `make -C sys dpaktest` builds a
+catalog signed for the test and drives the client through it in the system,
+with no network.
+
 `user/Makefile` builds it all with the port's compiler (`cc/cc286`,
 docs/TOOLCHAIN.md), and writes `user/proto.build`, from which
 `tools/mkfs211.py` makes the root file system (`sys/Makefile`).

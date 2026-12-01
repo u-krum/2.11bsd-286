@@ -19,6 +19,10 @@
 > cmp /tmp/k.out /usr/share/ktest.out && echo ktest agrees; rm /tmp/k.out
 ? \nktest agrees\n# $
 
+# dpak, the package manager, is on the root and runs there.
+> /usr/bin/dpak --version
+? \n1\.6\n# $
+
 # diff, make, ar, awk and csh, line for line what they printed on the PDP-11
 # (user/cmdtest/mkexpect.sh).
 > sh /usr/share/cmds.sh > /tmp/c.out 2>&1; cat /tmp/c.out

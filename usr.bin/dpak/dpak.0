@@ -1,0 +1,52 @@
+DPAK(1)                   2.11BSD User Commands                    DPAK(1)
+
+NAME
+     dpak - install and maintain binary packages on a PDP-11
+
+SYNOPSIS
+     dpak update | upgrade | list | --version
+     dpak search [text]
+     dpak info name | files name | verify name
+     dpak install name ... | remove name ...
+
+DESCRIPTION
+     update refreshes the signed catalog and upgrades dpak when a newer
+     client is available. install checks each
+     archive against the catalog and installs dependencies first. The
+     first install fetches a catalog if necessary. upgrade refreshes
+     the catalog, upgrades dpak first, then upgrades installed packages.
+     The new client checks its version before replacing the old executable.
+
+     Installing sudo 1.1 or later creates /etc/sudoers only if absent.
+     An existing policy is left alone and removal keeps the policy.
+
+     list shows installed packages. search finds names and descriptions.
+     Quote * (any characters) or ? (one character) to match whole package
+     names in install, remove and search. Install searches the catalog;
+     remove searches installed packages and removes dependents first.
+     A pattern with no matches stops the request.
+
+     info shows package metadata. files lists installed paths. verify
+     checks installed contents and modes. remove keeps modified files
+     and refuses to remove a package needed by another installed package.
+
+     Run update, install, upgrade and remove as root for the system
+     prefix. update and install create this manual page. Read-only
+     commands work without root or a network connection once the
+     relevant catalog or receipts exist.
+
+FILES
+     /usr/local/etc/dpak.conf    Optional mirror URL or local directory.
+     /usr/local/etc/dpak.pub     Optional replacement for the built-in key.
+     /usr/local/lib/dpak         Catalog, receipts and transaction state.
+     /usr/local/man              Package manual pages.
+
+EXAMPLES
+     dpak update
+     dpak search 'matrix*'
+     dpak install 'matrix*'
+     dpak remove 'matrix*'
+     dpak install sine
+     man sine
+     dpak verify sine
+     dpak remove sine

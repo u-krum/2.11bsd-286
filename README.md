@@ -40,6 +40,7 @@ against what it is expected to do:
 | networking | `sys/net`, `sys/netinet` | 2.11BSD's TCP/IP over loopback and an NE2000, with its programs (`docs/NETWORK.md`) |
 | HTTPS | `usr.bin/fetch` | `fetch`, new to the port: copies files over TLS 1.3 and HTTP, **without authenticating the server** (`docs/FETCH.md`) |
 | zip | `usr.bin/unzip` | `unzip`, new to the port: lists, tests and extracts zip archives (`usr.bin/unzip/unzip.1`) |
+| packages | `usr.bin/dpak` | `dpak`, new to the port: installs signed, prebuilt packages from the dpak catalog, over HTTP or from a directory, under `/usr/local`; `make -C sys dpaktest` checks its SHA-256, RSA and package transactions against a catalog signed for the test |
 | self-hosting | `tools/selfbuild.sh` | the 286 fetches this tree from GitHub (`getsrc`), and builds the toolchain, build helpers, libraries and userland with 2.11BSD's Makefiles; the resulting programs match the host's. The kernel is not yet built there ([below](#building-on-the-286)) |
 
 The kernel work builds on an earlier attempt, the separate repository
@@ -62,6 +63,7 @@ make -C sys test    # build the kernel, libc, the userland and a root disk,
                     # and boot it through a scripted session
 make -C sys nettest # boot it with a network card and test that
 make -C sys unziptest # unzip(1) on the host and in the system
+make -C sys dpaktest  # dpak(1) on the host and in the system
 make -C sys fetchtest # fetch(1) copies files from GitHub: needs the Internet
 make -C sys selftest  # the system fetches this tree and builds from it
 make -C sys maketest  # the system builds and compares the programs and
