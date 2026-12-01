@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>2.11BSD for the 80286 on PCjs</title>
+<link rel="stylesheet" href="/machines/pcx86/xsl/components.css">
+<style>
+body { max-width: 960px; margin: 0 auto; padding: 8px; font-family: sans-serif; }
+canvas { max-width: 100%; }
+</style>
+</head>
+<body>
+<!--
+	The machine of machine.mjs, with its screen and keyboard: what PCjs's
+	machine.xsl would make of a machine XML file, written out, since
+	browsers are dropping XSLT.  Each component is a div PCjs finds by its
+	class, with its settings in data-value.  serve.py serves this page and
+	the disks it names.
+-->
+<h3>2.11BSD for the 80286, on an IBM PC AT (80286, 4MB, VGA, 20MB disk)</h3>
+<div id="pc286" class="machine pcx86">
+<div id="pc286.machine" class="pcx86-machine pcx86-component">
+
+<div id="pc286.computer" class="pcx86-computer pcx86-component"><div class="pcx86-computer-object" data-value="{id:'pc286.computer',name:'IBM PC AT',autoPower:true,busWidth:24,resume:'0',state:''}"></div></div>
+
+<div id="pc286.ramLow" class="pcx86-ram pcx86-component"><div class="pcx86-ram-object" data-value="{id:'pc286.ramLow',addr:0x00000,size:0xa0000,test:false}"></div></div>
+
+<div id="pc286.ramExt" class="pcx86-ram pcx86-component"><div class="pcx86-ram-object" data-value="{id:'pc286.ramExt',addr:0x100000,size:0x360000,test:true}"></div></div>
+
+<div id="pc286.romBIOS" class="pcx86-rom pcx86-component"><div class="pcx86-rom-object" data-value="{id:'pc286.romBIOS',addr:0xf0000,size:0x10000,alias:0xff0000,file:'/machines/pcx86/ibm/5170/rom/bios/1985-11-15/ATBIOS-REV3.json5'}"></div></div>
+
+<div id="pc286.videoVGA" class="pcx86-video pcx86-component"><div class="pcjs-container">
+<div class="pcx86-video-object pcjs-screen" data-value="{id:'pc286.videoVGA',name:'',model:'vga',screenWidth:1280,screenHeight:800,screenColor:'black',charCols:80,charRows:25,autoLock:false,refreshRate:60}"><canvas class="pcjs-canvas" width="1280" height="800" style="height:auto;background-color:black"></canvas></div>
+<div id="pc286.romVGA" class="pcx86-rom pcx86-component"><div class="pcx86-rom-object" data-value="{id:'pc286.romVGA',addr:0xc0000,size:0x6000,file:'/machines/pcx86/ibm/video/vga/1986-10-27/IBM-VGA.json5',notify:'videoVGA[0x378d,0x3f8d,0x4eba]'}"></div></div>
+</div></div>
+
+<div id="pc286.fdcNEC" class="pcx86-fdc pcx86-component"><div class="pcx86-fdc-object" data-value="{id:'pc286.fdcNEC',autoMount:'{A:{name:&quot;boot&quot;,path:&quot;/pc286/boot.img&quot;}}'}"></div></div>
+
+<div id="pc286.hdcAT" class="pcx86-hdc pcx86-component"><div class="pcx86-hdc-object" data-value="{id:'pc286.hdcAT',type:'AT',drives:'[{name:&quot;20Mb Hard Disk&quot;,type:2,path:&quot;/pc286/hd.img&quot;}]'}"></div></div>
+
+<div id="pc286.keyboard" class="pcx86-keyboard pcx86-component"><div class="pcx86-keyboard-object" data-value="{id:'pc286.keyboard',model:'us84'}"></div></div>
+
+<div id="pc286.cpu286" class="pcx86-cpu pcx86-component"><div class="pcjs-container">
+<div class="pcx86-cpu-object" data-value="{id:'pc286.cpu286',model:'80286',cycles:8000000,multiplier:1,autoStart:true}"></div>
+<div class="pcjs-controls">
+<div class="pcx86-control" style="float:left"><button class="pcx86-binding" data-value="{type:'button',binding:'run'}">Run</button></div>
+<div class="pcx86-control" style="float:left"><button class="pcx86-binding" data-value="{type:'button',binding:'reset'}">Reset</button></div>
+<div class="pcx86-control" style="float:left"><button class="pcx86-binding" data-value="{type:'button',binding:'setSpeed'}">Speed</button></div>
+</div>
+</div></div>
+
+<div id="pc286.chipset" class="pcx86-chipset pcx86-component"><div class="pcx86-chipset-object" data-value="{id:'pc286.chipset',model:'5170',floppies:[1440,1440],monitor:'vga',sound:true}"></div></div>
+
+<div id="pc286.com1" class="pcx86-serial pcx86-component"><div class="pcx86-serial-object" data-value="{id:'pc286.com1',adapter:1}"></div></div>
+
+</div>
+</div>
+<div style="clear:both"></div>
+<p>Click the screen to type. The system comes up single-user; Control-D
+goes multi-user. Type <code>halt</code> before leaving. What it writes to
+the disk is lost when the page is reloaded.</p>
+<p><a href="https://www.pcjs.org">PCjs</a> is by Jeff Parsons, MIT
+License.</p>
+<script>
+// The kernel reads the AT's clock as UTC; PCjs would set it to local time.
+const chipset = document.querySelector(".pcx86-chipset-object");
+chipset.dataset.value = chipset.dataset.value.replace("{",
+    "{dateRTC:'" + new Date().toISOString().slice(0, 19) + "',");
+</script>
+<script src="/machines/pcx86/releases/2.30/pcx86.js"></script>
+</body>
+</html>

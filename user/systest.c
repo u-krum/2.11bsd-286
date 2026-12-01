@@ -210,12 +210,15 @@ signals()
 #define	EROFS	30
 
 extern	int errno;
-long	lseek();
+long	lseek(), atol();
 
-/* the disk's partitions, in sectors (sys/Makefile) */
-#define	ASEC	204800L		/* a, the root */
-#define	NSEC	8192L		/* b, swap */
-#define	DSEC	32768L
+/*
+ * The disk's partitions, in sectors (sys/Makefile): the root disk's, or
+ * those "systest disk a b d" gives, for a smaller disk's.
+ */
+long	ASEC = 204800L;		/* a, the root */
+long	NSEC = 8192L;		/* b, swap */
+long	DSEC = 32768L;
 #define	NBIG	9		/* sectors in one long raw transfer */
 
 char	wbuf[NBIG * 512], rbuf[NBIG * 512];
@@ -472,7 +475,7 @@ fltsignals()
 	if ((pid = fork()) == 0) {
 		for (;;) {
 			tv.tv_sec = 0;
-			tv.tv_usec = 1000L;
+			tv.tv_usec = 50000L;
 			select(0, (char *)0, (char *)0, (char *)0, &tv);
 			kill(getppid(), SIGUSR1);
 		}
@@ -481,6 +484,8 @@ fltsignals()
 	/*
 	 * No system call in the loop: a signal is then delivered as the
 	 * clock interrupts the sum.  If none came, this would not end.
+	 * Nor would it if they came faster than an 8MHz 286 runs the
+	 * handler: the sum, and so the loop's test, would never go on.
 	 */
 	while (ticks < 100)
 		if (series() != first)
@@ -609,6 +614,12 @@ main(argc, argv)
 	int argc;
 	char **argv;
 {
+	if (argc == 5) {		/* disk a b d */
+		ASEC = atol(argv[2]);
+		NSEC = atol(argv[3]);
+		DSEC = atol(argv[4]);
+		argc = 1;
+	}
 	if (argc > 1)
 		floppy();
 	else {

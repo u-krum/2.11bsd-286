@@ -34,7 +34,7 @@ against what it is expected to do:
 | `as` | `cc/as` | the port's assembler: the nasm subset c1 writes, out to a BSD286 object |
 | `ld` | `cc/ld` | the port's linker: one code segment and a 0411 executable for programs; several code segments for the kernel, with generated stubs between them |
 | runtime | `cc/lib286` | `long` multiply and divide, and IEEE floating point in software |
-| kernel | `sys` | boots in QEMU from its own root file system to 2.11BSD's init, single-user and multi-user |
+| kernel | `sys` | boots in QEMU, and on PCjs's PC AT ([`docs/PCJS.md`](docs/PCJS.md)), from its own root file system to 2.11BSD's init, single-user and multi-user |
 | libc | `lib/libc` | upstream's, with the 286's startup, system call stubs, `setjmp`, `printf` engine and float helpers in `lib/libc/i286` |
 | userland | `bin`, `sbin`, `ucb`, `usr.bin`, `usr.sbin`, `libexec`, `etc` | upstream's: the Bourne shell, init, getty and login, and some 60 commands (ls, cp, ed, sed, grep, sort, tar, find, fsck, ...); `user/` builds them and the root file system |
 | networking | `sys/net`, `sys/netinet` | 2.11BSD's TCP/IP over loopback and an NE2000, with its programs (`docs/NETWORK.md`) |
@@ -72,6 +72,9 @@ make -C sys run     # boot it, its console the VGA screen in QEMU's window
 make -C sys run QDISPLAY=curses   # that screen on this terminal
 make -C sys run-serial  # its console on this terminal, by the serial port
 make -C sys install-kernel  # put the new kernel on the disk as /unix
+make -C sys pcjs    # boot it on PCjs, in a browser (docs/PCJS.md)
+make -C sys pcjs-serial # on PCjs under Node, its console this terminal
+make -C sys pcjstest    # the boot test on PCjs
 ```
 
 The console is the PC's own: a VT100 on the VGA's 80 by 25 text screen,
@@ -159,6 +162,7 @@ tools/
   pdp11        the 2.11BSD reference system in SIMH, and how to drive it
   run286       boot 16-bit code in QEMU and capture what it prints;
                session.py, the system for use, or with its console on a script
+  pcjs         the PC AT that PCjs emulates, under Node and in a browser
   vttest       the console's VT100 emulator, tested on the host
   disklabel.py a 2.11BSD disk label written on a disk image
   mkfs211.py   a 2.11BSD file system made on the host, from a proto file
@@ -180,6 +184,7 @@ ref/pdp11/     the reference system's disks (not committed)
 - [`docs/USERLAND.md`](docs/USERLAND.md): libc and the programs, what
   the port changed in upstream's and why, and how the root is made.
 - [`docs/FETCH.md`](docs/FETCH.md): `fetch`, its TLS and its limits.
+- [`docs/PCJS.md`](docs/PCJS.md): running the system on PCjs.
 - [`tools/pdp11/README.md`](tools/pdp11/README.md): the reference system.
 - [`docs/TODO.md`](docs/TODO.md): the work queue, what is left in the
   order it has to be done, and the rules the work follows.

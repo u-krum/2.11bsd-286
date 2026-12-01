@@ -238,19 +238,99 @@ TESTFD = build/test.fd
 $(TESTDISK): $(ROOTFS)
 	$(MKDISK)
 
-test: $(KERNEL) $(ROOTFS) test.script
+test: $(KERNEL) $(ROOTFS) build/test.script
 	rm -f $(TESTDISK)
 	$(MAKE) $(TESTDISK)
 	dd if=/dev/zero of=$(TESTFD) bs=512 count=2880 2>/dev/null
 	python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
 		--hda $(TESTDISK) --fdb $(TESTFD) \
-		-s test.script -t 180 -w 30 \
+		-s build/test.script -t 180 -w 30 \
 		--debug build/test.debug > build/test.out; \
 		status=$$?; cat build/test.out; \
 		[ $$status = 0 ] || { echo "FAIL: boot test, exit $$status"; \
 		exit 1; }
 	python3 -I $(ROOT)/tools/fdcheck.py $(TESTFD)
 	@echo "boot test passed"
+
+# PCjs's IBM PC AT (docs/PCJS.md), whose AT controller takes a 20MB disk,
+# drive type 2: 615 cylinders, 4 heads, 17 sectors.  The root is 14MB,
+# swap 4MB, and d the rest.  PCjs is not part of this tree: PCJS says where
+# it is checked out.
+PCJS = $(abspath $(ROOT)/../pcjs)
+PCJSFS = build/pcjs.fs
+PCJSDISK = build/pcjs.raw
+PCJSSECTORS = 41820
+PCJSBLOCKS = 14336
+PCJSINODES = 2048
+PCJSPARTITIONS = a:28672:0:2.11BSD b:8192:28672:swap c:41820:0:unused \
+	d:4956:36864:2.11BSD
+MKPCJSDISK = dd if=/dev/zero of=$@ bs=512 count=$(PCJSSECTORS) 2>/dev/null && \
+	dd if=$(PCJSFS) of=$@ conv=notrunc 2>/dev/null && \
+	$(LABEL) $@ $(PCJSPARTITIONS)
+PCJSRUN = PCJS=$(PCJS) python3 -I $(ROOT)/tools/run286/session.py \
+	--image $(KERNEL) --pcjs
+
+$(PCJSFS): userland $(KERNEL)
+	python3 -I $(ROOT)/tools/mkfs211.py $@ $(PCJSBLOCKS) $(PCJSINODES) \
+		../user/proto.build
+
+# As $(DISK): kept, once made (make pcjsdisk starts it again).
+$(PCJSDISK): | $(PCJSFS)
+	$(MKPCJSDISK)
+
+pcjsdisk:
+	rm -f $(PCJSDISK)
+	$(MAKE) $(PCJSDISK)
+
+# As install-kernel, on PCjs's disk; QEMU runs the system that does it.
+pcjs-install-kernel: $(KERNEL) $(PCJSDISK)
+	$(DISKKERNEL) --install $(KERNEL) $(PCJSDISK)
+
+# Boot it on PCjs for use, its console this terminal; Ctrl-A x leaves.
+pcjs-serial: $(KERNEL) $(PCJSDISK)
+	@$(DISKKERNEL) --check --target pcjs-install-kernel \
+		$(KERNEL) $(PCJSDISK)
+	PCJS=$(PCJS) python3 -I $(ROOT)/tools/run286/session.py \
+		--image $(KERNEL) --pcjs --hda $(PCJSDISK) -i --serial
+
+# Boot it on PCjs in a browser, its console the VGA screen: this serves
+# the page until control-C.
+PCJSPORT = 8286
+pcjs: $(KERNEL) $(PCJSDISK)
+	@$(DISKKERNEL) --check --target pcjs-install-kernel \
+		$(KERNEL) $(PCJSDISK)
+	python3 -I $(ROOT)/tools/pcjs/serve.py --image $(KERNEL) \
+		--hda $(PCJSDISK) --pcjs $(PCJS) --port $(PCJSPORT)
+
+# The boot test on PCjs: test.script with this disk's sizes.
+pcjstest: $(KERNEL) $(PCJSFS) build/pcjs.script
+	rm -f build/pcjstest.raw
+	$(MAKE) build/pcjstest.raw
+	dd if=/dev/zero of=build/pcjs.fd bs=512 count=2880 2>/dev/null
+	$(PCJSRUN) --hda build/pcjstest.raw --fdb build/pcjs.fd \
+		-s build/pcjs.script -t 1800 -w 180 \
+		--debug build/pcjs.debug > build/pcjs.out; \
+		status=$$?; cat build/pcjs.out; \
+		[ $$status = 0 ] || { echo "FAIL: PCjs boot test, exit $$status"; \
+		exit 1; }
+	python3 -I $(ROOT)/tools/fdcheck.py build/pcjs.fd
+	@echo "PCjs boot test passed"
+
+build/pcjstest.raw: | $(PCJSFS)
+	$(MKPCJSDISK)
+
+# test.script's @...@ words are what depends on the disk's partitions:
+# the records dd reads from the root, swap's size and offset, and d's
+# size in 1K blocks.
+build/pcjs.script: test.script Makefile
+	@mkdir -p build
+	sed 's|@ROOTRECS@|1194\\+1|g; s|@SWAP@|8192 +28672|; s|@DBLOCKS@|2478|; \
+		s|@SYSTEST@| disk 28672 8192 4956|' test.script > $@
+
+build/test.script: test.script Makefile
+	@mkdir -p build
+	sed 's|@ROOTRECS@|8533\\+1|g; s|@SWAP@|8192 +204800|; s|@DBLOCKS@|16384|; \
+		s|@SYSTEST@||' test.script > $@
 
 # The VT100 emulator (ia16/vt100.c) on the host, with a screen of the
 # host's in place of vga.c.
@@ -353,5 +433,5 @@ sweep: $(GEN)
 clean:
 	rm -rf build
 
-.PHONY: all test vttest vgatest run-serial install-kernel nettest unziptest fetchtest selftest maketest run disk kernel objects config sweep userland \
+.PHONY: all test pcjs pcjstest pcjs-serial pcjsdisk pcjs-install-kernel vttest vgatest run-serial install-kernel nettest unziptest fetchtest selftest maketest run disk kernel objects config sweep userland \
 	header-smoke header-deps clean

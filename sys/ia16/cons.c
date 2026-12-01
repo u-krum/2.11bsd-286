@@ -29,7 +29,6 @@
 #define	COM_LCR		3
 #define	COM_MCR		4
 #define	COM_LSR		5
-#define	COM_SCR		7
 #define	LSR_DR		0x01
 #define	LSR_THRE	0x20
 
@@ -51,12 +50,16 @@ static	int vtok;		/* it is the screen */
 static	int ringing;
 static	int replying;		/* cnreply() is to be called */
 
-/* The serial port at 9600 baud, 8N1, receive interrupts on IRQ 4. */
+/*
+ * The serial port at 9600 baud, 8N1, receive interrupts on IRQ 4.  Where
+ * there is none, its registers do not keep what is written to them; the
+ * line control register is one an 8250 has too.
+ */
 static
 cominit()
 {
-	outb(COM1 + COM_SCR, 0x5a);
-	if (inb(COM1 + COM_SCR) != 0x5a)
+	outb(COM1 + COM_LCR, 0x1a);
+	if (inb(COM1 + COM_LCR) != 0x1a)
 		return;
 	comok = 1;
 	outb(COM1 + COM_IER, 0);

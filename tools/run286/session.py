@@ -5,6 +5,8 @@ usage: session.py --image KERNEL --hda DISK [--fdb FLOPPY] [-t SECONDS]
                   [-k DIR] [-s SCRIPT] [--debug FILE]
        session.py --image KERNEL --hda DISK -i [--display KIND | --serial]
    with --net [--hostfwd tcp::HOSTPORT-:PORT] [--pcap FILE], a network
+   with --pcjs, the machine is PCjs's PC AT (../pcjs/pc286.mjs) and not
+   QEMU's: a script, or -i --serial, and no network
 
 The kernel (B286EXE) is booted from a floppy that run286.py's loader
 makes; DISK is the IDE disk holding the root file system, and FLOPPY, a
@@ -84,6 +86,15 @@ def qemu_cmd(img, hda, fdb, debug, net=False, forwards=(), pcap=None,
     return cmd
 
 
+def pcjs_cmd(img, hda, fdb, debug):
+    """PCjs's PC AT, its first serial port on stdin and stdout."""
+    cmd = ["node", os.path.join(HERE, "..", "pcjs", "pc286.mjs"),
+           "--floppy", img, "--hda", os.path.abspath(hda), "--debug", debug]
+    if fdb:
+        cmd += ["--fdb", os.path.abspath(fdb)]
+    return cmd
+
+
 def parse(path):
     steps = []
     for n, line in enumerate(open(path), 1):
@@ -155,10 +166,13 @@ class Console:
             self.pump(0)
 
 
-def scripted(cmd, steps, total, step_timeout, calls={}):
+def scripted(cmd, steps, total, step_timeout, calls={},
+             serial=("-serial", "stdio"), errors=subprocess.DEVNULL):
+    """serial is what is added to cmd to put the console on its stdin and
+    stdout, and errors where its stderr goes."""
     deadline = time.time() + total
-    p = subprocess.Popen(cmd + ["-serial", "stdio"], stdin=subprocess.PIPE,
-                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    p = subprocess.Popen(cmd + list(serial), stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=errors)
     con = Console(p, deadline)
     status = 0
     try:
@@ -200,7 +214,12 @@ def scripted(cmd, steps, total, step_timeout, calls={}):
         return status
     finally:
         if p.poll() is None:
-            p.kill()
+            # PCjs puts its disks in their files when asked to leave
+            p.terminate()
+            try:
+                p.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                p.kill()
         p.wait()
 
 
@@ -225,9 +244,13 @@ def main():
     ap.add_argument("--hostfwd", action="append", default=[],
                     help="tcp::2323-:23, a host port to one of its own")
     ap.add_argument("--pcap", help="write the packets to this file")
+    ap.add_argument("--pcjs", action="store_true",
+                    help="run on PCjs rather than QEMU")
     a = ap.parse_args()
     if a.i == bool(a.s):
         ap.error("one of -i and -s")
+    if a.pcjs and ((a.i and not a.serial) or a.net or a.hostfwd or a.pcap):
+        ap.error("--pcjs takes -s or -i --serial, and no network")
     work = a.k or tempfile.mkdtemp(prefix="session.")
     os.makedirs(work, exist_ok=True)
     try:
@@ -236,6 +259,13 @@ def main():
                                  serial=serial)
         debug = os.path.abspath(a.debug) if a.debug else \
             os.path.join(work, "debug.txt")
+        if a.pcjs:
+            cmd = pcjs_cmd(img, a.hda, a.fdb, debug)
+            if a.i:
+                rc = subprocess.call(cmd)
+                return rc >> 1 if rc % 2 else rc
+            return scripted(cmd, parse(a.s), a.t, a.w, serial=(),
+                            errors=None)
         cmd = qemu_cmd(img, a.hda, a.fdb, debug, a.net or bool(a.hostfwd),
                        a.hostfwd, a.pcap,
                        None if serial else a.display)

@@ -102,7 +102,7 @@ startup()
 	    ((KERNCLICK - LOWBOT) + (LOWTOP - lowclick)) / 16, ext);
 
 	if (ata_init())
-		printf("hd0: IDE disk, %D sectors\n", ata_size());
+		printf("hd0: %D sectors\n", ata_size());
 
 	procNPROC = proc + nproc;
 	textNTEXT = text + ntext;

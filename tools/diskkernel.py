@@ -145,6 +145,8 @@ def main():
     what = ap.add_mutually_exclusive_group(required=True)
     what.add_argument("--check", action="store_true")
     what.add_argument("--install", action="store_true")
+    ap.add_argument("--target", default="install-kernel",
+                    help="the make target --check says to run")
     ap.add_argument("kernel")
     ap.add_argument("disk")
     a = ap.parse_args()
@@ -158,7 +160,7 @@ def main():
         if not same:
             print("diskkernel: warning: %s's /unix is not the kernel being "
                   "booted, so ps,\nw, netstat and dmesg will fail. Halt the "
-                  "system, then: make -C sys install-kernel" % a.disk,
+                  "system, then: make -C sys %s" % (a.disk, a.target),
                   file=sys.stderr)
     elif same:
         print("diskkernel: %s's /unix is already %s" % (a.disk, a.kernel))
