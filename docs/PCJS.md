@@ -37,6 +37,18 @@ lost when it is reloaded.  Under Node the disk, `sys/build/pcjs.raw`, keeps
 what is written, but only as the run ends: a run killed with `kill -9`
 loses it.
 
+## Putting it on a web server
+
+`make -C sys pcjs-site` writes `sys/build/pcjs-site`: the page and every
+file it asks for, with a new disk.  They are plain files, and their
+addresses are relative, so the directory can be copied anywhere a web
+server or CDN serves it from; the page is its `index.html`.  The disk is
+21MB, mostly zeros: have the server compress `.img` files if it can.
+
+Before publishing it: the two `.json5` files are IBM's BIOS and VGA ROMs,
+which PCjs's MIT license (`LICENSE.txt`, copied too) leaves out: it covers
+PCjs's own work, not what others made and PCjs keeps for the record.
+
 ## The machine
 
 An IBM PC AT (5170) with the BIOS of 15 November 1985, an 80286, 4MB, IBM's

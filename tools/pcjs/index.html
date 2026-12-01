@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>2.11BSD for the 80286 on PCjs</title>
-<link rel="stylesheet" href="/machines/pcx86/xsl/components.css">
+<link rel="stylesheet" href="machines/pcx86/xsl/components.css">
 <style>
 body { max-width: 960px; margin: 0 auto; padding: 8px; font-family: sans-serif; }
 canvas { max-width: 100%; }
@@ -15,7 +15,8 @@ canvas { max-width: 100%; }
 	machine.xsl would make of a machine XML file, written out, since
 	browsers are dropping XSLT.  Each component is a div PCjs finds by its
 	class, with its settings in data-value.  serve.py serves this page and
-	the disks it names.
+	the disks it names, or writes them all out; their addresses are relative,
+	so that the page can be put in any directory of a web server.
 -->
 <h3>2.11BSD for the 80286, on an IBM PC AT (80286, 4MB, VGA, 20MB disk)</h3>
 <div id="pc286" class="machine pcx86">
@@ -27,16 +28,16 @@ canvas { max-width: 100%; }
 
 <div id="pc286.ramExt" class="pcx86-ram pcx86-component"><div class="pcx86-ram-object" data-value="{id:'pc286.ramExt',addr:0x100000,size:0x360000,test:true}"></div></div>
 
-<div id="pc286.romBIOS" class="pcx86-rom pcx86-component"><div class="pcx86-rom-object" data-value="{id:'pc286.romBIOS',addr:0xf0000,size:0x10000,alias:0xff0000,file:'/machines/pcx86/ibm/5170/rom/bios/1985-11-15/ATBIOS-REV3.json5'}"></div></div>
+<div id="pc286.romBIOS" class="pcx86-rom pcx86-component"><div class="pcx86-rom-object" data-value="{id:'pc286.romBIOS',addr:0xf0000,size:0x10000,alias:0xff0000,file:'machines/pcx86/ibm/5170/rom/bios/1985-11-15/ATBIOS-REV3.json5'}"></div></div>
 
 <div id="pc286.videoVGA" class="pcx86-video pcx86-component"><div class="pcjs-container">
 <div class="pcx86-video-object pcjs-screen" data-value="{id:'pc286.videoVGA',name:'',model:'vga',screenWidth:1280,screenHeight:800,screenColor:'black',charCols:80,charRows:25,autoLock:false,refreshRate:60}"><canvas class="pcjs-canvas" width="1280" height="800" style="height:auto;background-color:black"></canvas></div>
-<div id="pc286.romVGA" class="pcx86-rom pcx86-component"><div class="pcx86-rom-object" data-value="{id:'pc286.romVGA',addr:0xc0000,size:0x6000,file:'/machines/pcx86/ibm/video/vga/1986-10-27/IBM-VGA.json5',notify:'videoVGA[0x378d,0x3f8d,0x4eba]'}"></div></div>
+<div id="pc286.romVGA" class="pcx86-rom pcx86-component"><div class="pcx86-rom-object" data-value="{id:'pc286.romVGA',addr:0xc0000,size:0x6000,file:'machines/pcx86/ibm/video/vga/1986-10-27/IBM-VGA.json5',notify:'videoVGA[0x378d,0x3f8d,0x4eba]'}"></div></div>
 </div></div>
 
-<div id="pc286.fdcNEC" class="pcx86-fdc pcx86-component"><div class="pcx86-fdc-object" data-value="{id:'pc286.fdcNEC',autoMount:'{A:{name:&quot;boot&quot;,path:&quot;/pc286/boot.img&quot;}}'}"></div></div>
+<div id="pc286.fdcNEC" class="pcx86-fdc pcx86-component"><div class="pcx86-fdc-object" data-value="{id:'pc286.fdcNEC',autoMount:'{A:{name:&quot;boot&quot;,path:&quot;pc286/boot.img&quot;}}'}"></div></div>
 
-<div id="pc286.hdcAT" class="pcx86-hdc pcx86-component"><div class="pcx86-hdc-object" data-value="{id:'pc286.hdcAT',type:'AT',drives:'[{name:&quot;20Mb Hard Disk&quot;,type:2,path:&quot;/pc286/hd.img&quot;}]'}"></div></div>
+<div id="pc286.hdcAT" class="pcx86-hdc pcx86-component"><div class="pcx86-hdc-object" data-value="{id:'pc286.hdcAT',type:'AT',drives:'[{name:&quot;20Mb Hard Disk&quot;,type:2,path:&quot;pc286/hd.img&quot;}]'}"></div></div>
 
 <div id="pc286.keyboard" class="pcx86-keyboard pcx86-component"><div class="pcx86-keyboard-object" data-value="{id:'pc286.keyboard',model:'us84'}"></div></div>
 
@@ -67,6 +68,6 @@ const chipset = document.querySelector(".pcx86-chipset-object");
 chipset.dataset.value = chipset.dataset.value.replace("{",
     "{dateRTC:'" + new Date().toISOString().slice(0, 19) + "',");
 </script>
-<script src="/machines/pcx86/releases/2.30/pcx86.js"></script>
+<script src="machines/pcx86/releases/2.30/pcx86.js"></script>
 </body>
 </html>

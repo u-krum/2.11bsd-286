@@ -351,7 +351,8 @@ played through.
   `main()` takes `umountfs()`'s 0 for failure.
 - Booted with no flags, init comes up single-user. Control-D (end of
   file) goes multi-user; `exit` does not end an interactive shell, here
-  or on the PDP-11.
+  or on the PDP-11. Before the single-user prompt, init says `Press ^D
+  to enter multiuser mode.`, which upstream's does not.
 - 2.11BSD's `tr` has no `\n`: say `\012`. Its `date` has no `+format`.
 - The console line is 8 bits with no parity; getty writes even parity
   for the terminals of its day, and the console driver drops the eighth

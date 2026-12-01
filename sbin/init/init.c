@@ -30,6 +30,7 @@ static char sccsid[] = "@(#)init.c	5.6.4 (2.11BSD) 1999/2/23";
 
 char	shell[]	= _PATH_BSHELL;
 char	minus[]	= "-";
+char	singlemsg[] = "Press ^D to enter multiuser mode.\n";
 char	runc[]	= "/etc/rc";
 char	utmpf[]	= _PATH_UTMP;
 char	wtmpf[]	= _PATH_WTMP;
@@ -298,6 +299,7 @@ single()
 				dup2(fd, 0);
 			dup2(0, 1);
 			dup2(0, 2);
+			write(1, singlemsg, sizeof (singlemsg) - 1);
 			execl(shell, minus, (char *)0);
 			perror(shell);
 			exit(0);

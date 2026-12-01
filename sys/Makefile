@@ -302,6 +302,18 @@ pcjs: $(KERNEL) $(PCJSDISK)
 	python3 -I $(ROOT)/tools/pcjs/serve.py --image $(KERNEL) \
 		--hda $(PCJSDISK) --pcjs $(PCJS) --port $(PCJSPORT)
 
+# The browser's page and all it asks for, as plain files to put on a web
+# server, with a disk made new from the root, not the one pcjs has used.
+PCJSSITE = build/pcjs-site
+pcjs-site: $(KERNEL) $(PCJSFS)
+	rm -f build/pcjs-site.raw
+	$(MAKE) build/pcjs-site.raw
+	python3 -I $(ROOT)/tools/pcjs/serve.py --image $(KERNEL) \
+		--hda build/pcjs-site.raw --pcjs $(PCJS) --export $(PCJSSITE)
+
+build/pcjs-site.raw: | $(PCJSFS)
+	$(MKPCJSDISK)
+
 # The boot test on PCjs: test.script with this disk's sizes.
 pcjstest: $(KERNEL) $(PCJSFS) build/pcjs.script
 	rm -f build/pcjstest.raw
@@ -433,5 +445,5 @@ sweep: $(GEN)
 clean:
 	rm -rf build
 
-.PHONY: all test pcjs pcjstest pcjs-serial pcjsdisk pcjs-install-kernel vttest vgatest run-serial install-kernel nettest unziptest fetchtest selftest maketest run disk kernel objects config sweep userland \
+.PHONY: all test pcjs pcjs-site pcjstest pcjs-serial pcjsdisk pcjs-install-kernel vttest vgatest run-serial install-kernel nettest unziptest fetchtest selftest maketest run disk kernel objects config sweep userland \
 	header-smoke header-deps clean

@@ -83,10 +83,11 @@ can ask for the first serial port instead, which is what the scripted
 tests do.
 
 `make -C sys run` comes up single-user, as 2.11BSD does when booted with
-no flags: a root shell on the console. Control-D there runs `/etc/rc` and
-goes multi-user, to getty's `login:`; root has no password. `halt` syncs
-the disk and ends QEMU; so does closing QEMU's window (with `run-serial`,
-Ctrl-A x), without the sync. The disk,
+no flags: a root shell on the console, which says `Press ^D to enter
+multiuser mode.` Control-D there runs `/etc/rc` and goes multi-user, to
+getty's `login:`; root has no password. `halt` syncs the disk and ends
+QEMU; so does closing QEMU's window (with `run-serial`, Ctrl-A x),
+without the sync. The disk,
 `sys/build/hd.raw`, 120MB, keeps what is written to it (`make run` gives it a
 disk label if it has none); `make -C sys disk` starts it again from the
 built root.

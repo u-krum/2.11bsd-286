@@ -17,7 +17,10 @@ It normally then runs the automatic reboot sequence as described in
 .IR reboot (8),
 and if this succeeds, begins multi-user operation.
 If the reboot fails, it commences single user operation by giving
-the super-user a shell on the console.  It is possible to pass parameters
+the super-user a shell on the console, writing
+``Press ^D to enter multiuser mode.''
+before the shell's prompt.
+It is possible to pass parameters
 from the boot program to
 .I init
 so that single user operation is commenced immediately.
