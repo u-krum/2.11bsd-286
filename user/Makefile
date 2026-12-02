@@ -471,6 +471,7 @@ PROGS = \
 	fetch:usr/bin:usr.bin/fetch/fetch.c,usr.bin/fetch/tls.c,usr.bin/fetch/random.c,usr.bin/fetch/sha256.c,usr.bin/fetch/chapoly.c,usr.bin/fetch/x25519.c \
 	unzip:usr/bin:usr.bin/unzip/unzip.c,usr.bin/unzip/inflate.c \
 	dpak:usr/bin:usr.bin/dpak/main.c,usr.bin/dpak/client.c,usr.bin/dpak/net.c,usr.bin/dpak/crypto.c,usr.bin/dpak/self.c,usr.bin/dpak/remove.c:-ltermcap \
+	pdpfetch:usr/bin:usr.bin/pdpfetch/pdpfetch.c \
 	httpd:usr/sbin:usr.sbin/httpd/httpd.c \
 	hunt:usr/games:games/hunt/hunt.c,games/hunt/connect.c,games/hunt/playit.c,games/hunt/pathname.c:-lcurses,-ltermcap \
 	hunt.driver:usr/games/lib:games/hunt/answer.c,games/hunt/driver.c,games/hunt/draw.c,games/hunt/execute.c,games/hunt/expl.c,games/hunt/makemaze.c,games/hunt/shots.c,games/hunt/terminal.c,games/hunt/extern.c,games/hunt/pathname.c:-lcurses,-ltermcap \

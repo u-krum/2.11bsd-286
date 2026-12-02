@@ -41,6 +41,7 @@ against what it is expected to do:
 | HTTPS | `usr.bin/fetch` | `fetch`, new to the port: copies files over TLS 1.3 and HTTP, **without authenticating the server** (`docs/FETCH.md`) |
 | zip | `usr.bin/unzip` | `unzip`, new to the port: lists, tests and extracts zip archives (`usr.bin/unzip/unzip.1`) |
 | packages | `usr.bin/dpak` | `dpak`, new to the port: installs signed, prebuilt packages from the dpak catalog, over HTTP or from a directory, under `/usr/local`; `make -C sys dpaktest` checks its SHA-256, RSA and package transactions against a catalog signed for the test |
+| summary | `usr.bin/pdpfetch` | `pdpfetch`, new to the port: the system summary (OS, kernel, CPU, memory, load, disks) from `sysctl`, `statfs` and `/VERSION`, with the PDP-11's panel as its logo, adapted to the 286 |
 | self-hosting | `tools/selfbuild.sh` | the 286 fetches this tree from GitHub (`getsrc`), and builds the toolchain, build helpers, libraries and userland with 2.11BSD's Makefiles; the resulting programs match the host's. The kernel is not yet built there ([below](#building-on-the-286)) |
 
 The kernel work builds on an earlier attempt, the separate repository

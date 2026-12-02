@@ -262,6 +262,7 @@
 /usr/bin/fetch       f 755 3 20 @R@/usr/bin/fetch
 /usr/bin/unzip       f 755 3 20 @R@/usr/bin/unzip
 /usr/bin/dpak        f 755 3 20 @R@/usr/bin/dpak
+/usr/bin/pdpfetch    f 755 3 20 @R@/usr/bin/pdpfetch
 /usr/ucb/expand      f 755 3 20 @R@/usr/ucb/expand
 /usr/ucb/fold        f 755 3 20 @R@/usr/ucb/fold
 /usr/ucb/head        f 755 3 20 @R@/usr/ucb/head

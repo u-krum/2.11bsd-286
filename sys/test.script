@@ -23,6 +23,18 @@
 > /usr/bin/dpak --version
 ? \n1\.6\n# $
 
+# pdpfetch(1): the system summary, its plain form and its logo.
+> pdpfetch -v; pdpfetch -p | grep '^OS'
+? \npdpfetch 1\.0\nOS         : 2\.11BSD\n# $
+> pdpfetch -p | grep '^CPU'
+? CPU        : 80286\n# $
+> pdpfetch -p | grep '^Memory'
+? Memory     : [0-9]+( / [0-9]+)? KiB\n# $
+> pdpfetch | grep -c 'i n t e l'
+? \n1\n# $
+> pdpfetch --not-an-option; echo status $?
+? unknown option; use -h for help\nstatus 1\n# $
+
 # diff, make, ar, awk and csh, line for line what they printed on the PDP-11
 # (user/cmdtest/mkexpect.sh).
 > sh /usr/share/cmds.sh > /tmp/c.out 2>&1; cat /tmp/c.out

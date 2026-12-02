@@ -47,6 +47,16 @@ and verifies them, but they do not run here. `make -C sys dpaktest` builds a
 catalog signed for the test and drives the client through it in the system,
 with no network.
 
+A fifth, `pdpfetch` (`usr.bin/pdpfetch`), is the system summary from
+`davepl/pdpsrc`'s `bsd/pdpfetch` (1.0): `sysctl`, `statfs`/`getfsstat`,
+`/VERSION` and the passwd entry, with the PDP-11's front panel as its ASCII
+logo. Three values had to be made true for this machine: this kernel's
+`KERN_OSRELEASE` is already `2.11BSD` (upstream appends `BSD` to a bare
+release), `HW_MODEL` is the 286's CPU number rather than a PDP-11 model, and
+a kernel built without `UCB_METER` reports `freemem` as zero, so when the
+free count is unavailable it shows the total instead of claiming that all of
+it is in use. The logo's panel names the 80286. `make -C sys test` runs it.
+
 `user/Makefile` builds it all with the port's compiler (`cc/cc286`,
 docs/TOOLCHAIN.md), and writes `user/proto.build`, from which
 `tools/mkfs211.py` makes the root file system (`sys/Makefile`).
