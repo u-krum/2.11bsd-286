@@ -13,9 +13,13 @@ static char sccsid[] = "@(#)name.c	4.4 10/31/85";
 
 #include	"defs.h"
 
+/* amd64/GCC: static definition after implicit declaration is an error */
+LOCAL VOID	 namwalk();
+LOCAL STRING	 staknam();
+
 long	lseek();		/* 286 port: it returns a long */
 
-PROC BOOL	chkid();
+LOCAL BOOL	chkid();
 
 
 NAMNOD	ps2nod	= {	NIL,		NIL,		ps2name},

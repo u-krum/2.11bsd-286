@@ -7,8 +7,14 @@
  */
 
 #ifdef KERNEL
+#if defined(__amd64__)
+/* amd64: "../machine/..." would reach ia16 through sys/machine -> ia16 */
+#include <machine/fperr.h>
+#include <machine/seg.h>
+#else
 #include "../machine/fperr.h"
 #include "../machine/seg.h"
+#endif
 #include "dir.h"
 #include "exec.h"
 #include "time.h"
@@ -50,17 +56,31 @@ struct user {
 	u_int	u_fpoff;		/* 286: the program's fltstate, or 0 */
 	struct	fperr u_fperr;		/* floating point error save */
 	struct	proc *u_procp;		/* pointer to proc structure */
+#if defined(__amd64__)
+	unsigned long *u_ar0;		/* reg.h frame, 8-byte slots */
+#else
 	int	*u_ar0;			/* address of users saved R0 */
+#endif
 	char	u_comm[MAXCOMLEN + 1];
 
 /* syscall parameters, results and catches */
+#if defined(__amd64__)
+	long	u_arg[6];		/* arguments to current system call */
+	long	*u_ap;			/* pointer to arglist */
+#else
 	int	u_arg[6];		/* arguments to current system call */
 	int	*u_ap;			/* pointer to arglist */
+#endif
 	label_t	u_qsave;		/* for non-local gotos on interrupts */
 	union {				/* syscall return values */
 		struct	{
+#if defined(__amd64__)
+			long	R_val1;
+			long	R_val2;
+#else
 			int	R_val1;
 			int	R_val2;
+#endif
 		} u_rv;
 #define	r_val1	u_rv.R_val1
 #define	r_val2	u_rv.R_val2

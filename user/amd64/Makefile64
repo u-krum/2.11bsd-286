@@ -1,0 +1,83 @@
+# amd64 userland: crt0 + libc subset, mini-init, and /bin/sh from
+# the upstream bin/sh sources. Linked static ET_EXEC at UTEXT
+# (0x8000000000, sys/amd64/machparam.h) for vm64's ELF loader.
+ROOT = ../..
+CC = x86_64-elf-gcc
+AR = x86_64-elf-ar
+BUILD = build
+INC = $(BUILD)/include
+
+CFLAGS = -std=gnu11 -O2 -w -Wno-implicit-function-declaration \
+	-Wno-implicit-int -Wno-incompatible-pointer-types \
+	-Wno-int-conversion -Wno-return-mismatch \
+	-ffreestanding -fno-stack-protector \
+	-fno-pie -mno-sse -mno-mmx -mcmodel=large -fcommon \
+	-Iinclude -I$(INC) -I$(ROOT)/include -I$(ROOT)/sys/h
+LDFLAGS = -nostdlib -static -no-pie -Wl,-Ttext-segment=0x8000000000 -e _start
+
+LIBC_OBJS = $(BUILD)/crt0.o $(BUILD)/libc.o \
+	$(BUILD)/signal.o $(BUILD)/sigsetops.o $(BUILD)/opendir.o \
+	$(BUILD)/readdir.o $(BUILD)/closedir.o $(BUILD)/isatty.o
+# sh carries its own allocator (blok.c); init uses gen malloc.c
+INIT_OBJS = $(LIBC_OBJS) $(BUILD)/malloc.o
+
+SH_SRCS = args blok builtin cmd ctype error expand fault io macro main \
+	msg name print service setbrk stak string word xec
+SH_OBJS = $(foreach f,$(SH_SRCS),$(BUILD)/sh-$(f).o)
+
+BINARIES = $(BUILD)/init $(BUILD)/sh $(BUILD)/echo
+
+all: $(BINARIES)
+
+$(INC):
+	mkdir -p $(INC) $(BUILD)
+	rm -f $(INC)/sys $(INC)/machine $(INC)/signal.h
+	ln -s ../../../../sys/h $(INC)/sys
+	ln -s ../../../../sys/amd64 $(INC)/machine
+	ln -s sys/signal.h $(INC)/signal.h
+
+$(BUILD)/crt0.o: crt0.S | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/libc.o: libc.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/malloc.o: malloc.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/signal.o: $(ROOT)/lib/libc/gen/signal.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/sigsetops.o: $(ROOT)/lib/libc/gen/sigsetops.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/opendir.o: $(ROOT)/lib/libc/gen/opendir.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/readdir.o: $(ROOT)/lib/libc/gen/readdir.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/closedir.o: $(ROOT)/lib/libc/gen/closedir.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/isatty.o: $(ROOT)/lib/libc/gen/isatty.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/init: init.c $(INIT_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) init.c $(INIT_OBJS) -o $@
+
+# -O0 for sh: GCC -O2 transforms the alphanum() scan in setname
+# (name.c) into a sign test that walks off the string (observed).
+$(BUILD)/sh-%.o: $(ROOT)/bin/sh/%.c | $(INC)
+	$(CC) $(CFLAGS) -O0 -I$(ROOT)/bin/sh -c $< -o $@
+
+$(BUILD)/echo: $(ROOT)/bin/echo.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/echo.c $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/sh: $(SH_OBJS) $(LIBC_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -Wl,--defsym,end=_end $(SH_OBJS) $(LIBC_OBJS) -o $@
+
+clean:
+	rm -rf $(BUILD) $(INC)
+
+.PHONY: all clean

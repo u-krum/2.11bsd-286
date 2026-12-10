@@ -98,4 +98,8 @@ int	selwait;
 #endif
 
 extern	char	regloc[];	/* offsets of saved user registers (trap.c) */
+#if defined(__amd64__)
+long	fuword();		/* 8-byte user fetch (vm64.c); LP64 return width */
+long	fuiword();
+#endif
 #endif

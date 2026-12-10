@@ -7,7 +7,11 @@
  */
 
 #include "param.h"
+#if defined(__amd64__)
+#include <machine/reg.h>
+#else
 #include "../machine/reg.h"
+#endif
 #include "../machine/seg.h"
 
 #include "systm.h"
@@ -22,6 +26,13 @@
 #include "kernel.h"
 #ifdef QUOTA
 #include "quota.h"
+#endif
+
+/* amd64: vm64.c's fork/exec table machinery */
+#if defined(__amd64__)
+extern long vm64_fork_alloc(struct proc *, unsigned long);
+extern unsigned long vm64_proc_pml4(struct proc *);
+extern void vm64_set_proc_pml4(struct proc *, unsigned long);
 #endif
 
 /* 286 port: systm.h's, defined here (BUG-35). */
@@ -128,11 +139,25 @@ newproc(isvfork)
 	if ((a[2] = malloc(coremap, USIZE)) == NULL)
 		return (-1);
 	a[0] = 0;
+#if defined(__amd64__)
+	/* vm64: deep-copy the parent's user tables and pages (text
+	 * shared). 0 = parent has no user tables yet (process 0). */
+	{
+		long fa = vm64_fork_alloc(u.u_procp,
+		    u.u_procp->p_textp ? u.u_procp->p_textp->x_size : 0);
+		if (fa < 0) {
+			mfree(coremap, USIZE, a[2]);
+			return (-1);
+		}
+		a[0] = (memaddr)fa;
+	}
+#else
 	if (u.u_procp->p_daddr &&
 	    (a[0] = malloc(coremap, DSEG_CLICKS)) == NULL) {
 		mfree(coremap, USIZE, a[2]);
 		return (-1);
 	}
+#endif
 
 	/*
 	 * First, just locate a slot for a process
@@ -275,11 +300,16 @@ again:
 	rpp->p_addr = a[2];
 	usave(rpp->p_addr, curstack());
 	u.u_procp = rip;
+#if defined(__amd64__)
+	if (a[0])
+		vm64_set_proc_pml4(rpp, (unsigned long)a[0]);
+#else
 	if (a[0]) {
 		rpp->p_daddr = a[0];
 		rpp->p_saddr = a[0] + DSEG_CLICKS - rpp->p_ssize;
 		dscopy(rip, a[0]);
 	}
+#endif
 	s = splhigh();
 	rpp->p_stat = SRUN;
 	setrq(rpp);

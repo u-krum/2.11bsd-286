@@ -67,9 +67,15 @@ typedef	struct	label_t	{
 } label_t;
 #endif
 typedef	struct	_quad { long val[2]; } quad;
-/* daddr_t stays long (the in-memory block-number API type); on-disk
- * fields are s32 explicitly (fs.h/inode.h/disklabel.h). */
+/* daddr_t is the on-disk block-number width: iget/iput copy whole
+ * address arrays between dinode (s32) and inode, and indirect blocks
+ * hold s32 entries, so the in-memory type must match (amd64 found
+ * this the hard way: long packed two block numbers per slot). */
+#if defined(__amd64__)
+typedef	s32	daddr_t;
+#else
 typedef	long	daddr_t;
+#endif
 typedef	char *	caddr_t;
 typedef	u_short	ino_t;
 typedef	long	swblk_t;

@@ -13,7 +13,17 @@ OBJCOPY = $(CROSS)objcopy
 # compiler whose defaults differ; x86_64-elf-gcc defines it anyway.
 KFLAGS64 = -std=gnu11 -fwrapv -fsigned-char -ffreestanding -fno-stack-protector \
 	-fno-pie -no-pie -mno-red-zone -mno-sse -mno-mmx -O2 -w \
+	-Wno-implicit-function-declaration -Wno-implicit-int \
+	-Wno-return-mismatch -Wno-incompatible-pointer-types \
+	-Wno-int-conversion \
 	-DKERNEL -D__amd64__ -Ibuild64/include -Ih -I. -Iamd64 -Ibuild64/gen
+# -fcommon: systm.h defines globals (2.11BSD header style); tentative
+# definitions must merge as they did under the Ritchie compilers.
+KFLAGS64 += -fcommon
+# Per-function sections so --gc-sections drops not-yet-linked parts of
+# partially ported files (subr_log's read path, prf's uprintf/tprintf)
+# instead of failing the link on their Phase 4 externals.
+KFLAGS64 += -ffunction-sections -fdata-sections
 LDFLAGS64 = -T amd64/link64.ld --gc-sections -z norelro
 
 BUILD = build64
@@ -21,15 +31,17 @@ KERNEL64 = $(BUILD)/kernel64.elf
 ISO64 = $(BUILD)/kernel64.iso
 DISK64 = $(BUILD)/hd64.raw
 
-.PHONY: all header-smoke64 kernel64 run64 clean64
+.PHONY: all header-smoke64 kernel64 run64 clean64 sweep64
 
 all: header-smoke64 kernel64
 
 $(BUILD)/include:
-	@mkdir -p $(BUILD)/include $(BUILD)/gen $(BUILD)/amd64
+	@mkdir -p $(BUILD)/include $(BUILD)/gen $(BUILD)/amd64 $(BUILD)/sys
 	@rm -f $(BUILD)/include/sys $(BUILD)/include/machine
 	@ln -s ../../h $(BUILD)/include/sys
 	@ln -s ../../amd64 $(BUILD)/include/machine
+	@rm -f $(BUILD)/machine
+	@ln -s ../amd64 $(BUILD)/machine
 
 # Phase 1 gate: every on-disk offset asserted against the i286 layout.
 header-smoke64: $(BUILD)/include
@@ -44,7 +56,66 @@ $(BUILD)/amd64/early64.o: amd64/early64.c h/*.h amd64/*.h | $(BUILD)/include
 
 kernel64: $(KERNEL64)
 
-$(KERNEL64): $(BUILD)/amd64/locore.o $(BUILD)/amd64/early64.o
+$(BUILD)/amd64/machdep.o: amd64/machdep.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/amd64/trap.o: amd64/trap.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/amd64/libkern.o: amd64/libkern.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/amd64/conf.o: amd64/conf.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/amd64/ahci.o: amd64/ahci.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/amd64/vm64.o: amd64/vm64.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/amd64/cons.o: amd64/cons.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/gen/ioconf.o: $(BUILD)/gen/ioconf.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+# Generated parameters (conf/AMD64 -> param.c/ioconf.c), as the i286
+# build does from conf/I286 (sys/Makefile).
+$(BUILD)/gen/.configured: conf/AMD64 conf/param.c conf/ioconf.c | $(BUILD)/include
+	sh tools/mkconf.sh conf/AMD64 conf $(BUILD)/gen
+	@touch $@
+
+$(BUILD)/gen/param.c $(BUILD)/gen/ioconf.c: $(BUILD)/gen/.configured
+
+$(BUILD)/gen/param.o: $(BUILD)/gen/param.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/sys/subr_rmap.o: sys/subr_rmap.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/sys/subr_prf.o: sys/subr_prf.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/sys/subr_log.o: sys/subr_log.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+SYS_MAIN_OBJS = init_main kern_proc kern_sig kern_sig2 kern_descrip kern_clock \
+	kern_fork kern_synch kern_exit kern_exec kern_mman sys_generic sys_process \
+	vm_text vm_sched ufs_inode ufs_namei ufs_bio ufs_mount ufs_alloc ufs_bmap \
+	ufs_subr ufs_disksubr ufs_syscalls2 ufs_syscalls ufs_fio sys_inode \
+	kern_resource kern_sysctl kern_time kern_prot kern_prot2 kern_acct \
+	kern_subr sys_pipe vfs_vnops quota_sys tty tty_conf tty_subr subr_xxx kern_xxx init_sysent
+$(foreach f,$(SYS_MAIN_OBJS),$(BUILD)/sys/$(f).o): $(BUILD)/sys/%.o: sys/%.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(KERNEL64): $(BUILD)/amd64/locore.o $(BUILD)/amd64/early64.o \
+		$(BUILD)/amd64/machdep.o $(BUILD)/amd64/trap.o \
+		$(BUILD)/amd64/libkern.o $(BUILD)/amd64/conf.o $(BUILD)/amd64/ahci.o $(BUILD)/amd64/vm64.o $(BUILD)/amd64/cons.o \
+		$(BUILD)/gen/param.o $(BUILD)/gen/ioconf.o \
+		$(BUILD)/sys/subr_rmap.o $(BUILD)/sys/subr_prf.o \
+		$(BUILD)/sys/subr_log.o \
+		$(foreach f,$(SYS_MAIN_OBJS),$(BUILD)/sys/$(f).o)
 	$(LD) $(LDFLAGS64) -o $@ $^
 
 # GRUB i386-pc ISO carrying the ELF64 kernel (QEMU -kernel cannot
@@ -55,9 +126,21 @@ $(ISO64): $(KERNEL64)
 	@printf 'set timeout=0\nset default=0\nmenuentry "amd64" {\n multiboot2 /boot/kernel.elf\n boot\n}\n' > $(BUILD)/iso/boot/grub/grub.cfg
 	i686-elf-grub-mkrescue -o $(ISO64) $(BUILD)/iso >/dev/null 2>&1 || i686-elf-grub-mkrescue -o $(ISO64) $(BUILD)/iso
 
-# 120MB raw disk with the Phase 5 label layout (sys/Makefile geometry).
-$(DISK64):
+# 120MB raw disk: a real 2.11BSD root filesystem in partition a
+# (offset 0, as the i286 build's MKDISK), then the label (sector 1).
+ROOTFS64 = $(BUILD)/rootfs64.fs
+USER_INIT = $(ROOT)/user/amd64/build/init
+USER_SH = $(ROOT)/user/amd64/build/sh
+USER_ECHO = $(ROOT)/user/amd64/build/echo
+$(USER_INIT) $(USER_SH) $(USER_ECHO):
+	$(MAKE) -C $(ROOT)/user/amd64 -f Makefile64 all
+
+$(ROOTFS64): amd64/rootfs.proto $(USER_INIT) $(USER_SH) $(USER_ECHO)
+	python3 -I $(ROOT)/tools/mkfs211.py $@ 102400 8192 amd64/rootfs.proto
+
+$(DISK64): $(ROOTFS64)
 	python3 -c "open('$(DISK64)','wb').truncate(245760*512)"
+	python3 -c "d=open('$(DISK64)','r+b'); d.write(open('$(ROOTFS64)','rb').read()); d.close()"
 	python3 $(ROOT)/tools/disklabel.py $(DISK64) a:204800:0:2.11BSD b:8192:204800:swap c:245760:0:unused d:32768:212992:2.11BSD
 
 run64: $(ISO64) $(DISK64)
@@ -68,6 +151,22 @@ run64: $(ISO64) $(DISK64)
 
 clean64:
 	rm -rf $(BUILD)
+
+# LP64 compile sweep of sys/sys (Phase 1/4 gate). Excluded, by plan:
+# networking (sys_net.c, uipc_socket2.c; INET NO in conf/AMD64) and
+# vm_swp.c (the swapper; nothing swaps in phase 1, Phase 4 replaces).
+# kern_exec/kern_fork/kern_mman/vm_proc compile against the DSEG_CLICKS
+# shim in amd64/seg.h but are rewritten by vm64/ELF in Phase 4.
+SWEEP_EXCLUDE = sys_net.c uipc_socket2.c vm_swp.c
+sweep64: $(BUILD)/gen/param.c | $(BUILD)/include
+	@ok=0; bad=""; \
+	for f in sys/*.c; do \
+	  case " $(SWEEP_EXCLUDE) " in *" $$(basename $$f) "*) continue;; esac; \
+	  if $(CC) $(KFLAGS64) -c $$f -o $(BUILD)/sys/sweep.o 2>/dev/null; then \
+	    ok=$$((ok+1)); else bad="$$bad $$(basename $$f)"; fi; \
+	done; \
+	echo "sweep64: $$ok compiled"; \
+	if [ -n "$$bad" ]; then echo "sweep64: FAILED:$$bad"; exit 1; fi
 
 probe64:
 	$(MAKE) -C $(ROOT)/tools/probe64 clean all hd.raw

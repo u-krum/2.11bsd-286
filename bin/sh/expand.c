@@ -27,7 +27,7 @@ static char sccsid[] = "@(#)expand.c	4.5 8/11/83";
  *
  */
 
-PROC VOID	addg();
+LOCAL VOID	addg();	/* amd64/GCC: definition is LOCAL below */
 
 
 INT	expand(as,rflg)
@@ -186,7 +186,7 @@ LOCAL VOID	addg(as1,as2,as3)
 }
 
 makearg(args)
-	REG STRING	args;
+	REG ARGPTR	args;	/* amd64/GCC: argnxt access needs argnod* */
 {
 	args->argnxt=gchain;
 	gchain=args;

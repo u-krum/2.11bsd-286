@@ -85,8 +85,13 @@ out:
 kill()
 {
 	register struct a {
+#if defined(__amd64__)
+		long	pid;	/* amd64: args arrive as longs (trap.c) */
+		long	signo;
+#else
 		int	pid;
 		int	signo;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register struct proc *p;
 	register int error = 0;
@@ -135,8 +140,13 @@ out:
 killpg()
 {
 	register struct a {
+#if defined(__amd64__)
+		long	pgrp;	/* amd64: args arrive as longs */
+		long	signo;
+#else
 		int	pgrp;
 		int	signo;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register int error = 0;
 

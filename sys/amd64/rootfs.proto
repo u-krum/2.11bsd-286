@@ -1,0 +1,26 @@
+# amd64 root file system, for tools/mkfs211.py (Makefile64's DISK64
+# rule): the minimum boot-to-shell tree. Userland files (init, sh)
+# get entries here as the amd64 build produces them (A6).
+/			d 755 0 0
+/bin			d 755 0 0
+/sbin			d 755 0 0
+/etc			d 755 0 0
+/dev			d 755 0 0
+/tmp			d 1777 0 0
+/dev/console		c 622 0 0 0 0
+/dev/tty			c 666 0 0 2 0
+/dev/mem		c 640 0 2 1 0
+/dev/kmem		c 640 0 2 1 1
+/dev/null		c 666 0 0 1 2
+/dev/klog		c 600 0 0 5 0
+/dev/hd0a		b 640 0 5 1 0
+/dev/hd0b		b 640 0 5 1 1
+/dev/hd0c		b 640 0 5 1 2
+/dev/hd0d		b 640 0 5 1 3
+/dev/rhd0a		c 640 0 5 3 0
+/dev/rhd0b		c 640 0 5 3 1
+/dev/rhd0c		c 640 0 5 3 2
+/dev/rhd0d		c 640 0 5 3 3
+/sbin/init		f 755 0 0 ../user/amd64/build/init
+/bin/sh			f 755 0 0 ../user/amd64/build/sh
+/bin/echo		f 755 0 0 ../user/amd64/build/echo

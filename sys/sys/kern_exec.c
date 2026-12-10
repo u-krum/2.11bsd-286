@@ -7,7 +7,11 @@
  */
 
 #include "param.h"
+#if defined(__amd64__)
+#include <machine/reg.h>
+#else
 #include "../machine/reg.h"
+#endif
 #include "../machine/seg.h"
 
 #include "systm.h"
@@ -39,6 +43,351 @@ execv()
 	((struct execa *)u.u_ap)->envp = NULL;
 	execve();
 }
+
+
+#if defined(__amd64__)
+/*
+ * ELF64 loader (amd64): the a.out path below is the 286's; amd64
+ * userland is ELF (docs/AMD64.md). execve() has already vetted ip
+ * (namei, access, IFREG) and read the first bytes; this loads
+ * PT_LOAD segments into fresh vm64 tables, builds the stack
+ * (argc, argv[], 0, envp[], 0 at rsp, strings above), and sets the
+ * trap frame to the entry point. On failure the old image is
+ * untouched. ip is iput by execve's bad: label, as upstream.
+ * Text is not shared between processes (no xalloc text sharing in
+ * phase 1); #! scripts fall through to upstream's handling, which
+ * will then fail ENOEXEC on an ELF interpreter -- noted, accepted.
+ */
+struct elf_ehdr {
+	unsigned char	e_ident[16];
+	u_short		e_type, e_machine;
+	u32		e_version;
+	unsigned long	e_entry, e_phoff, e_shoff;
+	u32		e_flags;
+	u_short		e_ehsize, e_phentsize, e_phnum;
+	u_short		e_shentsize, e_shnum, e_shstrndx;
+};
+struct elf_phdr {
+	u32		p_type, p_flags;
+	unsigned long	p_offset, p_vaddr, p_paddr, p_filesz, p_memsz, p_align;
+};
+
+#define	ELF_ET_EXEC	2
+#define	ELF_PT_LOAD	1
+
+extern unsigned long vm64_fresh_pml4(void);
+extern unsigned long vm64_proc_pml4(struct proc *);
+extern void vm64_set_proc_pml4(struct proc *, unsigned long);
+extern void vm64_free_tables(struct proc *, unsigned long);
+extern int vm64_map(struct proc *, unsigned long, unsigned long, unsigned long);
+extern void vm64_set_entry(unsigned long, unsigned long);
+
+static int
+elfload(ip, uap, ndp, uid, gid)
+	struct inode *ip;
+	struct execa *uap;
+	struct nameidata *ndp;
+	int uid, gid;
+{
+	struct elf_ehdr eh;
+	struct elf_phdr ph;
+	struct proc *p = u.u_procp;
+	unsigned long oldF, newF, oldtp, lo, hi, va, sp;
+	unsigned long argvs[64], envps[64];
+	unsigned long aoff[64], eoff[64];
+	unsigned long *kbuf, kbytes;
+	memaddr kframe = 0, vframe = 0;	/* frames behind kbuf/vec (free by frame, not by shifted pointer) */
+	int na, ne, i, resid, e;
+	char bounce[512];
+
+	e = rdwri(UIO_READ, ip, (caddr_t)&eh, sizeof(eh), (off_t)0,
+	    UIO_SYSSPACE, IO_UNIT, &resid);
+	if (e || resid) {
+		u.u_error = ENOEXEC;
+		return (-1);
+	}
+	if (eh.e_type != ELF_ET_EXEC || eh.e_machine != 0x3e ||
+	    eh.e_phentsize != sizeof(ph) || eh.e_phnum == 0 ||
+	    eh.e_phnum > 32 || eh.e_entry == 0) {
+		u.u_error = ENOEXEC;
+		return (-1);
+	}
+	/*
+	 * Collect argv/envp strings into a kernel buffer while the old
+	 * image is still the live one (fuword/copyinstr walk its tables).
+	 */
+	{
+		kframe = malloc(coremap, btoc(NCARGS + NBPG));
+		if (kframe == 0) {
+			swkill(p, "exec");
+			u.u_error = ENOMEM;
+			return (-1);
+		}
+		kbuf = (unsigned long *)(kframe << PGSHIFT);
+	}
+	na = 0;
+	ne = 0;
+	kbytes = 0;
+	{
+		unsigned long *ap = (unsigned long *)uap->argp;
+		unsigned long *ep = (unsigned long *)uap->envp;
+		int done = 0;
+		while (!done) {
+			unsigned long str;
+			int isarg;
+			if (ap) {
+				if (na >= 64)
+					break;
+				str = (unsigned long)fuword((caddr_t)ap++);
+				if (str == 0) {
+					ap = NULL;
+					continue;
+				}
+				isarg = 1;
+				aoff[na] = kbytes;
+			} else if (ep) {
+				if (ne >= 64)
+					break;
+				str = (unsigned long)fuword((caddr_t)ep++);
+				if (str == 0) {
+					done = 1;
+					break;
+				}
+				isarg = 0;
+				eoff[ne] = kbytes;
+			} else
+				break;
+			{
+				unsigned len;
+				int ce = copyinstr((caddr_t)str,
+				    (caddr_t)kbuf + kbytes,
+				    (unsigned)(NCARGS - kbytes), &len);
+				if (ce) {
+					u.u_error = (ce == ENOENT) ? E2BIG : ce;
+					mfree(coremap, btoc(NCARGS + NBPG),
+					    kframe);
+					return (-1);
+				}
+				kbytes += len;
+				if (isarg)
+					argvs[na++] = str;
+				else
+					envps[ne++] = str;
+			}
+		}
+	}
+	/* image extent */
+	lo = hi = 0;
+	for (i = 0; i < eh.e_phnum; i++) {
+		unsigned long b, t;
+		e = rdwri(UIO_READ, ip, (caddr_t)&ph, sizeof(ph),
+		    (off_t)(eh.e_phoff + i * sizeof(ph)),
+		    UIO_SYSSPACE, IO_UNIT, &resid);
+		if (e || resid)
+			goto enoexec;
+		if (ph.p_type != ELF_PT_LOAD || ph.p_memsz == 0)
+			continue;
+		if (ph.p_vaddr < UTEXT) {
+			u.u_error = ENOEXEC;
+			goto fail;
+		}
+		b = ph.p_vaddr & ~(NBPG - 1);
+		t = (ph.p_vaddr + ph.p_memsz + NBPG - 1) & ~(NBPG - 1);
+		if (lo == 0 || b < lo)
+			lo = b;
+		if (t > hi)
+			hi = t;
+	}
+	if (lo == 0)
+		goto enoexec;
+	/* build fresh tables in the process's slot, old saved aside */
+	oldtp = p->p_textp ? p->p_textp->x_size : 0;
+	oldF = vm64_proc_pml4(p);
+	newF = vm64_fresh_pml4();
+	if (newF == 0) {
+		u.u_error = ENOMEM;
+		goto fail;
+	}
+	vm64_set_proc_pml4(p, newF);
+	for (i = 0; i < eh.e_phnum; i++) {
+		unsigned long b, t, flags, cur, left, foff;
+		e = rdwri(UIO_READ, ip, (caddr_t)&ph, sizeof(ph),
+		    (off_t)(eh.e_phoff + i * sizeof(ph)),
+		    UIO_SYSSPACE, IO_UNIT, &resid);
+		if (e || resid)
+			goto enoexec;
+		if (ph.p_type != ELF_PT_LOAD || ph.p_memsz == 0)
+			continue;
+		b = ph.p_vaddr & ~(NBPG - 1);
+		t = (ph.p_vaddr + ph.p_memsz + NBPG - 1) & ~(NBPG - 1);
+		flags = 0x1 | 0x4;			/* P | U */
+		if (ph.p_flags & 2)
+			flags |= 0x2;		/* W */
+		if (!(ph.p_flags & 1))
+			flags |= (1UL << 63);	/* NX */
+		for (va = b; va < t; va += NBPG) {
+			memaddr f = malloc(coremap, 1);
+			if (f == 0) {
+				u.u_error = ENOMEM;
+				goto fail;
+			}
+			clear(f, 1);
+			if (vm64_map(p, va, (unsigned long)f, flags)) {
+				u.u_error = ENOMEM;
+				goto fail;
+			}
+		}
+		/* file bytes: first page may start mid-page */
+		cur = ph.p_vaddr;
+		left = ph.p_filesz;
+		foff = ph.p_offset;
+		while (left) {
+			unsigned chunk = left > sizeof(bounce) ?
+			    sizeof(bounce) : (unsigned)left;
+			e = rdwri(UIO_READ, ip, bounce, chunk, (off_t)foff,
+			    UIO_SYSSPACE, IO_UNIT, &resid);
+			if (e || resid) {
+				u.u_error = EIO;
+				goto fail;
+			}
+			if (copyout(bounce, (caddr_t)cur, chunk)) {
+				u.u_error = EFAULT;
+				goto fail;
+			}
+			cur += chunk;
+			left -= chunk;
+			foff += chunk;
+		}
+	}
+	/* stack: strings at the top, then the pointer vector */
+	{
+		unsigned long needed = kbytes +
+		    (na + ne + 3) * sizeof(long) + NBPG;
+		unsigned long spages = (needed + NBPG - 1) >> PGSHIFT;
+		unsigned long *vec;
+		if (spages < 8)
+			spages = 8;
+		if (spages > 1024) {
+			u.u_error = E2BIG;
+			goto fail;
+		}
+		for (va = UADDRTOP - (spages << PGSHIFT); va < UADDRTOP;
+		    va += NBPG) {
+			memaddr f = malloc(coremap, 1);
+			if (f == 0) {
+				u.u_error = ENOMEM;
+				goto fail;
+			}
+			clear(f, 1);
+			if (vm64_map(p, va, (unsigned long)f,
+			    0x1 | 0x2 | 0x4 | (1UL << 63))) {
+				u.u_error = ENOMEM;
+				goto fail;
+			}
+		}
+		sp = UADDRTOP;
+		for (i = ne - 1; i >= 0; i--) {
+			unsigned len = 0;
+			while (((char *)kbuf)[eoff[i] + len])
+				len++;
+			len++;
+			sp -= len;
+			if (copyout((caddr_t)kbuf + eoff[i], (caddr_t)sp, len))
+				goto efault;
+			envps[i] = sp;
+		}
+		for (i = na - 1; i >= 0; i--) {
+			unsigned len = 0;
+			while (((char *)kbuf)[aoff[i] + len])
+				len++;
+			len++;
+			sp -= len;
+			if (copyout((caddr_t)kbuf + aoff[i], (caddr_t)sp, len))
+				goto efault;
+			argvs[i] = sp;
+		}
+		{
+			vframe = malloc(coremap,
+			    btoc((na + ne + 3) * sizeof(long) + NBPG));
+			if (vframe)
+				vec = (unsigned long *)(vframe << PGSHIFT);
+		}
+		if (vec == 0) {
+			u.u_error = ENOMEM;
+			goto fail;
+		}
+		vec[0] = (unsigned long)na;
+		for (i = 0; i < na; i++)
+			vec[1 + i] = argvs[i];
+		vec[1 + na] = 0;
+		for (i = 0; i < ne; i++)
+			vec[2 + na + i] = envps[i];
+		vec[2 + na + ne] = 0;
+		sp -= (na + ne + 3) * sizeof(long);
+		sp &= ~0xFUL;
+		if (copyout((caddr_t)vec, (caddr_t)sp,
+		    (na + ne + 3) * sizeof(long))) {
+			mfree(coremap,
+			    btoc((na + ne + 3) * sizeof(long) + NBPG),
+			    vframe);
+			goto efault;
+		}
+		mfree(coremap, btoc((na + ne + 3) * sizeof(long) + NBPG),
+		    vframe);
+		p->p_ssize = spages;
+	}
+	/* committed: free the old image, install the new */
+	vm64_set_proc_pml4(p, oldF);
+	vm64_free_tables(p, oldtp);
+	xfree();
+	vm64_set_proc_pml4(p, newF);
+	sureg();
+	if ((p->p_flag & P_TRACED) == 0) {
+		u.u_uid = uid;
+		p->p_uid = uid;
+		u.u_groups[0] = gid;
+	} else
+		psignal(p, SIGTRAP);
+	u.u_svuid = u.u_uid;
+	u.u_svgid = u.u_groups[0];
+	u.u_acflag &= ~ASUGID;
+	u.u_tsize = (hi - UTEXT) >> PGSHIFT;
+	u.u_dsize = 0;
+	execsigs(p);
+	for (i = 0; i <= u.u_lastfile; i++) {
+		if (u.u_pofile[i] & UF_EXCLOSE) {
+			closef(u.u_ofile[i]);
+			u.u_ofile[i] = NULL;
+			u.u_pofile[i] = 0;
+		}
+	}
+	while (u.u_lastfile >= 0 && u.u_ofile[u.u_lastfile] == NULL)
+		u.u_lastfile--;
+	u.u_acflag &= ~AFORK;
+	bcopy((caddr_t)ndp->ni_dent.d_name, (caddr_t)u.u_comm, MAXCOMLEN);
+	u.u_ar0[RIP] = eh.e_entry;
+	u.u_ar0[RSP] = sp;
+	vm64_set_entry(eh.e_entry, sp);	/* dispatch applies it (see vm64.c) */
+	u.u_ar0[RAX] = 0;
+	u.u_r.r_val1 = 0;
+	u.u_r.r_val2 = 0;
+	mfree(coremap, btoc(NCARGS + NBPG), kframe);
+	return (0);
+efault:
+	u.u_error = EFAULT;
+fail:
+	vm64_set_proc_pml4(p, newF);
+	vm64_free_tables(p, 0);
+	vm64_set_proc_pml4(p, oldF);
+	sureg();
+	mfree(coremap, btoc(NCARGS + NBPG), kframe);
+	return (-1);
+enoexec:
+	u.u_error = ENOEXEC;
+	goto fail;
+}
+#endif /* __amd64__ */
+
 
 execve()
 {
@@ -120,6 +469,14 @@ execve()
 		u.u_error = ENOEXEC;
 		goto bad;
 	}
+
+#if defined(__amd64__)
+	if (exdata.ex_shell[0] == 0x7f && exdata.ex_shell[1] == 'E' &&
+	    exdata.ex_shell[2] == 'L' && exdata.ex_shell[3] == 'F') {
+		elfload(ip, uap, ndp, uid, gid);
+		goto bad;
+	}
+#endif
 
 	switch((int)exdata.ex_exec.a_magic) {
 

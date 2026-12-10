@@ -23,6 +23,10 @@
 #endif
 #include "syslog.h"
 
+/* amd64/GCC: static definition after implicit declaration is an error
+ * (init_main.c's bhinit class); declare first. No-op on ia16. */
+static trsingle();
+
 #define	INOHSZ	16		/* must be power of two */
 #define	INOHASH(dev,ino)	(((dev)+(ino))&(INOHSZ-1))
 

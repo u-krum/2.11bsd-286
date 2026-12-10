@@ -54,7 +54,11 @@ dup()
 dup2()
 {
 	register struct a {
+#if defined(__amd64__)
+		long	i, j;	/* amd64: args arrive as longs (trap.c) */
+#else
 		int	i, j;
+#endif
 	} *uap = (struct a *) u.u_ap;
 	register struct file *fp;
 
@@ -432,7 +436,7 @@ dupfdopen(indx, dfd, mode, error)
 	int mode;
 	int error;
 	{
-	register register struct file *wfp;
+	register struct file *wfp;	/* amd64/GCC: upstream's double register is an error there */
 	struct file *fp;
 	
 	/*

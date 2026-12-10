@@ -48,6 +48,24 @@ char	*panicstr;
  *	reg=3<BITTWO,BITONE>
  */
 
+#if defined(__amd64__)
+/*
+ * amd64 (SysV): variadic arguments arrive in registers, not on a stack
+ * word array, so printf & friends walk a __builtin_va_list and prf's
+ * engine is vprf() below. The ia16 forms (prf(fmt, &x1, ...)) are kept
+ * for the Ritchie-cc build, which has no ellipsis.
+ */
+/*VARARGS1*/
+int
+printf(char *fmt, ...)
+{
+	__builtin_va_list ap;
+
+	__builtin_va_start(ap, fmt);
+	vprf(fmt, ap, TOCONS | TOLOG, (struct tty *)0);
+	__builtin_va_end(ap);
+}
+#else
 /*VARARGS1*/
 printf(fmt, x1)
 	char *fmt;
@@ -55,6 +73,7 @@ printf(fmt, x1)
 {
 	prf(fmt, &x1, TOCONS | TOLOG, (struct tty *)0);
 }
+#endif
 
 /*
  * Uprintf prints to the current user's terminal,
@@ -66,6 +85,24 @@ printf(fmt, x1)
  * a savemap/restormap would be needed here or in putchar if uprintf
  * was to be used at interrupt time.
  */
+#if defined(__amd64__)
+/*VARARGS1*/
+int
+uprintf(char *fmt, ...)
+{
+	__builtin_va_list ap;
+	register struct tty *tp;
+
+	if ((tp = u.u_ttyp) == NULL)
+		return;
+
+	if (ttycheckoutq(tp, 1)) {
+		__builtin_va_start(ap, fmt);
+		vprf(fmt, ap, TOTTY, tp);
+		__builtin_va_end(ap);
+	}
+}
+#else
 /*VARARGS1*/
 uprintf(fmt, x1)
 	char	*fmt;
@@ -79,6 +116,7 @@ uprintf(fmt, x1)
 	if (ttycheckoutq(tp, 1))
 		prf(fmt, &x1, TOTTY, tp);
 }
+#endif
 
 /*
  * tprintf prints on the specified terminal (console if none)
@@ -86,6 +124,26 @@ uprintf(fmt, x1)
  * single-open devices, and may be called from interrupt level
  * (does not sleep).
  */
+#if defined(__amd64__)
+/*VARARGS2*/
+int
+tprintf(struct tty *tp, char *fmt, ...)
+{
+	__builtin_va_list ap;
+	int flags = TOTTY | TOLOG;
+	extern struct tty cons;
+
+	logpri(LOG_INFO);
+	if (tp == (struct tty *)NULL)
+		tp = &cons;
+	if (ttycheckoutq(tp, 0) == 0)
+		flags = TOLOG;
+	__builtin_va_start(ap, fmt);
+	vprf(fmt, ap, flags, tp);
+	__builtin_va_end(ap);
+	logwakeup(logMSG);
+}
+#else
 /*VARARGS2*/
 tprintf(tp, fmt, x1)
 	register struct tty *tp;
@@ -103,12 +161,34 @@ tprintf(tp, fmt, x1)
 	prf(fmt, &x1, flags, tp);
 	logwakeup(logMSG);
 }
+#endif
 
 /*
  * Log writes to the log buffer,
  * and guarantees not to sleep (so can be called by interrupt routines).
  * If there is no process reading the log yet, it writes to the console also.
  */
+#if defined(__amd64__)
+/*VARARGS2*/
+int
+log(int level, char *fmt, ...)
+{
+	__builtin_va_list ap, aq;
+	register s = splhigh();
+
+	logpri(level);
+	__builtin_va_start(ap, fmt);
+	vprf(fmt, ap, TOLOG, (struct tty *)0);
+	splx(s);
+	if (!logisopen(logMSG)) {
+		__builtin_va_copy(aq, ap);
+		vprf(fmt, aq, TOCONS, (struct tty *)0);
+		__builtin_va_end(aq);
+	}
+	__builtin_va_end(ap);
+	logwakeup(logMSG);
+}
+#else
 /*VARARGS2*/
 log(level, fmt, x1)
 	char *fmt;
@@ -123,6 +203,7 @@ log(level, fmt, x1)
 		prf(fmt, &x1, TOCONS, (struct tty *)0);
 	logwakeup(logMSG);
 }
+#endif
 
 logpri(level)
 	int level;
@@ -133,6 +214,114 @@ logpri(level)
 	putchar('>', TOLOG, (struct tty *)0);
 }
 
+#if defined(__amd64__)
+/*
+ * amd64 vprf: prf()'s engine over a SysV va_list. Widths: %d/%u/%x/%o
+ * and %c take int/unsigned int; %ld/%lx/%lo (written %l<conv>) and
+ * %D/%O/%X take long; %b takes an unsigned int and a char *.
+ */
+vprf(fmt, ap, flags, ttyp)
+	register char *fmt;
+	__builtin_va_list ap;
+	int flags;
+	struct tty *ttyp;
+{
+	register int c;
+	u_int b;
+	char *s;
+	int	i, any;
+
+loop:
+	while ((c = *fmt++) != '%') {
+		if (c == '\0')
+			return;
+		putchar(c, flags, ttyp);
+	}
+	c = *fmt++;
+	switch (c) {
+
+	case 'l':
+		c = *fmt++;
+		switch(c) {
+			case 'x':
+				b = 16;
+				goto lnumber;
+			case 'd':
+				b = 10;
+				goto lnumber;
+			case 'o':
+				b = 8;
+				goto lnumber;
+			default:
+				putchar('%', flags, ttyp);
+				putchar('l', flags, ttyp);
+				putchar(c, flags, ttyp);
+		}
+		break;
+	case 'X':
+		b = 16;
+		goto lnumber;
+	case 'D':
+		b = 10;
+		goto lnumber;
+	case 'O':
+		b = 8;
+lnumber:	printn(__builtin_va_arg(ap, long), b, flags, ttyp);
+		break;
+	case 'x':
+		b = 16;
+		goto number;
+	case 'd':
+		printn((long)__builtin_va_arg(ap, int), 10, flags, ttyp);
+		break;
+	case 'u':		/* what a joke */
+		b = 10;
+		goto unumber;
+	case 'o':
+		b = 8;
+unumber:	printn((long)__builtin_va_arg(ap, unsigned int), b, flags, ttyp);
+		break;
+number:	printn((long)__builtin_va_arg(ap, unsigned int), b, flags, ttyp);
+		break;
+	case 'c':
+		putchar(__builtin_va_arg(ap, int), flags, ttyp);
+		break;
+	case 'b':
+		b = __builtin_va_arg(ap, unsigned int);
+		s = __builtin_va_arg(ap, char *);
+		printn((long)b, *s++, flags, ttyp);
+		any = 0;
+		if (b) {
+			while (i = *s++) {
+				if (b & (1 << (i - 1))) {
+					putchar(any? ',' : '<', flags, ttyp);
+					any = 1;
+					for (; (c = *s) > 32; s++)
+						putchar(c, flags, ttyp);
+				} else
+					for (; *s > 32; s++)
+						;
+			}
+			if (any)
+				putchar('>', flags, ttyp);
+		}
+		break;
+	case 's':
+		s = __builtin_va_arg(ap, char *);
+		while (c = *s++)
+			putchar(c, flags, ttyp);
+		break;
+	case '%':
+		putchar(c, flags, ttyp);
+		break;
+	default:
+		putchar('%', flags, ttyp);
+		putchar(c, flags, ttyp);
+		break;
+	}
+	goto loop;
+}
+#else
 prf(fmt, adx, flags, ttyp)
 	register char *fmt;
 	register u_int *adx;
@@ -232,6 +421,7 @@ number:		printn((long)*adx, b, flags, ttyp);
 	adx++;
 	goto loop;
 }
+#endif /* !__amd64__: the stack-walking prf */
 
 /*
  * Printn prints a number n in base b.
@@ -242,7 +432,11 @@ printn(n, b, flags, ttyp)
 	u_int b;
 	struct tty *ttyp;
 {
+#if defined(__amd64__)
+	char prbuf[24];	/* LP64: 20 decimal / 22 octal digits of a long */
+#else
 	char prbuf[12];
+#endif
 	register char *cp = prbuf;
 	register int offset = 0;
 

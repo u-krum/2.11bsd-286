@@ -680,16 +680,43 @@ Real, smaller, and independent; take them when convenient.
   asserts pass (gcc + clang) and `tools/checkfs64.py` cross-reads an
   mkfs211 image by the same offsets. i286 `make -C sys header-smoke`
   still passes.
-- [ ] **A2 Kernel skeleton**: `sys/amd64/locore.S` + `early64.c`
-  banner done (`make -C sys -f Makefile64 run64`); next: IDT/trap.c,
-  PIC/PIT, startup() coremap seeding to 2.11BSD's "no root device".
-- [ ] **A3 Console**: vga.c 132x43-or-fallback, vt100 param, kbd.c,
-  cons.c COM1; `vgatest64`.
-- [ ] **A4 Kernel proper**: LP64 sweep of sys/sys (varargs, casts,
-  NBPW sites), ELF exec, fork page-copy, signals. ptrace stubbed.
-- [ ] **A5 AHCI driver** (`sys/amd64/ahci.c`): probe logic into
-  hdstrategy-shape driver, disklabel, majors 1/3.
-- [ ] **A6 libc + userland**: `lib/libc/amd64`, `user/Makefile64`
-  minimal boot set; `test64` persistence gate.
+- [x] **A2 Kernel skeleton**: locore.S entry + IDT/trap stubs (reg.h
+  frame), trap.c exception reporting, machdep.c PIC remap + PIT
+  clkstart (200 ticks/2s), spl*, CMOS toyclk, TSS; startup() seeds
+  coremap from the MB2 top above _end (130500 clicks at click 539
+  under 512MB; generated param.c/ioconf.c via mkconf.sh links);
+  subr_prf SysV-varargs printf. Gate reached (`make -C sys -f
+  Makefile64 run64`): version banner + `mem: 521972 KB conventional`,
+  then init_main's main() inits the tables and panics `iinit` at
+  mountfs() on the missing AHCI driver -- 2.11BSD's own code, no
+  stub printf. `sweep64`: 65/68 sys/sys compile LP64 (excluded:
+  sys_net/uipc_socket2 networking, vm_swp). Bugs found en route:
+  lidt descriptor must be packed; iretq skips vec+err; #BP frame rip
+  must not be incremented. amd64/conf.c skeleton switches (major 1
+  nodev until Phase 5) and TEMP stubs in machdep.c (vm64's
+  sureg/expand/swapin/out, procxmt, estabur) mark Phase 4 seams.
+  Remaining Phase-2-plan items (vm64.c, syscall entry, sendsig) are
+  tracked under A4.
+- [ ] **A3 Console**: DONE so far: cons.c serial (COM1) console --
+  cninit/cnopen/cnread/cnwrite/cnioctl/comintr, tty layer linked,
+  shell I/O on serial. Remaining: vga.c 132x43-or-fallback, vt100
+  param, kbd.c (PS/2), VGA as console choice in cninit; `vgatest64`.
+- [x] **A4 Kernel proper (core)**: LP64 sweep (65/68 sys/sys compile;
+  excluded networking + vm_swp), vm64.c per-process page tables
+  (kernel PML4[0] shared, user above 512GB), SYSRET syscall entry +
+  dispatch (rax=nr, -errno), ELF64 exec loader, fork deep page-copy,
+  sendsig/sigreturn, fault-grown stack/data. ptrace works via
+  regloc (untested interactive). Remaining polish: job-control
+  signal paths exercised interactively, swap (none phase 1).
+- [x] **A5 AHCI driver** (`sys/amd64/ahci.c`): polling, one port,
+  DMA EXT, disklabel via readdisklabel, majors 1/3; mounts root.
+- [x] **A6 libc + userland (minimal boot set)**: `user/amd64`
+  crt0+libc subset (upstream stdio layout, arena malloc for
+  init/echo; sh uses its blok allocator), mini-init, /bin/sh from
+  upstream sources (compiled -O0: an -O2 loop transform breaks
+  setname's alphanum scan), /bin/echo. Gate: `tools/run64.py`
+  boots to a serial shell prompt, runs commands, respawns --
+  SHELL PASS (echo hello-amd64 / val=amd64). Remaining: full libc,
+  more utilities, real sbin/init + rc, `test64` persistence gate.
 - [ ] **A7 Docs**: README amd64 block; confirm TODO states.
   Self-hosting (Ritchie c0/c1 retarget) is the follow-on project.

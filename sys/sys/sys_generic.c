@@ -21,6 +21,10 @@
 #include "kernel.h"
 #include "systm.h"
 
+/* amd64/GCC: static definitions after implicit declarations are errors */
+static rwuio();
+static select1();
+
 /* 286 port: systm.h's, defined here (BUG-35). */
 int	selwait;
 
@@ -199,7 +203,12 @@ ioctl()
 	com = uap->cmd;
 
 	/* THE 2.11 KERNEL STILL THINKS THAT IOCTL COMMANDS ARE 16 BITS */
+#if defined(__amd64__)
+	k_com = (u_int)com & 0xffff;	/* amd64: u_int is 32 bits; the
+					 * PDP/ia16 truncation was implicit */
+#else
 	k_com = (u_int)com;
+#endif
 
 	if (k_com == FIOCLEX) {
 		u.u_pofile[uap->fdes] |= UF_EXCLOSE;

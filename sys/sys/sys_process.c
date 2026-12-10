@@ -7,8 +7,16 @@
  */
 
 #include "param.h"
+#if defined(__amd64__)
+#include <machine/psl.h>
+#else
 #include "../machine/psl.h"
+#endif
+#if defined(__amd64__)
+#include <machine/reg.h>
+#else
 #include "../machine/reg.h"
+#endif
 #include "../machine/seg.h"
 
 #include "systm.h"

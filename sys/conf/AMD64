@@ -27,7 +27,7 @@ NPTY		8
 NSL		0
 NTB		0
 ROOTDEV		makedev(1,0)	# hd0a
-SWAPDEV		NODEV		# nothing swaps in phase 1
+SWAPDEV		makedev(1,1)	# hd0b; the driver is Phase 5's, nodev until then
 PIPEDEV		makedev(1,0)
 
 DUMPDEV		NODEV

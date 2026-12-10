@@ -96,12 +96,9 @@ STRING		getpath();
 STRING		*scan();
 STRING		mactrim();
 STRING		macro();
-STRING		execs();
 VOID		await();
 VOID		post();
-STRING		copyto();
 VOID		exname();
-STRING		staknam();
 VOID		printnam();
 VOID		printflg();
 VOID		prs();
@@ -110,7 +107,7 @@ VOID		setupenv();
 STRING		*setenv();
 
 #define attrib(n,f)	(n->namflg |= f)
-#define round(a,b)	(((int)((ADR(a)+b)-1))&~((b)-1))
+#define round(a,b)	(((long)((ADR(a)+b)-1))&~((long)((b)-1)))	/* amd64: pointers are 64-bit */
 #define closepipe(x)	(close(x[INPIPE]), close(x[OTPIPE]))
 #define eq(a,b)		(cf(a,b)==0)
 #define max(a,b)	((a)>(b)?(a):(b))
@@ -286,7 +283,7 @@ MSG		badexec;
 MSG		notfound;
 MSG		badfile;
 
-address	end[];
+extern address	end[];	/* amd64/GCC: was a tentative definition in every TU, shadowing the linker end-of-data symbol blok.c expects */
 
 #include	"ctype.h"
 

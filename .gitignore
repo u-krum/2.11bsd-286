@@ -22,3 +22,4 @@ sys/build/
 user/build/
 user/proto.build
 sys/build64/
+user/amd64/build/

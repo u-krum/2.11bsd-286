@@ -13,8 +13,11 @@ static char sccsid[] = "@(#)service.c	4.4.1 12/9/94";
 
 #include	"defs.h"
 #include	<fcntl.h>
+/* amd64/GCC: static definitions after implicit declarations are errors */
+LOCAL STRING	 execs();
+LOCAL INT	 split();
 
-PROC VOID	gsort();
+LOCAL VOID	gsort();
 
 #define ARGMK	01
 
@@ -392,7 +395,7 @@ LOCAL INT	split(s)
 		ELIF c==0
 		THEN	s--;
 		FI
-		IF c=expand((argp=endstak(argp))->argval,0)
+		IF c=expand(((ARGPTR)(argp=endstak(argp)))->argval,0)	/* amd64/GCC: endstak returns char* */	/* amd64/GCC: endstak returns char* */
 		THEN	count += c;
 		ELSE	/* assign(&fngnod, argp->argval); */
 			makearg(argp); count++;

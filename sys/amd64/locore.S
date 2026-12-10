@@ -88,7 +88,7 @@ long_entry:
 	movw %ax, %ds
 	movw %ax, %es
 	movw %ax, %ss
-	leaq boot_stack_top(%rip), %rsp
+	movq amd64_kstack_top_ptr(%rip), %rsp	/* uarea kernel stack (machdep.c) */
 	movq %rbx, bootinfo_ptr(%rip)
 	movq bootinfo_ptr(%rip), %rdi
 	call bsd_main64
@@ -118,19 +118,207 @@ setjmp:
 	ret
 
 	.globl longjmp
-longjmp:
-	movq %rsi, %rax		/* return value */
-	testq %rax, %rax
-	jnz 2f
+longjmp:	/* longjmp(addr_frame, env) (kern_synch.c/kern_fork.c):
+		 * cross-process, first switch u areas (vm64_uswitch
+		 * copies the target's u + stack into the fixed area),
+		 * then restore env. setjmp returns 1. */
+	movq ucur(%rip), %rax
+	cmpq %rdi, %rax
+	je 1f
+	movq %rsi, %rbx		/* env, callee-saved across the calls */
+	movq %rdi, %r12		/* target frame, also callee-saved */
+	movq %rsp, %rsi		/* sp */
+	call vm64_uswitch_save	/* (addr=rdi unused, sp=rsi) */
+	movq vm64_tmpstack_top(%rip), %rsp	/* temp stack: the load
+						 * overwrites the live one */
+	movq %r12, %rdi
+	movq %rbx, %rsi
+	call vm64_uswitch_load	/* (addr=rdi, env=rsi) */
+	movq %rbx, %rsi
+1:	movq 0(%rsi), %rbx
+	movq 8(%rsi), %rbp
+	movq 16(%rsi), %r12
+	movq 24(%rsi), %r13
+	movq 32(%rsi), %r14
+	movq 40(%rsi), %r15
+	movq 48(%rsi), %rsp
 	movl $1, %eax
-2:	movq 0(%rdi), %rbx
-	movq 8(%rdi), %rbp
-	movq 16(%rdi), %r12
-	movq 24(%rdi), %r13
-	movq 32(%rdi), %r14
-	movq 40(%rdi), %r15
-	movq 48(%rdi), %rsp
-	jmp *56(%rdi)
+	jmp *56(%rsi)
+
+
+/*
+ * Trap/interrupt stubs. Every vector joins trap_common with the stack
+ * normalized to: [vec][err][rip][cs][rflags]([rsp][ss]) and registers
+ * pushed in rax..r15 order, so the frame matches machine/reg.h slot
+ * order (r15 lowest). trap64(struct reg *frame) in trap.c.
+ */
+	.section .text.boot, "ax"
+	.code64
+	.macro VEC_NOERR name, num
+	.globl \name
+\name:
+	pushq $0
+	pushq $\num
+	jmp trap_common
+	.endm
+	.macro VEC_ERR name, num
+	.globl \name
+\name:
+	pushq $\num
+	jmp trap_common
+	.endm
+
+	VEC_NOERR vec0, 0
+	VEC_NOERR vec1, 1
+	VEC_NOERR vec2, 2
+	VEC_NOERR vec3, 3
+	VEC_NOERR vec4, 4
+	VEC_NOERR vec5, 5
+	VEC_NOERR vec6, 6
+	VEC_NOERR vec7, 7
+	VEC_ERR   vec8, 8
+	VEC_NOERR vec9, 9
+	VEC_ERR   vec10, 10
+	VEC_ERR   vec11, 11
+	VEC_ERR   vec12, 12
+	VEC_ERR   vec13, 13
+	VEC_ERR   vec14, 14
+	VEC_NOERR vec15, 15
+	VEC_NOERR vec16, 16
+	VEC_ERR   vec17, 17
+	VEC_NOERR vec18, 18
+	VEC_NOERR vec19, 19
+	VEC_NOERR vec20, 20
+	VEC_ERR   vec21, 21
+	VEC_NOERR vec22, 22
+	VEC_NOERR vec23, 23
+	VEC_NOERR vec24, 24
+	VEC_NOERR vec25, 25
+	VEC_NOERR vec26, 26
+	VEC_NOERR vec27, 27
+	VEC_NOERR vec28, 28
+	VEC_ERR   vec29, 29
+	VEC_ERR   vec30, 30
+	VEC_NOERR vec31, 31
+
+	VEC_NOERR vecirq0, 32
+	VEC_NOERR vecirq1, 33
+	VEC_NOERR vecirq2, 34
+	VEC_NOERR vecirq3, 35
+	VEC_NOERR vecirq4, 36
+	VEC_NOERR vecirq5, 37
+	VEC_NOERR vecirq6, 38
+	VEC_NOERR vecirq7, 39
+	VEC_NOERR vecirq8, 40
+	VEC_NOERR vecirq9, 41
+	VEC_NOERR vecirq10, 42
+	VEC_NOERR vecirq11, 43
+	VEC_NOERR vecirq12, 44
+	VEC_NOERR vecirq13, 45
+	VEC_NOERR vecirq14, 46
+	VEC_NOERR vecirq15, 47
+	VEC_NOERR vecbad, 255
+
+	.globl trap_common
+trap_common:
+	pushq %rax
+	pushq %rbx
+	pushq %rcx
+	pushq %rdx
+	pushq %rsi
+	pushq %rdi
+	pushq %rbp
+	pushq %r8
+	pushq %r9
+	pushq %r10
+	pushq %r11
+	pushq %r12
+	pushq %r13
+	pushq %r14
+	pushq %r15
+	movq %rsp, %rdi		/* struct reg *frame */
+	movq %rsp, %rbp
+	andq $-16, %rsp		/* SysV entry alignment */
+	call trap64
+	movq %rbp, %rsp
+	popq %r15
+	popq %r14
+	popq %r13
+	popq %r12
+	popq %r11
+	popq %r10
+	popq %r9
+	popq %r8
+	popq %rbp
+	popq %rdi
+	popq %rsi
+	popq %rdx
+	popq %rcx
+	popq %rbx
+	popq %rax
+	addq $16, %rsp		/* skip vec+err slots; iretq wants rip on top */
+	iretq
+/*
+ * System call entry (STAR/LSTAR, set up in pm_init64): the CPU puts
+ * the return rip in rcx and rflags in r11, loads CS/SS from STAR and
+ * clears IF (SFMASK). Number in rax, args rdi rsi rdx r10 r8 r9
+ * (docs/AMD64.md SS3). GS swaps to the per-CPU area (amd64_cpu0:
+ * kstack at offset 0, saved user rsp at 8); the frame built matches
+ * machine/reg.h exactly, vec=250 marks the syscall.
+ */
+	.globl syscall_entry
+syscall_entry:
+	swapgs
+	movq %rsp, %gs:8		/* user rsp */
+	movq %gs:0, %rsp		/* kernel stack top */
+	pushq $0x23			/* ss: SEL_UDATA|3 */
+	pushq %gs:8			/* rsp */
+	pushq %r11			/* rflags */
+	pushq $0x2b			/* cs: SEL_UCODE|3 */
+	pushq %rcx			/* rip */
+	pushq $0			/* err */
+	pushq $250			/* vec: syscall */
+	pushq %rax
+	pushq %rbx
+	pushq %rcx
+	pushq %rdx
+	pushq %rsi
+	pushq %rdi
+	pushq %rbp
+	pushq %r8
+	pushq %r9
+	pushq %r10
+	pushq %r11
+	pushq %r12
+	pushq %r13
+	pushq %r14
+	pushq %r15
+	movq %rsp, %rdi
+	call syscall64			/* top is 16-aligned, 22 pushes = 176B */
+	popq %r15
+	popq %r14
+	popq %r13
+	popq %r12
+	popq %r11
+	popq %r10
+	popq %r9
+	popq %r8
+	popq %rbp
+	popq %rdi
+	popq %rsi
+	popq %rdx
+	popq %rcx
+	popq %rbx
+	popq %rax
+	movq 16(%rsp), %rcx		/* rip (slot 17) */
+	movq 32(%rsp), %r11		/* rflags (slot 19) */
+	movq 40(%rsp), %r10		/* user rsp (slot 20); r10 is a dead
+					 * arg register here, rdx is not
+					 * (fork's r_val2 rides in rdx) */
+	movq %r10, %rsp
+	swapgs
+	sysretq
+
 
 	.section .data
 	.globl bootinfo_ptr
@@ -143,18 +331,49 @@ pdpt:	.space 4096
 pd:	.space 16384
 	.align 16
 	.space 32768
+	.globl boot_stack_top
 boot_stack_top:
 
-	.section .rodata
+	.section .data
 	.align 8
+	.globl gdt
 gdt:
 	.quad 0
 	.quad 0x00AF9A000000FFFF	/* kernel code 64 (SEL_KCODE 0x08) */
 	.quad 0x00AF93000000FFFF	/* kernel data (SEL_KDATA 0x10) */
-	.quad 0x00AFFA000000FFFF	/* user code 64 (SEL_UCODE 0x18) */
-	.quad 0x00AFF300000000FFFF	/* user data (SEL_UDATA 0x20) */
-	.quad 0, 0			/* TSS placeholder (SEL_TSS 0x28) */
+	.quad 0			/* unused (sysret SS lands here never) */
+	.quad 0x00AFF3000000FFFF	/* user data (SEL_UDATA 0x20) */
+	.quad 0x00AFFA000000FFFF	/* user code 64 (SEL_UCODE 0x28) */
+	.quad 0, 0			/* TSS placeholder (SEL_TSS 0x30) */
 gdt_end:
 gdtdesc:
 	.word gdt_end - gdt - 1
 	.long gdt
+
+/*
+ * Process 1's first program (ia16/locore.asm's icode): exec
+ * /sbin/init by the syscall convention (docs/AMD64.md SS3: number in
+ * rax, args rdi rsi rdx), and exit if that fails. main() copies it
+ * verbatim to UTEXT (init_main.c), so all references are RIP-relative
+ * and argv[0] is built at runtime from its own address.
+ */
+	.section .data
+	.align 8
+	.globl icode, szicode
+icode:
+	leaq icargv(%rip), %rsi	/* argv array on the stack-free path below */
+	leaq icinit(%rip), %rdi
+	leaq icinit(%rip), %rax
+	movq %rax, (%rsi)	/* argv[0] = path */
+	xorl %edx, %edx
+	movl $59, %eax		/* SYS_execve */
+	syscall
+	movl $1, %eax		/* SYS_exit */
+	movl $1, %edi
+	syscall
+1:	hlt
+	jmp 1b
+icinit:	.asciz "/sbin/init"
+	.align 8
+icargv:	.quad 0, 0		/* argv[0] filled in above, argv[1] = NULL */
+szicode:	.long . - icode

@@ -14,6 +14,11 @@ static char sccsid[] = "@(#)macro.c	4.3 8/11/83";
 #include	"defs.h"
 #include	"sym.h"
 
+/* amd64/GCC: static definitions after implicit declarations are errors */
+LOCAL getch();
+LOCAL VOID comsubst();
+LOCAL VOID flush();
+
 LOCAL CHAR	quote;	/* used locally */
 LOCAL CHAR	quoted;	/* used locally */
 

@@ -58,6 +58,9 @@
 #include <machine/cpu.h>
 #include <conf.h>
 
+/* amd64/GCC: static definition after implicit declaration is an error */
+static char *cpu2str();
+
 /* 286 port: kernel.h's, defined here (BUG-35). */
 long	hostid;
 char	hostname[MAXHOSTNAMELEN];

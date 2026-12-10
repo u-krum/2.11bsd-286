@@ -8,7 +8,11 @@
 
 #include "param.h"
 #include "../machine/seg.h"
+#if defined(__amd64__)
+#include <machine/reg.h>
+#else
 #include "../machine/reg.h"
+#endif
 
 #include "user.h"
 #include "proc.h"
@@ -40,6 +44,32 @@ sbrk()
 	if (n < 0)
 		n = 0;
 	sp = u.u_ar0[R6];
+#if defined(__amd64__)
+	/*
+	 * amd64: the argument is the absolute new break address (libc's
+	 * brk passes it so); the data segment starts above the loaded
+	 * image (u.u_tsize clicks at UTEXT). No estabur: vm64 tables are
+	 * already established, expand() just maps more data pages.
+	 */
+	{
+		unsigned long base = UTEXT + ((unsigned long)u.u_tsize << PGSHIFT);
+		unsigned long addr = (unsigned long)u.u_ap[0];
+		unsigned long sp64 = u.u_ar0[R6];	/* sp (u_int) truncates */
+		int nn;
+		if (addr < base)
+			addr = base;
+		if (sp64 != 0 && addr + SBRKGAP > sp64) {
+			u.u_error = ENOMEM;
+			return;
+		}
+		nn = (int)btoc(addr - base);
+		if (nn < (int)u.u_dsize)
+			nn = u.u_dsize;	/* fault-grown data (vm64_grow_data) */
+		expand(nn, S_DATA);
+		u.u_dsize = nn;
+		return;
+	}
+#endif
 	if (sp != 0 && (long)ctob((long)n) + SBRKGAP > (long)sp) {
 		u.u_error = ENOMEM;
 		return;
@@ -73,6 +103,9 @@ grow(sp)
 {
 	register int si;
 
+#if defined(__amd64__)
+	return (0);	/* amd64: trap64 calls vm64_grow_stack() directly */
+#endif
 	if (sp >= -ctob(u.u_ssize))
 		return (0);
 	si = (-sp + ctob(1) - 1) / ctob(1) + SINCR - u.u_ssize;

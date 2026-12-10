@@ -181,8 +181,19 @@ Phase 4+ question, and kernels built `-mno-sse` may not need it).
 
 Phase 0 probes pass (0.2 recorded best-available). Phase 1 header
 sweep + smoke64 + cross-read gate done (this document is the ABI
-gate for Phase 2). Phases 2–7 (skeleton, console, kernel, AHCI
-driver, libc/userland, docs) follow the plan; the i286 build stays
-green throughout (`make -C sys header-smoke` after shared-header
-changes). Self-hosting with a retargeted Ritchie c0/c1 is the named
-follow-on project, not a phase-1 gate.
+gate for Phase 2). Phase 2 gate reached: locore entry, IDT/trap
+report, PIC/PIT clock, startup() coremap seeding, generated
+param.c/ioconf.c, SysV-varargs printf (subr_prf vprf), and
+init_main's main() running its table-init chain to mountfs()'s
+failure panic (`panic: iinit`) for want of the AHCI driver
+(`make -C sys -f Makefile64 run64`); `sweep64` compiles 65/68
+sys/sys files LP64 (networking and vm_swp excluded by plan). Phases 3 (serial console), 4 (vm64, syscall,
+ELF exec, fork, signals), 5 (AHCI) and the minimal Phase 6
+(userland subset + init/sh/echo) are done far enough to boot to an
+interactive shell on the serial console (`tools/run64.py`: SHELL
+PASS). Remaining: VGA/keyboard console, full libc/utilities, real
+/sbin/init, persistence gate.
+Phases 3–7 (console, kernel, AHCI driver, libc/userland, docs)
+follow the plan; the i286 build stays green throughout (full kernel
+build after shared-source changes). Self-hosting with a retargeted
+Ritchie c0/c1 is the named follow-on project, not a phase-1 gate.

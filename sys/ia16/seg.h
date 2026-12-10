@@ -2,6 +2,13 @@
 #define _I286_SEG_H_
 
 /*
+ * amd64: this header is reached through sys/machine -> ia16 by shared
+ * sources' "../machine/seg.h" even in amd64 builds; the 286 descriptor
+ * machinery must not leak in there (amd64/seg.h is the amd64 header,
+ * via <machine/seg.h>). The guard below is a no-op for the i286 build.
+ */
+#if !defined(__amd64__)
+/*
  * 80286 segment descriptors.
  *
  * The PDP-11's seg.h held the KT-11 page registers and the mapseg5() family,
@@ -79,5 +86,6 @@ kcopyin();
 kcopyout();
 #define	savemap(map)
 #define	restormap(map)
+#endif /* !__amd64__ */
 
 #endif

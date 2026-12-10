@@ -7,7 +7,11 @@
  */
 
 #include "param.h"
+#if defined(__amd64__)
+#include <machine/psl.h>
+#else
 #include "../machine/psl.h"
+#endif
 #include "../machine/seg.h"
 
 #include "user.h"

@@ -14,17 +14,17 @@ static char sccsid[] = "@(#)cmd.c	4.2 8/11/83";
 #include	"defs.h"
 #include	"sym.h"
 
-PROC IOPTR	inout();
-PROC VOID	chkword();
-PROC VOID	chksym();
-PROC TREPTR	term();
-PROC TREPTR	makelist();
-PROC TREPTR	list();
-PROC REGPTR	syncase();
-PROC TREPTR	item();
-PROC VOID	skipnl();
-PROC VOID	prsym();
-PROC VOID	synbad();
+LOCAL IOPTR	inout();
+LOCAL VOID	chkword();
+LOCAL VOID	chksym();
+LOCAL TREPTR	term();
+LOCAL TREPTR	makelist();
+LOCAL TREPTR	list();
+LOCAL REGPTR	syncase();
+LOCAL TREPTR	item();
+LOCAL VOID	skipnl();
+LOCAL VOID	prsym();
+LOCAL VOID	synbad();
 
 
 /* ========	command line decoding	========*/

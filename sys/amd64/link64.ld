@@ -11,4 +11,6 @@ SECTIONS {
 	.rodata : { *(.rodata .rodata.*) }
 	.data : { *(.data .data.*) }
 	.bss : { *(.bss .bss.*) *(COMMON) }
+	. = ALIGN(4096);
+	_end = .;
 }

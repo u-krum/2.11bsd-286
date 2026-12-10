@@ -13,7 +13,7 @@ static char sccsid[] = "@(#)args.c	4.4 7/31/85";
 
 #include	"defs.h"
 
-PROC STRING *copyargs();
+LOCAL STRING *copyargs();	/* amd64/GCC: definition is LOCAL (static) below */
 LOCAL DOLPTR	dolh;
 
 CHAR	flagadr[10];
@@ -105,17 +105,17 @@ freeargs(blk)
 LOCAL STRING *	copyargs(from, n)
 	STRING		from[];
 {
-	REG STRING *	np=alloc(sizeof(STRING*)*n+3*BYTESPERWORD);
+	REG DOLPTR	np=alloc(sizeof(STRING*)*n+3*BYTESPERWORD);	/* amd64/GCC: was STRING* (member access needs dolnod*) */
 	REG STRING *	fp=from;
 	REG STRING *	pp=np;
 
 	np->doluse=1;	/* use count */
-	np=np->dolarg;
-	dolv=np;
+	pp=np->dolarg;
+	dolv=pp;
 
 	WHILE n--
-	DO *np++ = make(*fp++) OD
-	*np++ = ENDARGS;
+	DO *pp++ = make(*fp++) OD
+	*pp++ = ENDARGS;
 	return(pp);
 }
 

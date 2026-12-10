@@ -44,6 +44,12 @@ struct	inode *rootdir;		/* pointer to inode of root directory */
 extern	size_t physmem;
 extern	struct	mapent _coremap[];
 
+/* amd64/GCC: a static definition after an implicit declaration is an
+ * error (the Ritchie cc accepted it); declare them first. No-op on ia16. */
+static bhinit();
+static binit();
+static cinit();
+
 /*
  * Initialization code.
  * Called from cold start routine as
@@ -276,7 +282,12 @@ main()
 		expand((int)btoc(szicode), S_DATA);
 		expand((int)1, S_STACK);	/* one click of stack */
 		estabur((u_int)0, (u_int)btoc(szicode), (u_int)1, 0, RO);
-		copyout((caddr_t)icode, (caddr_t)0, szicode);
+#if defined(__amd64__)
+	/* vm64: process 1's image lives at UTEXT (machparam.h) */
+	copyout((caddr_t)icode, (caddr_t)UTEXT, szicode);
+#else
+	copyout((caddr_t)icode, (caddr_t)0, szicode);
+#endif
 		/*
 		 * return goes to location 0 of user init code
 		 * just copied out.

@@ -24,7 +24,7 @@ _Static_assert(sizeof(long) == 8, "LP64 long");
 _Static_assert(sizeof(int) == 4, "int 32");
 _Static_assert(sizeof(void *) == 8, "pointer 64");
 _Static_assert(sizeof(u32) == 4 && sizeof(s32) == 4, "fixed 32-bit");
-_Static_assert(sizeof(daddr_t) == 8, "in-memory daddr_t stays long");
+_Static_assert(sizeof(daddr_t) == 4, "daddr_t is the on-disk s32 block width (iget copies)");
 _Static_assert(sizeof(size_t) == 8, "size_t LP64");
 _Static_assert(sizeof(memaddr) == 8, "memaddr is a page frame number");
 _Static_assert(sizeof(dev_t) == 4, "dev_t int");

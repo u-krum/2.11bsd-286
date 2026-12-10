@@ -166,7 +166,7 @@ logread(dev, uio, flag)
 		/* 286 port: the buffer is in core, outside the data segment,
 		 * and copied through a window (vm286.c), not mapped in
 		 * through segment 5. */
-		kcopyin(((long)mp->msg_click << 6) + mp->msg_bufr, buf, l);
+		kcopyin(ctob((long)mp->msg_click) + mp->msg_bufr, buf, l);	/* amd64: click<<6 was ia16's 64B unit; ctob is per-machine */
 		error = uiomove(buf, l, uio);
 		if	(error)
 			break;
@@ -333,7 +333,7 @@ again:		infront = MSG_BSIZE - mp->msg_bufx;
 		if	(infront > len)
 			infront = len;
 		/* 286 port: see logread() */
-		kcopyout(buf, ((long)mp->msg_click << 6) + mp->msg_bufx,
+		kcopyout(buf, ctob((long)mp->msg_click) + mp->msg_bufx,	/* amd64: ctob, see above */
 		    infront);
 		mp->msg_bufx += infront;
 		len -= infront;

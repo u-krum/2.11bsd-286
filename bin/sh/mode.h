@@ -28,7 +28,7 @@ STRUCT blk	*BLKPTR;
 STRUCT fileblk	FILEBLK;
 STRUCT filehdr	FILEHDR;
 STRUCT fileblk	*FILE;
-STRUCT trenod	*TREPTR;
+UNION trenod	*TREPTR;	/* amd64: union (see its definition) */
 STRUCT forknod	*FORKPTR;
 STRUCT comnod	*COMPTR;
 STRUCT swnod	*SWPTR;
@@ -43,6 +43,11 @@ STRUCT dolnod	*DOLPTR;
 STRUCT ionod	*IOPTR;
 STRUCT namnod	NAMNOD;
 STRUCT namnod	*NAMPTR;
+struct sysnod {
+	STRING	sysnam;
+	INT	sysval;
+};
+
 STRUCT sysnod	SYSNOD;
 STRUCT sysnod	*SYSPTR;
 STRUCT sysnod	SYSTAB[];
@@ -54,9 +59,9 @@ STRUCT sysnod	SYSTAB[];
  * into an Rvalue so two cheats
  * are necessary, one for each context.
  */
-union { int _cheat;};
-#define Lcheat(a)	((a)._cheat)
-#define Rcheat(a)	((int)(a))
+union _cheat { long _cheat; void *_ptr; };
+#define Lcheat(a)	(((union _cheat *)&(a))->_cheat)	/* amd64/GCC: LP64 form of the pun */
+#define Rcheat(a)	((long)(a))	/* amd64: pointers are 64-bit here */
 
 
 /* address puns for storage allocation */
@@ -111,16 +116,9 @@ struct filehdr {
 	CHAR	_fbuf[1];
 };
 
-struct sysnod {
-	STRING	sysnam;
-	INT	sysval;
-};
-
-/* this node is a proforma for those that follow */
-struct trenod {
-	INT	tretyp;
-	IOPTR	treio;
-};
+/* this node is a proforma for those that follow: union trenod is
+ * defined below with the command nodes (amd64/GCC: subtype fields
+ * are accessed through TREPTR, which needs the union of them) */
 
 /* dummy for access only */
 struct argnod {
@@ -195,6 +193,25 @@ struct ionod {
 	STRING	ioname;
 	IOPTR	ionxt;
 	IOPTR	iolst;
+};
+
+/* amd64/GCC: the proforma node as the union of its subtypes, so
+ * t->swarg &c. through a TREPTR type-check (the Ritchie cc accepted
+ * the plain struct). All member names are distinct across subtypes. */
+union trenod {
+	struct { INT tretyp; IOPTR treio; };
+	struct { INT forktyp; IOPTR forkio; TREPTR forktre; };
+	struct { INT comtyp; IOPTR comio; ARGPTR comarg; ARGPTR comset; };
+	struct { INT iftyp; TREPTR iftre; TREPTR thtre; TREPTR eltre; };
+	struct { INT whtyp; TREPTR whtre; TREPTR dotre; };
+	struct { INT fortyp; TREPTR fortre; STRING fornam; COMPTR forlst; };
+	struct { INT swtyp; STRING swarg; REGPTR swlst; };
+	struct { ARGPTR regptr; TREPTR regcom; REGPTR regnxt; };
+	struct { INT partyp; TREPTR partre; };
+	struct { INT lsttyp; TREPTR lstlef; TREPTR lstrit; };
+	struct { INT iofile; STRING ioname; IOPTR ionxt; IOPTR iolst; };
+	struct { ARGPTR argnxt; CHAR argval[1]; };
+	struct { DOLPTR dolnxt; INT doluse; CHAR dolarg[1]; };
 };
 
 #define	FORKTYPE	(sizeof(struct forknod))

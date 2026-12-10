@@ -7,8 +7,16 @@
  */
 
 #include "param.h"
+#if defined(__amd64__)
+#include <machine/psl.h>
+#else
 #include "../machine/psl.h"
+#endif
+#if defined(__amd64__)
+#include <machine/reg.h>
+#else
 #include "../machine/reg.h"
+#endif
 
 #include "systm.h"
 #include "map.h"
@@ -19,6 +27,7 @@
 #include "file.h"
 #include "wait.h"
 #include "kernel.h"
+#include "text.h"	/* amd64: vm64_free_tables uses p_textp->x_size */
 #ifdef QUOTA
 #include "quota.h"
 #endif
@@ -91,12 +100,17 @@ exit(rv)
 	 * segment of core (vm286.c). The u area is still the one in the data
 	 * segment until swtch(), which knows not to save an exiting process's.
 	 */
+#if defined(__amd64__)
+	extern void vm64_free_tables(struct proc *, unsigned long);
+	vm64_free_tables(p, p->p_textp ? p->p_textp->x_size : 0);
+#endif
 	xfree();
 	dsfree(p);
 	mfree(coremap, USIZE, p->p_addr);
 
-	if (p->p_pid == 1)
+	if (p->p_pid == 1) {
 		panic("init died");
+	}
 	if (*p->p_prev = p->p_nxt)		/* off allproc queue */
 		p->p_nxt->p_prev = p->p_prev;
 	if (p->p_nxt = zombproc)		/* onto zombproc */

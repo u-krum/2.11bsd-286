@@ -28,7 +28,7 @@ FILE		standin = &stdfile;
 #include	<execargs.h>
 #endif
 
-PROC VOID	exfile();
+LOCAL VOID	exfile();
 
 
 

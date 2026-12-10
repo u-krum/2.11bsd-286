@@ -60,6 +60,12 @@
  * USIZE is in clicks (pages) here, as everywhere on this port.
  */
 #define USIZE 8			/* 8 pages: u area + kernel stack (Phase 2/4 tunes) */
+/* User virtual layout (vm64.c): the kernel half is PML4[0] (identity
+ * 0..4GB, supervisor leaves, shared by every process table); user
+ * space starts at PML4[1] (512GB) -- anything under PML4[0] is denied
+ * to ring 3 at level 1, supervisor bit or not. Text/data start at
+ * UTEXT; the stack grows down from UADDRTOP. Userland links at UTEXT. */
+#define UTEXT 0x8000000000UL
 /* User stack top as the ELF loader (Phase 4) lays it out: just below
  * 2^47, page aligned. stacktop/stackbas keep the upstream names. */
 #define UADDRTOP 0x00007ffffffff000UL
