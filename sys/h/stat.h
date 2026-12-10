@@ -9,6 +9,16 @@
 #ifndef	_STAT_H_
 #define	_STAT_H_
 
+/*
+ * amd64: the stat layout stays 32-bit (an in-core file is at most
+ * the 100MB root's size; the syscall fills this exact struct).
+ * dev_t is int and size/times are s32 there; see docs/AMD64.md.
+ */
+#if defined(__amd64__)
+#define	ST_WIDE	s32
+#else
+#define	ST_WIDE	long
+#endif
 struct	stat
 {
 	dev_t	st_dev;
@@ -18,15 +28,28 @@ struct	stat
 	uid_t	st_uid;
 	gid_t	st_gid;
 	dev_t	st_rdev;
+#if defined(__amd64__)
+	ST_WIDE	st_size;
+	ST_WIDE	st_atime;
+#else
 	off_t	st_size;
 	time_t	st_atime;
+#endif
 	int	st_spare1;
+#if defined(__amd64__)
+	ST_WIDE	st_mtime;
+#else
 	time_t	st_mtime;
+#endif
 	int	st_spare2;
+#if defined(__amd64__)
+	ST_WIDE	st_ctime;
+#else
 	time_t	st_ctime;
+#endif
 	int	st_spare3;
-	long	st_blksize;
-	long	st_blocks;
+	ST_WIDE	st_blksize;
+	ST_WIDE	st_blocks;
 	u_short	st_flags;
 	u_short	st_spare4[3];
 };

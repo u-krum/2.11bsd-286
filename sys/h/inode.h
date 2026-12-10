@@ -22,10 +22,23 @@
 #define	NIADDR	3			/* indirect addresses in inode */
 #define	NADDR	(NDADDR + NIADDR)	/* total addresses in inode */
 
+/*
+ * amd64: icommon1/icommon2 are the on-disk dinode fields as well as
+ * the in-core inode's. Their wide fields become the fixed-width s32
+ * (docs/AMD64.md): ic_size at byte 8, times in di_icom2 at 52..63,
+ * exactly as tools/mkfs211.py packs them. uid/gid/mode stay 16-bit.
+ */
+#if defined(__amd64__)
+typedef	s32	ic_time_t;
+typedef	s32	ic_off_t;
+#else
+typedef	time_t	ic_time_t;
+typedef	off_t	ic_off_t;
+#endif
 struct icommon2 {
-	time_t	ic_atime;		/* time last accessed */
-	time_t	ic_mtime;		/* time last modified */
-	time_t	ic_ctime;		/* time created */
+	ic_time_t	ic_atime;	/* time last accessed */
+	ic_time_t	ic_mtime;	/* time last modified */
+	ic_time_t	ic_ctime;	/* time created */
 };
 
 struct inode {
@@ -76,7 +89,7 @@ struct inode {
 		u_short	ic_nlink;	/* number of links to file */
 		uid_t	ic_uid;		/* owner's user id */
 		gid_t	ic_gid;		/* owner's group id */
-		off_t	ic_size;	/* number of bytes in file */
+		ic_off_t	ic_size;	/* number of bytes in file */
 	} i_ic1;
 /*
  * Can't afford another 4 bytes and mapping the flags out would be prohibitively
@@ -93,7 +106,11 @@ struct inode {
  */
 struct dinode {
 	struct	icommon1 di_icom1;
+#if defined(__amd64__)
+	s32	di_addr[7];		/* 7 block addresses 4 bytes each (on disk) */
+#else
 	daddr_t	di_addr[7];		/* 7 block addresses 4 bytes each */
+#endif
 	u_short	di_reserved[5];		/* pad of 10 to make total size 64 */
 	u_short	di_flags;
 	struct	icommon2 di_icom2;

@@ -1,0 +1,42 @@
+# Machine configuration for the 2.11BSD port to amd64 (LP64, long mode).
+# Mirror of sys/conf/I286 for sys/amd64: see docs/AMD64.md. Read by
+# sys/tools/mkconf.sh + confread.sh (Phase 4 wires the generation).
+
+MACHINE		amd64
+SPLLEVEL	0
+LINEHZ		100
+
+IDENT		AMD64
+MACHINE		"amd64"
+CPU		amd64
+
+MAXUSERS	4
+NBUF		32
+
+BOOTDEV		hd0		# the AHCI disk (Multiboot2 finds the kernel;
+					# root is partition a below)
+
+TIMEZONE	480
+DST		1
+
+NFD		0		# no floppy on amd64: nodev
+NHD		1		# one AHCI SATA disk, polled DMA (phase 1)
+NBK		0
+NINGRES		0
+NPTY		8
+NSL		0
+NTB		0
+ROOTDEV		makedev(1,0)	# hd0a
+SWAPDEV		NODEV		# nothing swaps in phase 1
+PIPEDEV		makedev(1,0)
+
+DUMPDEV		NODEV
+DUMPLO		0
+DUMPROUTINE	nulldev
+
+INET		NO		# networking is out of phase-1 scope
+NLOOP		0
+NNE		0
+NETHER		0
+NIMP		0
+NHY		0

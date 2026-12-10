@@ -43,20 +43,36 @@
  * fields MUST be on an even byte boundary because they are used as sleep()
  * channels and odd values specify a network sleep().
  */
+/*
+ * amd64: the superblock is an on-disk structure read through this
+ * layout (446 bytes, header-smoke64 asserts every offset against
+ * tools/mkfs211.py). Block numbers and the time are the fixed-width
+ * s32; the struct is packed because the i286 lays fs_fsize at byte 2
+ * (2-byte alignment), where a naturally aligned amd64 build would pad.
+ */
+#if defined(__amd64__)
+#define	FS_DADDR	s32
+#else
+#define	FS_DADDR	daddr_t
+#endif
 struct	fs
 {
 	u_short	fs_isize;		/* first block after i-list */
-	daddr_t	fs_fsize;		/* size in blocks of entire volume */
+	FS_DADDR	fs_fsize;	/* size in blocks of entire volume */
 	short	fs_nfree;		/* number of addresses in fs_free */
-	daddr_t	fs_free[NICFREE];	/* free block list */
+	FS_DADDR	fs_free[NICFREE];	/* free block list */
 	short	fs_ninode;		/* number of inodes in fs_inode */
 	ino_t	fs_inode[NICINOD];	/* free inode list */
 	char	fs_flock;		/* lock during free list manipulation */
 	char	fs_fmod;		/* super block modified flag */
 	char	fs_ilock;		/* lock during i-list manipulation */
 	char	fs_ronly;		/* mounted read-only flag */
+#if defined(__amd64__)
+	s32	fs_time;		/* last super block update */
+#else
 	time_t	fs_time;		/* last super block update */
-	daddr_t	fs_tfree;		/* total free blocks */
+#endif
+	FS_DADDR	fs_tfree;	/* total free blocks */
 	ino_t	fs_tinode;		/* total free inodes */
 	short	fs_step;		/* optimal step in free list pattern */
 	short	fs_cyl;			/* number of blocks per pattern */
@@ -65,12 +81,20 @@ struct	fs
 	ino_t	fs_nbehind;		/* est # free inodes before s_lasti */
 	u_short	fs_flags;		/* mount time flags */
 /* actually longer */
+#if defined(__amd64__)
+} __attribute__((packed));
+#else
 };
+#endif
 
 struct	fblk {
 	short	df_nfree;		/* number of addresses in df_free */
-	daddr_t	df_free[NICFREE];	/* free block list */
+	FS_DADDR	df_free[NICFREE];	/* free block list */
+#if defined(__amd64__)
+} __attribute__((packed));
+#else
 };
+#endif
 
 /*
  * Turn file system block numbers into disk block addresses.
@@ -113,7 +137,12 @@ struct	fblk {
 /*
  * NINDIR is the number of indirects in a file system block.
  */
+/* On disk an indirect entry is 4 bytes even where daddr_t is wider (amd64). */
+#if defined(__amd64__)
+#define	NINDIR		(DEV_BSIZE / sizeof(s32))
+#else
 #define	NINDIR		(DEV_BSIZE / sizeof(daddr_t))
+#endif
 #define	NSHIFT		8		/* log2(NINDIR) */
 #define	NMASK		0377L		/* NINDIR - 1 */
 

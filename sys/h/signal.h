@@ -122,6 +122,36 @@ struct	sigstack {
  * Save every general register here; CS, DS, ES and SS are the process's
  * fixed selectors and are restored by the trap return path.
  */
+#if defined(__amd64__)
+/*
+ * amd64: every general register, 64-bit. There are no segment fields:
+ * the trap return always lands on the fixed user code/data selectors,
+ * and sigreturn validates privilege bits instead (docs/AMD64.md).
+ */
+struct	sigcontext {
+	unsigned long	sc_onstack;	/* sigstack state to restore */
+	unsigned long	sc_mask;	/* signal mask to restore */
+	unsigned long	sc_ax;
+	unsigned long	sc_bx;
+	unsigned long	sc_cx;
+	unsigned long	sc_dx;
+	unsigned long	sc_si;
+	unsigned long	sc_di;
+	unsigned long	sc_bp;
+	unsigned long	sc_sp;
+	unsigned long	sc_ip;
+	unsigned long	sc_flags;
+	unsigned long	sc_r8;
+	unsigned long	sc_r9;
+	unsigned long	sc_r10;
+	unsigned long	sc_r11;
+	unsigned long	sc_r12;
+	unsigned long	sc_r13;
+	unsigned long	sc_r14;
+	unsigned long	sc_r15;
+	char	*sc_fpstate;		/* floating-point state, or 0 */
+};
+#else
 struct	sigcontext {
 	int	sc_onstack;		/* sigstack state to restore */
 	long	sc_mask;		/* signal mask to restore */
@@ -138,6 +168,7 @@ struct	sigcontext {
 	char	*sc_fpstate;		/* floating-point state, or 0 */
 	int	sc_cs;			/* code segment's selector to restore */
 };
+#endif
 
 /*
  * Macro for converting signal number to a mask suitable for

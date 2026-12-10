@@ -55,6 +55,14 @@
 
 #define DISKMAGIC	((u_long) 0x82564557)	/* The disk magic number */
 #define	MAXPARTITIONS	8
+/* amd64: the label is an on-disk structure; its longs are the fixed
+ * 32-bit u32 (offsets asserted by header-smoke64; LP64 u_long would
+ * both widen and pad d_secperunit/d_drivedata). */
+#if defined(__amd64__)
+typedef	u32	dl_long_t;
+#else
+typedef	u_long	dl_long_t;
+#endif
 
 /*
  * 2.11BSD's disklabels are different than 4.4BSD for a couple reasons:
@@ -78,7 +86,7 @@
 */
 
 struct disklabel {
-	u_long	d_magic;		/* the magic number */
+	dl_long_t	d_magic;		/* the magic number */
 	u_char	d_type;			/* drive type */
 	u_char	d_subtype;		/* controller/d_type specific */
 	char	d_typename[16];		/* type name, e.g. "eagle" */
@@ -105,7 +113,7 @@ struct disklabel {
 	u_short	d_ntracks;		/* # of tracks per cylinder */
 	u_short	d_ncylinders;		/* # of data cylinders per unit */
 	u_short	d_secpercyl;		/* # of data sectors per cylinder */
-	u_long	d_secperunit;		/* # of data sectors per unit */
+	dl_long_t	d_secperunit;		/* # of data sectors per unit */
 	/*
 	 * Spares (bad sector replacements) below
 	 * are not counted in d_nsectors or d_secpercyl.
@@ -145,10 +153,10 @@ struct disklabel {
 	u_short	d_trkseek;		/* track-to-track seek, msec */
 	u_short	d_flags;		/* generic flags */
 #define NDDATA 5
-	u_long	d_drivedata[NDDATA];	/* drive-type specific information */
+	dl_long_t	d_drivedata[NDDATA];	/* drive-type specific information */
 #define NSPARE 5
-	u_long	d_spare[NSPARE];	/* reserved for future use */
-	u_long	d_magic2;		/* the magic number (again) */
+	dl_long_t	d_spare[NSPARE];	/* reserved for future use */
+	dl_long_t	d_magic2;		/* the magic number (again) */
 	u_short	d_checksum;		/* xor of data incl. partitions */
 
 			/* filesystem and partition information: */
@@ -156,8 +164,8 @@ struct disklabel {
 	u_short	d_bbsize;		/* size of boot area at sn0, bytes */
 	u_short	d_sbsize;		/* max size of fs superblock, bytes */
 	struct	partition {		/* the partition table */
-		u_long	p_size;		/* number of sectors in partition */
-		u_long	p_offset;	/* starting sector */
+		dl_long_t	p_size;		/* number of sectors in partition */
+		dl_long_t	p_offset;	/* starting sector */
 		u_short	p_fsize;	/* filesystem basic fragment size */
 		u_char	p_fstype;	/* filesystem type, see below */
 		u_char	p_frag;		/* filesystem fragments per block */

@@ -655,3 +655,41 @@ Real, smaller, and independent; take them when convenient.
 - [x] **ldtest's corpus** includes the operator tests.
 - [x] **cpp has `#elif`** now, which 2.11BSD's never did, checked against
   the host's (`cc/cpp/test/input/elif.c`).
+
+---
+
+## amd64 port (in progress; plan: .kilo/plans/1796865833931-amd64-port-plan.md, ABI: docs/AMD64.md)
+
+- [x] **A0.1 Multiboot2 + long mode probe** (`tools/probe64`): GRUB
+  i386-pc ISO on q35 boots ELF64 kernel to 64-bit C; serial + VGA
+  text verified. QEMU `-kernel` rejects ELF64 Multiboot2 (use GRUB).
+  Long mode is FOUR-level paging; `.equ` absolute table symbols
+  assemble to garbage (register addressing only).
+- [x] **A0.3 AHCI probe**: PCI 8086:2922, BAR5 MMIO, IDENTIFY
+  (`QEMU HARDDISK`, LBA48), polled DMA read/write round-trip.
+  FIS at cmdtable+0, PRDT at +0x80; stop port before reprogramming
+  PxCLB; port arrives running (PxCMD 0xc017). Compile kernels
+  `-mno-sse` or GCC emits faulting SSE memsets.
+- [x] **A0.2 132x43**: best-available proven 80x25@0xB8000 (GRUB
+  default, writes+cursor from long mode). GRUB framebuffer-request
+  tag aborts GRUB 2.12 ("unsupported tag: 0x8"). Kernel CRTC 132x43
+  mechanism still open; fallback ladder in AMD64.md SS6.
+- [x] **A1 Headers**: `sys/amd64/` machine headers; LP64 sweep of
+  `sys/h` guarded by `__amd64__` (fixed-width on-disk types, packed
+  `struct fs`, 64-bit `label_t`/`sigcontext`); `header-smoke64`
+  asserts pass (gcc + clang) and `tools/checkfs64.py` cross-reads an
+  mkfs211 image by the same offsets. i286 `make -C sys header-smoke`
+  still passes.
+- [ ] **A2 Kernel skeleton**: `sys/amd64/locore.S` + `early64.c`
+  banner done (`make -C sys -f Makefile64 run64`); next: IDT/trap.c,
+  PIC/PIT, startup() coremap seeding to 2.11BSD's "no root device".
+- [ ] **A3 Console**: vga.c 132x43-or-fallback, vt100 param, kbd.c,
+  cons.c COM1; `vgatest64`.
+- [ ] **A4 Kernel proper**: LP64 sweep of sys/sys (varargs, casts,
+  NBPW sites), ELF exec, fork page-copy, signals. ptrace stubbed.
+- [ ] **A5 AHCI driver** (`sys/amd64/ahci.c`): probe logic into
+  hdstrategy-shape driver, disklabel, majors 1/3.
+- [ ] **A6 libc + userland**: `lib/libc/amd64`, `user/Makefile64`
+  minimal boot set; `test64` persistence gate.
+- [ ] **A7 Docs**: README amd64 block; confirm TODO states.
+  Self-hosting (Ritchie c0/c1 retarget) is the follow-on project.

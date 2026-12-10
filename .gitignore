@@ -21,3 +21,4 @@ cc/c0/pdp11/
 sys/build/
 user/build/
 user/proto.build
+sys/build64/

@@ -42,7 +42,11 @@ struct buf
 	struct	buf *av_forw, *av_back;	/* position on free list if not BUSY */
 #define	b_actf	av_forw			/* alternate names for driver queue */
 #define	b_actl	av_back			/*    head - isn't history wonderful */
+#if defined(__amd64__)
+	unsigned int	b_bcount;	/* transfer count (in-core only) */
+#else
 	u_short	b_bcount;		/* transfer count */
+#endif
 #define	b_active b_bcount		/* driver queue head: drive active */
 	char	b_error;		/* returned after I/O */
 	long	b_phys;			/* 286: physical byte address for B_PHYS */
@@ -51,7 +55,11 @@ struct buf
 	    caddr_t b_addr;		/* low order core address */
 	} b_un;
 	daddr_t	b_blkno;		/* block # on device */
+#if defined(__amd64__)
+	unsigned int	b_resid;	/* bytes not transferred after error */
+#else
 	u_short	b_resid;		/* words not transferred after error */
+#endif
 #define	b_cylin b_resid			/* disksort */
 #define	b_errcnt b_resid		/* while i/o in progress: # retries */
 };

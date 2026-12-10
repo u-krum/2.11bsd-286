@@ -1,0 +1,76 @@
+# 2.11BSD kernel for amd64 (LP64) — host cross-compiler build.
+# The i286 build (sys/Makefile) is untouched; this file builds the
+# amd64 machine layer and kernel skeleton. See docs/AMD64.md.
+
+ROOT = ..
+CROSS ?= x86_64-elf-
+CC = $(CROSS)gcc
+LD = $(CROSS)ld
+OBJCOPY = $(CROSS)objcopy
+
+# Phase 1 flags (docs/AMD64.md §1). -D__amd64__ is spelled out so the
+# guarded shared-header layouts (sys/h/*.h) select amd64 even under a
+# compiler whose defaults differ; x86_64-elf-gcc defines it anyway.
+KFLAGS64 = -std=gnu11 -fwrapv -fsigned-char -ffreestanding -fno-stack-protector \
+	-fno-pie -no-pie -mno-red-zone -mno-sse -mno-mmx -O2 -w \
+	-DKERNEL -D__amd64__ -Ibuild64/include -Ih -I. -Iamd64 -Ibuild64/gen
+LDFLAGS64 = -T amd64/link64.ld --gc-sections -z norelro
+
+BUILD = build64
+KERNEL64 = $(BUILD)/kernel64.elf
+ISO64 = $(BUILD)/kernel64.iso
+DISK64 = $(BUILD)/hd64.raw
+
+.PHONY: all header-smoke64 kernel64 run64 clean64
+
+all: header-smoke64 kernel64
+
+$(BUILD)/include:
+	@mkdir -p $(BUILD)/include $(BUILD)/gen $(BUILD)/amd64
+	@rm -f $(BUILD)/include/sys $(BUILD)/include/machine
+	@ln -s ../../h $(BUILD)/include/sys
+	@ln -s ../../amd64 $(BUILD)/include/machine
+
+# Phase 1 gate: every on-disk offset asserted against the i286 layout.
+header-smoke64: $(BUILD)/include
+	$(CC) $(KFLAGS64) -c header-smoke64.c -o $(BUILD)/header-smoke64.o
+	@echo "header-smoke64: all LP64 layout asserts passed"
+
+$(BUILD)/amd64/locore.o: amd64/locore.S | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/amd64/early64.o: amd64/early64.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+kernel64: $(KERNEL64)
+
+$(KERNEL64): $(BUILD)/amd64/locore.o $(BUILD)/amd64/early64.o
+	$(LD) $(LDFLAGS64) -o $@ $^
+
+# GRUB i386-pc ISO carrying the ELF64 kernel (QEMU -kernel cannot
+# load ELF64 Multiboot2; docs/AMD64.md §6). Boot under q35+AHCI.
+$(ISO64): $(KERNEL64)
+	@mkdir -p $(BUILD)/iso/boot/grub
+	@cp $(KERNEL64) $(BUILD)/iso/boot/kernel.elf
+	@printf 'set timeout=0\nset default=0\nmenuentry "amd64" {\n multiboot2 /boot/kernel.elf\n boot\n}\n' > $(BUILD)/iso/boot/grub/grub.cfg
+	i686-elf-grub-mkrescue -o $(ISO64) $(BUILD)/iso >/dev/null 2>&1 || i686-elf-grub-mkrescue -o $(ISO64) $(BUILD)/iso
+
+# 120MB raw disk with the Phase 5 label layout (sys/Makefile geometry).
+$(DISK64):
+	python3 -c "open('$(DISK64)','wb').truncate(245760*512)"
+	python3 $(ROOT)/tools/disklabel.py $(DISK64) a:204800:0:2.11BSD b:8192:204800:swap c:245760:0:unused d:32768:212992:2.11BSD
+
+run64: $(ISO64) $(DISK64)
+	qemu-system-x86_64 -machine q35 -m 512M -boot d -cdrom $(ISO64) \
+	  -device ahci,id=sata0 -drive if=none,id=drv,format=raw,file=$(DISK64) \
+	  -device ide-hd,drive=drv,bus=sata0.0 \
+	  -display none -serial stdio
+
+clean64:
+	rm -rf $(BUILD)
+
+probe64:
+	$(MAKE) -C $(ROOT)/tools/probe64 clean all hd.raw
+	@cp $(ROOT)/tools/probe64/probe.elf $(ROOT)/tools/probe64/iso/boot/
+	i686-elf-grub-mkrescue -o $(ROOT)/tools/probe64/probe.iso $(ROOT)/tools/probe64/iso >/dev/null 2>&1 || true
+	python3 $(ROOT)/tools/probe64/run.py

@@ -63,12 +63,20 @@
 
 #define	CLBYTES		(CLSIZE*NBPG)
 #define	CLOFSET		(CLBYTES-1)
+#if defined(__amd64__)
+#define	claligned(x)	((((unsigned long)(x))&CLOFSET)==0)
+#else
 #define	claligned(x)	((((int)(x))&CLOFSET)==0)
+#endif
 #define	CLOFF		CLOFSET
 #define	CLSHIFT		(PGSHIFT + CLSIZELOG2)
 
 /* round a number of clicks up to a whole cluster */
+#if defined(__amd64__)
+#define	clrnd(i)	(((i) + (CLSIZE-1)) &~ ((unsigned long)(CLSIZE-1)))
+#else
 #define	clrnd(i)	(((i) + (CLSIZE-1)) &~ ((long)(CLSIZE-1)))
+#endif
 
 /* CBLOCK is the size of a clist block, must be power of 2 */
 #define	CBLOCK	32

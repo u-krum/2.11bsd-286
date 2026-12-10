@@ -1,0 +1,8 @@
+*.o
+*.elf
+*.debug
+*.iso
+*.raw
+*.log
+mon.sock
+iso/

@@ -20,7 +20,11 @@ struct	acct
 	comp_t	ac_utime;		/* Accounting user time */
 	comp_t	ac_stime;		/* Accounting system time */
 	comp_t	ac_etime;		/* Accounting elapsed time */
+#if defined(__amd64__)
+	s32	ac_btime;		/* Beginning time (on-disk record) */
+#else
 	time_t	ac_btime;		/* Beginning time */
+#endif
 	uid_t	ac_uid;			/* Accounting user ID */
 	gid_t	ac_gid;			/* Accounting group ID */
 	short	ac_mem;			/* average memory usage */
