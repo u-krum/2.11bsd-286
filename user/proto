@@ -34,6 +34,7 @@
 /unix			f 644 0 0 @E@/../sys/build/I286.exe
 /var			d 755 0 0
 /var/run		d 755 0 0
+/var/db			d 755 0 0
 
 /dev/console		c 622 0 0 0 0
 /dev/tty		c 666 0 0 2 0
@@ -171,6 +172,7 @@
 /usr/share/cctest/cc.c f 644 3 20 @E@/../user/cctest/cc.c
 /usr/share/cctest/main.c f 644 3 20 @E@/../user/cctest/main.c
 /usr/share/cctest/prog f 755 3 20 @E@/../user/build/cctest/prog
+/usr/share/f77test.f f 644 3 20 @E@/../user/f77test.f
 /usr/share/cctest/cc.h f 644 3 20 @E@/../user/cctest/cc.h
 /usr/share/cctest/cc.s f 644 3 20 @E@/../user/build/cctest/cc.s
 /usr/share/cctest/cc.o f 644 3 20 @E@/../user/build/cctest/cc.o
@@ -222,6 +224,12 @@
 /usr/bin/cal         f 755 3 20 @R@/usr/bin/cal
 /usr/bin/comm        f 755 3 20 @R@/usr/bin/comm
 /usr/bin/find        f 755 3 20 @R@/usr/bin/find
+/usr/libexec/find	d 755 3 20
+/usr/libexec/find/bigram f 755 3 20 @R@/usr/libexec/find/bigram
+/usr/libexec/find/code f 755 3 20 @R@/usr/libexec/find/code
+/usr/libexec/find/updatedb f 755 3 20 @E@/../usr.bin/find/updatedb.csh
+# find with one argument searches this; updatedb rebuilds it
+/var/db/find.codes	f 644 0 0 /dev/null
 /usr/bin/id          f 755 3 20 @R@/usr/bin/id
 /usr/bin/groups      f 755 3 20 @E@/../usr.bin/id/groups.sh
 /usr/bin/whoami      f 755 3 20 @E@/../usr.bin/id/whoami.sh
@@ -239,6 +247,8 @@
 /usr/bin/uname       f 755 3 20 @R@/usr/bin/uname
 /usr/bin/yacc        f 755 3 20 @R@/usr/bin/yacc
 /usr/bin/lex         f 755 3 20 @R@/usr/bin/lex
+/usr/bin/f77         f 755 3 20 @R@/usr/bin/f77
+/usr/libexec/f77pass1 f 755 3 20 @R@/usr/libexec/f77pass1
 /usr/bin/getsrc      f 755 3 20 @E@/getsrc
 # the development tools
 /bin/strip           f 755 3 20 @R@/bin/strip

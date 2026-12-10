@@ -64,7 +64,7 @@ $(INC)/.made: Makefile $(wildcard $(ROOT)/include/*.h $(ROOT)/sys/h/*.h \
 # versions of what the PDP-11 had in assembly (the VAX's list); and
 # pdp/gen's two C files.
 GEN = abort alarm atoi atol calloc closedir crypt ctime ctype_ daemon \
-	devname disklabel err execvp fakcu fstab gcvt getenv getgrent \
+	devname disklabel err execvp fstab gcvt getenv getgrent \
 	getgrgid getgrnam getlogin getgrouplist gethostname getpagesize \
 	getpass getpwent getloadavg getmntinfo getttyent getttynam nlist \
 	getusershell getwd initgroups isatty malloc mktemp ndbm opendir \
@@ -217,6 +217,53 @@ $(LIBM): $(MOBJS)
 	rm -f $@
 	$(AR) rcS $@ $(MOBJS)
 
+# The Fortran 77 math/startup, I/O and Unix libraries.  Version files are
+# part of the upstream archives; mkvers/mkindx, the trace handler and the
+# separate libI66 compatibility object are build helpers, not members.
+F77LIBDIR = $(ROOT)/usr.lib/libF77
+I77DIR = $(ROOT)/usr.lib/libI77
+U77DIR = $(ROOT)/usr.lib/libU77
+F77_SRCS = $(filter-out %/Usef.c %/mkindx.c %/mkvers.c %/trapov_.c, \
+	$(wildcard $(F77LIBDIR)/*.c))
+I77_SRCS = $(filter-out %/libI66.c %/mkindx.c %/mkvers.c, \
+	$(wildcard $(I77DIR)/*.c))
+U77_SRCS = $(filter-out %/mkindx.c %/mkvers.c,$(wildcard $(U77DIR)/*.c))
+LIBF77 = $(B)/lib/libF77.a
+LIBI77 = $(B)/lib/libI77.a
+LIBU77 = $(B)/lib/libU77.a
+F77_OBJS = $(patsubst $(F77LIBDIR)/%.c,$(B)/libF77/%.o,$(F77_SRCS))
+I77_OBJS = $(patsubst $(I77DIR)/%.c,$(B)/libI77/%.o,$(I77_SRCS))
+U77_OBJS = $(patsubst $(U77DIR)/%.c,$(B)/libU77/%.o,$(U77_SRCS))
+
+$(B)/libF77/%.o: $(F77LIBDIR)/%.c $(INC)/.made $(DRIVER)
+	@mkdir -p $(dir $@)
+	cd $(F77LIBDIR) && $(CC) -w -I. -I$(abspath $(I77DIR)) -c \
+		-o $(abspath $@) $(notdir $<)
+
+$(B)/libI77/%.o: $(I77DIR)/%.c $(INC)/.made $(DRIVER)
+	@mkdir -p $(dir $@)
+	cd $(I77DIR) && $(CC) -w -I. -c -o $(abspath $@) $(notdir $<)
+
+$(B)/libU77/%.o: $(U77DIR)/%.c $(INC)/.made $(DRIVER)
+	@mkdir -p $(dir $@)
+	cd $(U77DIR) && $(CC) -w -I. -I$(abspath $(I77DIR)) -c \
+		-o $(abspath $@) $(notdir $<)
+
+$(LIBF77): $(F77_OBJS)
+	@mkdir -p $(dir $@)
+	rm -f $@
+	$(AR) rcS $@ $(F77_OBJS)
+
+$(LIBI77): $(I77_OBJS)
+	@mkdir -p $(dir $@)
+	rm -f $@
+	$(AR) rcS $@ $(I77_OBJS)
+
+$(LIBU77): $(U77_OBJS)
+	@mkdir -p $(dir $@)
+	rm -f $@
+	$(AR) rcS $@ $(U77_OBJS)
+
 # libl, upstream's usr.lib/libln, which lex's scanners link with.  Its
 # reject.c does not compile without a scanner's definitions and is left
 # out; nothing here uses REJECT.
@@ -240,7 +287,7 @@ $(LIBTERMLIB): $(LIBTERMCAP)
 
 # Every library a program may name with -l.
 LIBS = $(LIBUTIL) $(LIBERRLST) $(LIBTERMCAP) $(LIBTERMLIB) $(LIBCURSES) \
-	$(LIBM) $(LIBL)
+	$(LIBM) $(LIBL) $(LIBF77) $(LIBI77) $(LIBU77)
 
 $(CRT0): $(M)/csu/crt0.s
 	@mkdir -p $(dir $@)
@@ -262,6 +309,30 @@ $(YACC): $(wildcard $(YACCDIR)/y?.c) $(YACCDIR)/dextern $(YACCDIR)/files
 	@mkdir -p $(dir $@)
 	$(HOSTCC) $(HOSTCFLAGS) -DPARSER='"$(abspath $(YACCDIR))/yaccpar"' \
 		-o $@ $(wildcard $(YACCDIR)/y?.c)
+
+# f77's grammar exceeds MEDIUM yacc's state storage.  The target yacc keeps
+# its normal size; this host-only generator is used while cross-building.
+F77YACC = $(B)/host/yacc-f77
+$(F77YACC): $(wildcard $(YACCDIR)/y?.c) $(YACCDIR)/dextern $(YACCDIR)/files
+	@mkdir -p $(dir $@)
+	$(HOSTCC) $(HOSTCFLAGS) -DHUGE \
+		-DPARSER='"$(abspath $(YACCDIR))/yaccpar"' \
+		-o $@ $(wildcard $(YACCDIR)/y?.c)
+
+F77CDIR = $(ROOT)/usr.bin/f77
+F77GRAM = $(ROOT)/user/$(B)/gen/f77gram.c
+$(F77GRAM): $(F77CDIR)/gram.head $(F77CDIR)/gram.dcl $(F77CDIR)/gram.expr \
+		$(F77CDIR)/gram.exec $(F77CDIR)/gram.io $(F77CDIR)/tokdefs \
+		$(F77YACC)
+	@mkdir -p $(B)/gen/f77gram.d
+	@{ sed 's/#define/%token/' $(F77CDIR)/tokdefs; \
+		cat $(F77CDIR)/gram.head $(F77CDIR)/gram.dcl \
+		$(F77CDIR)/gram.expr $(F77CDIR)/gram.exec \
+		$(F77CDIR)/gram.io; } > $(B)/gen/f77gram.d/gram.in
+	cd $(B)/gen/f77gram.d && $(abspath $(F77YACC)) gram.in
+	mv $(B)/gen/f77gram.d/y.tab.c $@
+	rm -f $(B)/gen/f77gram.d/gram.in $(B)/gen/f77gram.d/y.output
+	rmdir $(B)/gen/f77gram.d
 
 # make's grammar, whose yacc output stays beside it in gram.d.
 $(ROOT)/user/$(B)/gen/gram.c: $(ROOT)/bin/make/gram.y $(YACC)
@@ -411,6 +482,8 @@ PROGS = \
 	tty:usr/bin:usr.bin/tty.c uniq:usr/bin:usr.bin/uniq.c \
 	tsort:usr/bin:usr.bin/tsort.c look:usr/bin:usr.bin/look.c \
 	find:usr/bin:usr.bin/find/find.c xargs:usr/bin:usr.bin/xargs/xargs.c \
+	bigram:usr/libexec/find:usr.bin/find/bigram.c \
+	code:usr/libexec/find:usr.bin/find/code.c \
 	printf:usr/bin:usr.bin/printf/printf.c \
 	uname:usr/bin:usr.bin/uname/uname.c id:usr/bin:usr.bin/id/id.c \
 	mkerrlst:usr/bin:usr.bin/mkerrlst/mkerrlst.c:-lerrlst \
@@ -422,6 +495,8 @@ PROGS = \
 	disklabel:sbin:bin/disklabel/disklabel.c:-lutil \
 	newfs:sbin:sbin/newfs/newfs.c mkfs:sbin:sbin/mkfs/mkfs.c \
 	awk:bin:user/build/gen/awk.g.c,user/build/gen/awk.lx.c,bin/awk/b.c,bin/awk/main.c,bin/awk/token.c,bin/awk/tran.c,bin/awk/lib.c,bin/awk/run.c,bin/awk/parse.c,user/build/gen/proctab.c,bin/awk/freeze.c:-lm \
+	f77:usr/bin:usr.bin/f77/driver.c,usr.bin/f77/pdp11x.c \
+	f77pass1:usr/libexec:usr.bin/f77/data.c,usr.bin/f77/equiv.c,usr.bin/f77/error.c,usr.bin/f77/exec.c,usr.bin/f77/expr.c,user/build/gen/f77gram.c,usr.bin/f77/init.c,usr.bin/f77/intr.c,usr.bin/f77/io.c,usr.bin/f77/lex.c,usr.bin/f77/main.c,usr.bin/f77/misc.c,usr.bin/f77/pdp11.c,usr.bin/f77/pdp11x.c,usr.bin/f77/proc.c,usr.bin/f77/put.c,usr.bin/f77/putdmr.c \
 	cpp:lib:cc/cpp/cpp.c,user/build/gen/cpy.c \
 	c0:lib:cc/c0/c00.c,cc/c0/c01.c,cc/c0/c02.c,cc/c0/c03.c,cc/c0/c04.c,cc/c0/c05.c \
 	c1:lib:cc/c1/c10.c,cc/c1/c11.c,cc/c1/c12.c,cc/c1/c13.c,cc/c1/table.c \
@@ -510,6 +585,11 @@ $(B)/obj/unzip/unzip286.o: $(ROOT)/usr.bin/unzip/unzip286.s $(DRIVER)
 	$(AS) -o $@ $<
 CFLAGS_cpp = -Dunix=1 -DFLEXNAMES -I$(TOP)/cc/cpp
 CFLAGS_c1 = -I$(TOP)/cc/c1
+CFLAGS_f77 = -DTARGET=PDP11 -DFAMILY=DMR -DHERE=I286 -DOUTPUT=BINARY \
+	-DPOLISH=POSTFIX -I$(TOP)/usr.bin/f77
+CFLAGS_f77pass1 = $(CFLAGS_f77) -M
+LDFLAGS_f77pass1 = -T $(ROOT)/user/f77pass1.recipe
+$(R)/usr/libexec/f77pass1: f77pass1.recipe
 CFLAGS_nm = -I$(TOP)/bin/ar
 CFLAGS_ranlib = -I$(TOP)/usr.bin/ranlib -I$(TOP)/bin/ar
 CFLAGS_m4 = -DEXTENDED -I$(TOP)/usr.bin/m4

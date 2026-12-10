@@ -1,0 +1,3 @@
+*
+!sys/build/pcjs-site
+!tools/pcjs/nginx.conf

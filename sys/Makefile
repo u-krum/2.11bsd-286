@@ -314,6 +314,12 @@ pcjs-site: $(KERNEL) $(PCJSFS)
 build/pcjs-site.raw: | $(PCJSFS)
 	$(MKPCJSDISK)
 
+# That, in an nginx image (tools/pcjs/Dockerfile).
+DOCKER = docker
+PCJSIMAGE = bsd286-pcjs
+pcjs-docker: pcjs-site
+	$(DOCKER) build -f $(ROOT)/tools/pcjs/Dockerfile -t $(PCJSIMAGE) $(ROOT)
+
 # The boot test on PCjs: test.script with this disk's sizes.
 pcjstest: $(KERNEL) $(PCJSFS) build/pcjs.script
 	rm -f build/pcjstest.raw
@@ -459,5 +465,5 @@ sweep: $(GEN)
 clean:
 	rm -rf build
 
-.PHONY: all test pcjs pcjs-site pcjstest pcjs-serial pcjsdisk pcjs-install-kernel vttest vgatest run-serial install-kernel nettest unziptest dpaktest fetchtest selftest maketest run disk kernel objects config sweep userland \
+.PHONY: all test pcjs pcjs-site pcjs-docker pcjstest pcjs-serial pcjsdisk pcjs-install-kernel vttest vgatest run-serial install-kernel nettest unziptest dpaktest fetchtest selftest maketest run disk kernel objects config sweep userland \
 	header-smoke header-deps clean

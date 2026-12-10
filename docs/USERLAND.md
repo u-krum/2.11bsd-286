@@ -141,6 +141,16 @@ there: `0xffff` and `0x8000` are negative `int`s, so beside a `long` they
 need an `L`; and 2.11BSD's `tolower()` changes whatever it is given, not
 only capitals.
 
+**Fortran 77.**  The upstream f77 front end writes Ritchie's DMR
+intermediate format, which the retargeted `c1` already reads.
+`f77pass1` occupies four code segments (`user/f77pass1.recipe`); its
+frame-pointer register, initialized-data syntax and long constants are
+retargeted in `usr.bin/f77`.  `/usr/bin/f77` runs it on the 286 and
+links with `libU77`, `libF77`, `libI77`, `libm` and `libc`.  The old
+`fakcu.o` cleanup stub is not put in the port's libc: the real
+`findiop.o` cleanup routine is now loaded when `exit()` or Fortran stdio
+needs it, avoiding two definitions of `__cleanup` in a single link.
+
 **csh** needs two code segments (docs/MEDIUM.md): `user/csh.recipe`
 places its modules, and `tools/ldplace.py` makes such a recipe again when
 the program outgrows it.  Its `_doprnt`, which upstream has in assembly
@@ -168,7 +178,7 @@ Upstream's, on the root where upstream installs them: `strip`, `size` and
 `nm` in `/bin`; `ranlib`, `lorder`, `install`, `mkdep`, `m4`, `join`,
 `fgrep` and `egrep` in `/usr/bin`; `xstr`, `mkstr`, `ctags` and `unifdef`
 in `/usr/ucb`; `chown` in `/usr/sbin`; with `ar`, `make`, `yacc`, `lex`,
-`cc`, `as` and `ld`.
+`cc`, `as`, `ld` and `f77`.
 
 What the port changed, as 2.11BSD's read the PDP-11's files and the port
 has its own objects and images (OBJECT.md), described by `include/b286.h`:

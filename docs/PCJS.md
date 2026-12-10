@@ -31,9 +31,16 @@ installed or built.
 As with `make -C sys run`, the system comes up single-user; control-D goes
 multi-user, and `halt` syncs the disk.
 
-In the browser the processor runs at the AT's 8MHz; the button that says so
-changes it.  What the system writes to its disk is in the page, and is
-lost when it is reloaded.  Under Node the disk, `sys/build/pcjs.raw`, keeps
+In the browser the processor runs at the AT's 8MHz, and the system's clock
+is true.  The button beside the screen asks for twice the speed, and each
+doubling makes the clock run that much faster than real time, since PCjs
+drives the timers from the processor's cycles; when the machine cannot
+keep up it goes back to 8MHz.  (PCjs's `scaleTimers` would keep the clock
+true, but the BIOS fails its start-up checks with it above 8MHz, and
+changing the speed once the kernel is running stalled it.)
+
+What the system writes to its disk is in the page, and is lost when it is
+reloaded.  Under Node the disk, `sys/build/pcjs.raw`, keeps
 what is written, but only as the run ends: a run killed with `kill -9`
 loses it.
 
@@ -44,6 +51,17 @@ file it asks for, with a new disk.  They are plain files, and their
 addresses are relative, so the directory can be copied anywhere a web
 server or CDN serves it from; the page is its `index.html`.  The disk is
 21MB, mostly zeros: have the server compress `.img` files if it can.
+
+`make -C sys pcjs-docker` puts the same files in an nginx image
+(`tools/pcjs/Dockerfile`), named `bsd286-pcjs` or as `PCJSIMAGE=` says, run
+with:
+
+```sh
+docker run --rm -p 8286:80 bsd286-pcjs
+```
+
+and then <http://127.0.0.1:8286/>.  (`DOCKER=podman` if that is what is
+installed.)
 
 Before publishing it: the two `.json5` files are IBM's BIOS and VGA ROMs,
 which PCjs's MIT license (`LICENSE.txt`, copied too) leaves out: it covers

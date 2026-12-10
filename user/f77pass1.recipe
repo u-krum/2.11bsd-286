@@ -1,0 +1,17 @@
+segment 0 code
+segment 1 code
+segment 2 code
+segment 3 code
+module build/obj/f77pass1/proc.o 1
+module build/obj/f77pass1/init.o 1
+module build/obj/f77pass1/equiv.o 1
+module build/obj/f77pass1/data.o 1
+module build/obj/f77pass1/error.o 1
+module build/obj/f77pass1/io.o 2
+module build/obj/f77pass1/expr.o 2
+module build/obj/f77pass1/intr.o 2
+module build/obj/f77pass1/exec.o 2
+module build/obj/f77pass1/put.o 3
+module build/obj/f77pass1/putdmr.o 3
+module build/obj/f77pass1/pdp11.o 3
+module build/obj/f77pass1/pdp11x.o 3

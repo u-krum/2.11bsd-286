@@ -54,6 +54,12 @@
 > rm -f cc.[cho] main.[co] prog; cd /
 ? # $
 
+# The Fortran driver, pass 1, 286 c1 and all three Fortran libraries.
+> cd /tmp; f77 -o f77test /usr/share/f77test.f >f77.log 2>&1 && ./f77test
+? f77: +42\n# $
+> rm -f f77test f77test.o f77.log; cd /
+? # $
+
 # A program of three code segments (user/mseg, docs/MEDIUM.md).
 > mseg
 ? mseg: all passed\n# $

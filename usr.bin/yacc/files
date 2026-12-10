@@ -18,5 +18,7 @@
 #endif
 
 	/* basic size of the Yacc implementation */
-/* # define HUGE */
+/* A few grammars (notably f77's) need HUGE. */
+#ifndef HUGE
 #define MEDIUM
+#endif

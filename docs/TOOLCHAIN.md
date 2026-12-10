@@ -18,6 +18,14 @@ file.c ──cpp──> file.i ──c0──> file.1, file.2 ──c1──> fi
 | `as` | `cc/as` | the assembler: nasm's subset in, a BSD286 object out | **done** for the language c1 and the runtime use |
 | `ld` | `cc/ld` | the linker: objects in, a flat pair of files or an image out | **done** for one code segment; the kernel's several segments are next |
 
+`usr.bin/f77` is a separate front end for this same code generator.  Its
+first pass emits the DMR intermediate records in `putdmr.c`; `c1` turns
+them into 286 assembly.  The host-only huge yacc run builds f77's parser,
+and the target `f77pass1` is linked in four code segments by
+`user/f77pass1.recipe`.  `sys/test.script` compiles and runs a Fortran
+program through the installed driver, pass, assembler, linker and runtime
+libraries.
+
 For a program, `cc/cc286` is the driver, as 2.11BSD's `cc` is: it runs
 the passes over each `.c`, `as` over each `.s`, and links the objects after
 the userland's `crt0.o` with its `libc.a` (from `user/build/lib`, which

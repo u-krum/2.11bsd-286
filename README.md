@@ -37,6 +37,7 @@ against what it is expected to do:
 | kernel | `sys` | boots in QEMU, and on PCjs's PC AT ([`docs/PCJS.md`](docs/PCJS.md)), from its own root file system to 2.11BSD's init, single-user and multi-user |
 | libc | `lib/libc` | upstream's, with the 286's startup, system call stubs, `setjmp`, `printf` engine and float helpers in `lib/libc/i286` |
 | userland | `bin`, `sbin`, `ucb`, `usr.bin`, `usr.sbin`, `libexec`, `etc` | upstream's: the Bourne shell, init, getty and login, and some 60 commands (ls, cp, ed, sed, grep, sort, tar, find, fsck, ...); `user/` builds them and the root file system |
+| Fortran | `usr.bin/f77`, `usr.lib/libF77`, `libI77`, `libU77` | 2.11BSD's f77 front end and runtimes, retargeted to c1's 286 intermediate/assembly path; runs on the 286 and is covered by the boot test |
 | networking | `sys/net`, `sys/netinet` | 2.11BSD's TCP/IP over loopback and an NE2000, with its programs (`docs/NETWORK.md`) |
 | HTTPS | `usr.bin/fetch` | `fetch`, new to the port: copies files over TLS 1.3 and HTTP, **without authenticating the server** (`docs/FETCH.md`) |
 | zip | `usr.bin/unzip` | `unzip`, new to the port: lists, tests and extracts zip archives (`usr.bin/unzip/unzip.1`) |
@@ -112,6 +113,10 @@ sys install-kernel` puts the new one there; the rest of the disk is kept.
   the PDP-11 printed: ten written by hand, and some 38,000 generated
   cases (`cc/tests286/genops.py`) covering every operator, type and
   operand shape c1 has a code table for.
+
+`make -C sys test` also compiles and runs a Fortran program on the 286.
+Its driver runs the target `f77pass1`, the target `c1`, `as` and `ld`,
+and links the `libU77`, `libF77`, `libI77`, math and C runtimes.
 
 `make -C sys test` boots the system and drives its console from
 `sys/test.script`: the kernel's own test programs (one of them,
