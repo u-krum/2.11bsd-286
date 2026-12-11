@@ -51,9 +51,15 @@ struct file *gtsockf();
 socket()
 {
 	register struct a {
+#if defined(__amd64__)
+		long	domain;
+		long	type;
+		long	protocol;
+#else
 		int	domain;
 		int	type;
 		int	protocol;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	struct socket *so;
 	register struct file *fp;
@@ -104,7 +110,11 @@ listen()
 {
 	register struct a {
 		int	s;
+#if defined(__amd64__)
+		long	backlog;
+#else
 		int	backlog;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register struct file *fp;
 
@@ -240,10 +250,17 @@ bad2:
 socketpair()
 {
 	register struct a {
+#if defined(__amd64__)
+		long	domain;
+		long	type;
+		long	protocol;
+		long	*rsv;
+#else
 		int	domain;
 		int	type;
 		int	protocol;
 		int	*rsv;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register struct file *fp1, *fp2;
 	struct socket *so1, *so2;
@@ -582,7 +599,11 @@ shutdown()
 {
 	register struct a {
 		int	s;
+#if defined(__amd64__)
+		long	how;
+#else
 		int	how;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register struct file *fp;
 
@@ -597,11 +618,19 @@ shutdown()
 setsockopt()
 {
 	register struct a {
+#if defined(__amd64__)
+		long	s;
+		long	level;
+		long	name;
+		caddr_t	val;
+		u_int	valsize;
+#else
 		int	s;
 		int	level;
 		int	name;
 		caddr_t	val;
 		u_int	valsize;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register struct file *fp;
 	register struct mbuf *m = NULL;
@@ -630,11 +659,19 @@ setsockopt()
 getsockopt()
 {
 	register struct a {
+#if defined(__amd64__)
+		long	s;
+		long	level;
+		long	name;
+		caddr_t	val;
+		int	*avalsize;
+#else
 		int	s;
 		int	level;
 		int	name;
 		caddr_t	val;
 		int	*avalsize;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register struct file *fp;
 	struct mbuf *m = NULL, *m_free();

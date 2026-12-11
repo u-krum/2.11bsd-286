@@ -112,6 +112,68 @@ int splx(int s)
 	return (s);
 }
 
+/* AF_UNIX attach (init_main.c calls this on amd64): bring up the
+ * mbuf pools and register the unix domain. There is no INET. */
+int netattach(void)
+{
+	extern int mbinit(), domaininit();
+	extern int netoff;
+
+	mbinit();
+	domaininit();
+	netoff = 0;	/* socket syscalls gate on this (init_main.c: =1) */
+	return (0);
+}
+
+#include "mbuf.h"
+
+/* domaininit's null-domain hook (nothing to null on amd64). */
+void null_init(void)
+{
+}
+
+/* netcopyout (ia16/netglue.c): copy min(*len, m_len) bytes of an
+ * mbuf to user space; returns copyout's error. */
+int netcopyout(m, to, len)
+	struct mbuf *m;
+	char *to;
+	int *len;
+{
+	if (*len > m->m_len)
+		*len = m->m_len;
+	return (copyout(mtod(m, caddr_t), to, (u_int)*len));
+}
+
+/* useracc for the socket syscalls (vm64 page walk). */
+int useracc(addr, len, rw)
+	caddr_t addr;
+	u_int len;
+	int rw;
+{
+	extern int vm64_useracc();
+
+	return (vm64_useracc((unsigned long)addr, len, rw));
+}
+
+/* ufavail (ia16/netglue.c): free descriptor slots in this process. */
+int ufavail(void)
+{
+	register int i, avail = 0;
+
+	for (i = 0; i < NOFILE; i++)
+		if (u.u_ofile[i] == NULL)
+			avail++;
+	return (avail);
+}
+
+/* Raw-IP protosw stubs: uipc_proto.c's unixsw names these, but
+ * there is no INET on amd64; creating a raw socket fails cleanly
+ * in socreate's domain search instead. */
+int raw_init(void) { return (EAFNOSUPPORT); }
+int raw_input(void) { return (EAFNOSUPPORT); }
+int raw_ctlinput(void) { return (EAFNOSUPPORT); }
+int raw_usrreq(void) { return (EAFNOSUPPORT); }
+
 /* --- 8259s: IRQ0-7 at vectors 0x20-0x27, 8-15 at 0x28-0x2f, all
  * masked but the cascade until pic_enable(). As ia16/pm286.c. --- */
 static unsigned picmask = 0xfffb;
@@ -353,6 +415,10 @@ void
 clear(memaddr addr, u_int count)
 {
 	volatile unsigned char *p;
+	if (addr < (memaddr)(((unsigned long)&_end + NBPG - 1) >> PGSHIFT)) {
+		printf("CLEARLOW addr=%lx count=%d ret=%lx\n", (unsigned long)addr, count, (unsigned long)__builtin_return_address(0));
+		panic("clear low");
+	}
 	if (addr > 0x100000)
 		printf("clear: bogus addr=%lx count=%d ret=%lx\n", (unsigned long)addr, count, (unsigned long)__builtin_return_address(0));
 	p = (volatile unsigned char *)(addr << PGSHIFT);
@@ -392,10 +458,16 @@ startup()
 	for (i = 0; i < NMOUNT; i++)
 		mount[i].m_extern = &mount_ext[i];
 
-	/* the callouts */
-	callfree = callout;
-	for (i = 1; i < ncallout; i++)
-		callout[i-1].c_next = &callout[i];
+	/* the callouts (pointer walk: GCC -O2 miscompiles the
+	 * indexed form into a single iteration at this call site) */
+	{
+		struct callout *cp;
+
+		callfree = callout;
+		for (cp = callout; cp < &callout[ncallout - 1]; cp++)
+			cp->c_next = cp + 1;
+		callout[ncallout - 1].c_next = 0;
+	}
 
 	loginit();
 

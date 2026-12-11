@@ -5,6 +5,9 @@ static	char *sccsid = "@(#)kill.c	4.4.1 (2.11BSD) 1996/3/21";
 
 #include <signal.h>
 #include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
 
 char *signm[] = { 0,
 "HUP", "INT", "QUIT", "ILL", "TRAP", "IOT", "EMT", "FPE",	/* 1-8 */

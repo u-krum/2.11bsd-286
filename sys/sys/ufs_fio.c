@@ -126,7 +126,7 @@ ufs_setattr(ip, vap)
 
 	if	(ip->i_fs->fs_ronly)	/* can't change anything on a RO fs */
 		return(EROFS);
-	if	(vap->va_flags != VNOVAL)
+	if	(vap->va_flags != (u_short)VNOVAL)	/* amd64: va_flags is u_short; uncast, -1 never matches 0xffff after promotion and root chmod/chown wrote 0xffff into i_flags */
 		{
 		if	(u.u_uid != ip->i_uid && !suser())
 			return(u.u_error);

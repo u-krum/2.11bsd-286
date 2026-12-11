@@ -87,7 +87,11 @@ getfsstat()
 		{
 		struct	statfs	*buf;
 		int	bufsize;
+#if defined(__amd64__)
+		long	flags;
+#else
 		u_int	flags;
+#endif
 		} *uap = (struct a *)u.u_ap;
 	register struct	mount *mp;
 	caddr_t	sfsp;

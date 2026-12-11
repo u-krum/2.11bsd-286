@@ -102,7 +102,7 @@ vn_open(ndp, fmode, cmode)
 		if	(ip == NULL)
 			goto retuerr;
 		}
-	if	((ip->i_mode & IFMT) == IFSOCK)
+		if	((ip->i_mode & IFMT) == IFSOCK)
 		{
 		error = EOPNOTSUPP;
 		goto bad;

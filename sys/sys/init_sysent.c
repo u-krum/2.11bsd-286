@@ -75,7 +75,9 @@ int	ptrace();
 
 /* 2.5 terminals */
 
-#ifdef INET
+#if defined(INET) || defined(__amd64__)
+/* amd64: AF_UNIX sockets are in (no INET), so the socket syscalls
+ * are real; unsupported families fail in socreate. */
 #define ifnet(narg, name)	narg, name
 #define errnet(narg, name)	narg, name
 #else

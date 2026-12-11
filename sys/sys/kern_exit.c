@@ -27,6 +27,7 @@
 #include "file.h"
 #include "wait.h"
 #include "kernel.h"
+#include "acct.h"	/* AFORK for the amd64 free_tables skip below */
 #include "text.h"	/* amd64: vm64_free_tables uses p_textp->x_size */
 #ifdef QUOTA
 #include "quota.h"
@@ -102,11 +103,15 @@ exit(rv)
 	 */
 #if defined(__amd64__)
 	extern void vm64_free_tables(struct proc *, unsigned long);
-	vm64_free_tables(p, p->p_textp ? p->p_textp->x_size : 0);
+	extern unsigned long vm64_textpages(struct proc *);
+	printf("PH exit-pre pid=%d sz=%lx ad=%lx\n", p->p_pid, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
+	vm64_free_tables(p, (u.u_acflag & AFORK) ? vm64_textpages(p) : 0);
+	printf("PH exit-post pid=%d sz=%lx ad=%lx\n", p->p_pid, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
 #endif
 	xfree();
 	dsfree(p);
 	mfree(coremap, USIZE, p->p_addr);
+	printf("PH exit-tail pid=%d sz=%lx ad=%lx\n", p->p_pid, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
 
 	if (p->p_pid == 1) {
 		panic("init died");
@@ -225,9 +230,14 @@ loop:
 			continue;
 		retval[0] = p->p_pid;
 		retval[1] = p->p_xstat;
-		if (uap->status && (error = copyout(&p->p_xstat, uap->status,
-						sizeof (uap->status))))
-			return(error);
+		if (uap->status) {
+			/* P_xstat is a short; copy out a full int with
+			 * zeroed high bytes (padding garbage otherwise
+			 * leaks into the caller's status word). */
+			int xs = (unsigned short)p->p_xstat;
+			if ((error = copyout(&xs, uap->status, sizeof(int))))
+				return(error);
+		}
 		if (uap->rusage) {
 			rucvt(&ru, &p->p_ru);
 			if (error = copyout(&ru, uap->rusage, sizeof (ru)))

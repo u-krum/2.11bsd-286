@@ -843,7 +843,7 @@ obj nodetoobj(a) node *a;
 {
 	obj x;
 
-	x.optr = (cell *) a->nobj;
+	x.optr = (cell *) a->narg[0];	/* amd64: see valtonode */
 	x.otype = OCELL;
 	x.osub = a->subtype;
 	if (isfld(x)) fldbld();

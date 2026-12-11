@@ -24,6 +24,7 @@ static  int		(*qcmp)();		/* the comparison routine */
 static  int		qsz;			/* size of each record */
 static  int		thresh;			/* THRESHold in chars */
 static  int		mthresh;		/* MTHRESHold in chars */
+static void qst();	/* amd64/GCC: static definition after implicit declaration is an error */
 
 /*
  * qsort:

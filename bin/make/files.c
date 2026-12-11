@@ -139,6 +139,10 @@ char *builtin[] =
 
 #include "defs"
 #include <sys/stat.h>
+#include <string.h>
+
+static amatch();	/* amd64/GCC: defined static below, used above */
+static umatch();
 
 
 

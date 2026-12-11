@@ -150,6 +150,7 @@ newproc(isvfork)
 			return (-1);
 		}
 		a[0] = (memaddr)fa;
+		printf("PH forkalloc pid=%d sz=%lx ad=%lx\n", u.u_procp->p_pid, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
 	}
 #else
 	if (u.u_procp->p_daddr &&

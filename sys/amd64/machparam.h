@@ -71,7 +71,7 @@
 #define UADDRTOP 0x00007ffffffff000UL
 #define TXTRNDSIZ (((unsigned long)1) << 12)
 #define stacktop(siz) (UADDRTOP)
-#define stackbas(siz) (UADDRTOP - (siz))
+#define stackbas(siz) (UADDRTOP - ((unsigned long)(siz) << PGSHIFT))
 
 /*
  * User stack sizing in clicks (pages), as on the PDP-11.

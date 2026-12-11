@@ -121,7 +121,8 @@ node *stat4(a,b,c,d,e) node *b, *c, *d, *e;
 node *valtonode(a, b) cell *a;
 {
 	register node *x;
-	x = node0(a);
+	x = node0(0);
+	x->narg[0] = (node *)a;	/* amd64: cell* cannot ride in int nobj */
 	x->ntype = NVALUE;
 	x->subtype = b;
 	return(x);

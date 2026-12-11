@@ -1,6 +1,6 @@
 /*	awk.def	4.3	83/12/09	*/
 
-#define hack	int
+#define hack	void *	/* amd64: pointer-sized pun (was int) */
 #define	AWKFLOAT	float
 #define	xfree(a)	{ if(a!=NULL) { yfree(a); a=NULL;} }
 #define	strfree(a)	{ if(a!=NULL && a!=EMPTY) { yfree(a);} a=EMPTY; }
@@ -53,7 +53,8 @@ extern cell	*nfloc;		/* NF */
 
 awkfloat setfval(), getfval();
 char	*setsval(), *getsval();
-char	*tostring(), *tokname(), *malloc();
+char	*tostring(), *tokname();
+void	*malloc();	/* amd64: bison skeleton declares it void* too */
 double	log(), sqrt(), exp(), atof();
 
 /* function types */
@@ -80,6 +81,11 @@ struct nd {
 typedef struct nd node;
 extern node	*winner;
 extern node	*nullstat;
+node	*stat3(), *stat2(), *stat1(), *stat4(), *op1(), *op2(), *op3();
+node	*node0(), *node1(), *node2(), *node3(), *node4(), *valtonode();
+node	*genprint(), *linkum(), *exptostat(), *pa2stat();
+cell	*lookup(), *setsymtab(), *fieldadr();
+struct fa *makedfa();
 
 /* otypes */
 #define OCELL	0

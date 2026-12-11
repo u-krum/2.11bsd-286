@@ -62,7 +62,11 @@ int	indx __P((char *, char *));
 ndptr	lookup __P((char *));
 void	map __P((char *, char *, char *, char *));
 int	onintr __P((int));
+#if __STDC__
+void	oops(const char *, ...);
+#else
 void	oops __P((const char *, ...));
+#endif
 void	pbnum __P((int));
 void	pbstr __P((char *));
 void	putback __P((int));

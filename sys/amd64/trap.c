@@ -9,9 +9,11 @@
  */
 
 #include "param.h"
+#include <machine/machine.h>
 #include <machine/reg.h>
 #include <machine/psl.h>
 #include "systm.h"
+#include "map.h"
 #include "user.h"
 #include "proc.h"
 #include "kernel.h"
@@ -57,25 +59,51 @@ trap64(struct reg *f)
 		int ps = (int)f->r_rflags;
 		if ((f->r_cs & 3) == 3)
 			ps |= PSL_CURMOD;
+		/* Spurious IRQ7: EOI would clear IRQ0's in-service bit
+		 * (highest priority) and kill the timer. Check ISR. */
+		if (line == 7) {
+			outb(0x20, 0x0B);
+			if ((inb(0x20) & 0x80) == 0)
+				return;
+		}
 		pic_eoi(line);
 		if (line == 0) {
 			ticks64++;
 			hardclock(0, 0, 0, 0, 0, 0, (void *)f->r_rip, ps);
-		} else if (line == 4)
+		} else if (line == 4) {
 			comintr();	/* serial console input (cons.c) */
+		}
 		return;
 	}
 	if (vec == 14 && (f->r_cs & 3) == 3) {
 		/* ring-3 page fault: grow the stack into it if that is
 		 * all it is (kern_mman grow()'s amd64 form); anything
-		 * else is reported below. copyin/copyout never fault
-		 * (they return EFAULT), so no kernel-side cases arise. */
+		 * else is a user SIGSEGV (ia16/trap.c), not a kernel
+		 * halt: the process dies, the machine lives. copyin/
+		 * copyout never fault (they return EFAULT), so no
+		 * kernel-side cases arise. */
 		unsigned long cr2;
 		__asm__ volatile("movq %%cr2,%0" : "=r"(cr2));
 		if (vm64_grow_stack(cr2) || vm64_grow_data(cr2))
 			return;
+		psignal(u.u_procp, SIGSEGV);
+		if (u.u_signal[SIGSEGV] == SIG_DFL ||
+		    u.u_signal[SIGSEGV] == SIG_IGN)
+			exit(SIGSEGV);
+		postsig(SIGSEGV);
+		return;
 	}
-	early_puts("trap64: ");
+	if (vec == 6 && (f->r_cs & 3) == 3) {
+		psignal(u.u_procp, SIGILL);
+		if (u.u_signal[SIGILL] == SIG_DFL ||
+		    u.u_signal[SIGILL] == SIG_IGN)
+			exit(SIGILL);	/* postsig would core(): PDP layout */
+		postsig(SIGILL);
+		return;
+	}
+	early_puts("trap64: pid=");
+	early_putdec(u.u_procp ? (unsigned long)u.u_procp->p_pid : 0);
+	early_puts(" ");
 	early_puts(vec < 32 ? excnames[vec] : "bad vector");
 	early_puts(" vec=");
 	early_putdec(vec);
@@ -150,6 +178,7 @@ syscall64(struct reg *f)
 	u.u_ar0 = (unsigned long *)f;
 	u.u_error = 0;
 	code = (int)f->rax;
+	if (code == 59) printf("PH sys59 pid=%d sz=%lx ad=%lx\n", u.u_procp->p_pid, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
 	if ((unsigned)code >= (unsigned)nsysent)
 		callp = &sysent[0];	/* indir (illegal) */
 	else
@@ -192,9 +221,15 @@ syscall64(struct reg *f)
 		break;
 	}
 	/* pending caught/stop signals are delivered on the way out
-	 * (ia16 trap.c's userret tail; sendsig rewrites the frame). */
-	if (CURSIG(u.u_procp))
-		issignal(u.u_procp);
+	 * (ia16 trap.c's userret tail; postsig/sendsig rewrite the
+	 * frame and clear the pending bit -- issignal alone never
+	 * delivers, which loops CURSIG forever). */
+	{
+		int sig;
+		while ((sig = CURSIG(u.u_procp)) != 0)
+			postsig(sig);
+	}
+	printf("PH sysret pid=%d code=%d sz=%lx ad=%lx\n", u.u_procp->p_pid, code, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
 }
 
 /*

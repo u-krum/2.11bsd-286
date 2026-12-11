@@ -90,6 +90,8 @@ static char sccsid[] = "@(#)random.c	5.2 (Berkeley) 3/9/86";
 
 #define		MAX_TYPES	5		/* max number of types above */
 
+long random();	/* amd64/GCC: self-call precedes definition */
+
 static  int		degrees[ MAX_TYPES ]	= { DEG_0, DEG_1, DEG_2,
 								DEG_3, DEG_4 };
 

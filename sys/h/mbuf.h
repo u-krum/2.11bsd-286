@@ -38,10 +38,21 @@
 #define	MCLOFSET	CLOFSET
 #endif
 
+#if defined(__amd64__)
+/* LP64: m_next is 8 bytes and m_act follows the data, so the
+ * data starts at offset 16 and MLEN shrinks to keep
+ * sizeof(struct mbuf) == MSIZE (dtom() masks on MSIZE). */
+#define	MMINOFF		16			/* mbuf header length */
+#else
 #define	MMINOFF		8			/* mbuf header length */
+#endif
 #define	MTAIL		2
 #define	MMAXOFF		(MSIZE-MTAIL)		/* offset where data ends */
+#if defined(__amd64__)
+#define	MLEN		(MSIZE-MMINOFF-MTAIL-8)	/* mbuf data length */
+#else
 #define	MLEN		(MSIZE-MMINOFF-MTAIL)	/* mbuf data length */
+#endif
 #ifdef i286
 #define	NMBCLUSTERS	6
 #else
@@ -142,7 +153,7 @@ extern	int m_atintr;
  * m->m_len is set to MCLBYTES upon success, and to MLEN on failure.
  * MCLFREE frees clusters allocated by MCLALLOC.
  */
-#if !defined(pdp11) && !defined(i286)
+#if !defined(pdp11) && !defined(i286) && !defined(__amd64__)
 #define	MCLALLOC(m, i) \
 	{ int ms = splimp(); \
 	  if (mclfree == 0) \
@@ -205,7 +216,7 @@ struct mbstat {
 	u_short	m_mtypes[NMBTYPES];	/* type specific mbuf allocations */
 };
 
-#if defined(KERNEL) && defined(INET)	/* 286: one kernel, no supervisor */
+#if defined(KERNEL) && (defined(INET) || defined(__amd64__))
 extern	struct	mbuf *mbutl;		/* virtual address of net free mem */
 struct	mbstat mbstat;
 int	nmbclusters;
@@ -217,7 +228,7 @@ struct	mbuf *mbfree, *mclfree;
 char	mclrefcnt[NMBCLUSTERS + 1];
 int	m_want;
 struct	mbuf *m_get(),*m_getclr(),*m_free(),*m_more(),*m_copy(),*m_pullup();
-#if !defined(pdp11) && !defined(i286)
+#if !defined(pdp11) && !defined(i286) && !defined(__amd64__)
 caddr_t	m_clalloc();
 #endif
 #endif

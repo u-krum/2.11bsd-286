@@ -14,6 +14,71 @@ static	char *sccsid = "@(#)size.c	4.4.1 (2.11BSD GTE) 1/1/94";
 
 int	header;
 
+#if defined(__amd64__)
+/* amd64: guest binaries are ELF; sum ALLOC section sizes the
+ * a.out way (exec-instr = text, nobits = bss, else data). */
+struct elf64_hdr {
+	unsigned char	e_ident[16];
+	unsigned short	e_type, e_machine;
+	unsigned int	e_version;
+	unsigned long	e_entry, e_phoff, e_shoff;
+	unsigned int	e_flags;
+	unsigned short	e_ehsize, e_phentsize, e_phnum;
+	unsigned short	e_shentsize, e_shnum, e_shstrndx;
+};
+struct elf64_shdr {
+	unsigned int	sh_name, sh_type;
+	unsigned long	sh_flags, sh_addr, sh_offset, sh_size;
+	unsigned int	sh_link, sh_info;
+	unsigned long	sh_align, sh_entsize;
+};
+
+static int
+elfsize(f, name, named)
+	FILE *f;
+	char *name;
+	int named;
+{
+	unsigned char ident[4];
+	struct elf64_hdr eh;
+	struct elf64_shdr sh;
+	unsigned long text = 0, data = 0, bss = 0, i, sum;
+
+	if (fread(ident, 1, 4, f) != 4)
+		return (0);
+	if (ident[0] != 0x7f || ident[1] != 'E' || ident[2] != 'L' ||
+	    ident[3] != 'F')
+		return (0);
+	rewind(f);
+	if (fread(&eh, sizeof(eh), 1, f) != 1)
+		return (1);
+	for (i = 0; i < eh.e_shnum; i++) {
+		fseek(f, (long)(eh.e_shoff + i * sizeof(sh)), 0);
+		if (fread(&sh, sizeof(sh), 1, f) != 1)
+			break;
+		if (!(sh.sh_flags & 0x2))	/* SHF_ALLOC */
+			continue;
+		if (sh.sh_type == 8)		/* SHT_NOBITS */
+			bss += sh.sh_size;
+		else if (!(sh.sh_flags & 0x1))	/* !SHF_WRITE: text+rodata */
+			text += sh.sh_size;
+		else
+			data += sh.sh_size;
+	}
+	if (header == 0) {
+		printf("text\tdata\tbss\tdec\thex\n");
+		header = 1;
+	}
+	printf("%lu\t%lu\t%lu\t", text, data, bss);
+	sum = (long)(text + data + bss);
+	printf("%ld\t%lx", sum, sum);
+	if (named)
+		printf("\t%s", name);
+	printf("\n");
+	return (1);
+}
+#endif /* __amd64__ */
+
 main(argc, argv)
 char **argv;
 {
@@ -46,6 +111,13 @@ char **argv;
 			fclose(f);
 			continue;
 		}
+#endif
+#if defined(__amd64__)
+		if (elfsize(f, *argv, gorp > 2)) {
+			fclose(f);
+			continue;
+		}
+		rewind(f);
 #endif
 		if (fread((char *)&buf, sizeof(buf), 1, f) != 1 ||
 		    N_BADMAG(buf)) {

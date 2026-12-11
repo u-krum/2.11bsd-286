@@ -94,7 +94,14 @@ int	securelevel = -1;
 	int ucb_clist = 0;
 #endif
 
+#if defined(__amd64__)
+#define CMAPSIZ	65536	/* vm64 churn: fork/exec cycles fragment coremap
+			   (~270 segments/exec); at 8192 mfree starts
+			   discarding freed clicks ("overflow, lost") and
+			   execve fails ENOMEM after ~30 execs */
+#else
 #define CMAPSIZ	NPROC			/* size of core allocation map */
+#endif
 #define SMAPSIZ	((9 * NPROC) / 10)	/* size of swap allocation map */
 
 struct mapent	_coremap[CMAPSIZ];

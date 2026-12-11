@@ -73,7 +73,14 @@ struct inode {
 			 * files.
 			 */
 			u_short	I_dummy;
+#if defined(__amd64__)
+			/* On disk I_rdev is the high short of di_addr[0]
+			 * (dev_t is short there); an LP64 dev_t int would
+			 * shift it to offset 4 and break the layout. */
+			u_short	I_rdev;		/* dev type */
+#else
 			dev_t	I_rdev;		/* dev type */
+#endif
 		} i_d;
 	} i_un2;
 	union {

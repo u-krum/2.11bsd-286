@@ -1,0 +1,24 @@
+#!/bin/sh
+#
+# amd64 /etc/rc: like etc/rc but without inetd (no INET; AF_UNIX
+# syslogd runs). The root filesystem is already mounted by the
+# kernel; umount -a and mount -a are kept for form (they report
+# root busy, harmlessly).
+
+PATH=/bin:/sbin:/usr/sbin:/usr/ucb:/usr/bin; export PATH
+
+hostname `cat /etc/myname`
+date	>/dev/console 2>&1
+umount -a 2>&1 | grep -v "already mounted" >/dev/console
+mount -a 2>&1 >/dev/console
+echo preserving editor files	>/dev/console
+for p in /tmp/ed.*; do
+	rm -f $p >/dev/null 2>&1
+done
+echo clearing /tmp		>/dev/console
+rm -f /tmp/* >/dev/null 2>&1
+date	>/dev/console 2>&1
+syslogd;	echo -n ' syslogd'		>/dev/console 2>&1
+update;		echo -n ' update'		>/dev/console 2>&1
+echo ''					>/dev/console 2>&1
+exit 0

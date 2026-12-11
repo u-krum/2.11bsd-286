@@ -50,10 +50,17 @@ ptrace()
 {
 	register struct proc *p;
 	register struct a {
+#if defined(__amd64__)
+		long	req;
+		long	pid;
+		long	*addr;
+		long	data;
+#else
 		int	req;
 		int	pid;
 		int	*addr;
 		int	data;
+#endif
 	} *uap;
 
 	uap = (struct a *)u.u_ap;

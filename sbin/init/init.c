@@ -9,6 +9,7 @@ static char sccsid[] = "@(#)init.c	5.6.4 (2.11BSD) 1999/2/23";
 #endif
 
 #include <sys/param.h>
+#include <string.h>
 #include <sys/sysctl.h>
 #include <signal.h>
 #include <utmp.h>
@@ -20,6 +21,10 @@ static char sccsid[] = "@(#)init.c	5.6.4 (2.11BSD) 1999/2/23";
 #include <sys/syslog.h>
 #include <sys/stat.h>
 #include <paths.h>
+
+#if defined(__amd64__)
+#define	shutdown	init_shutdown	/* init's own handler shadows libc */
+#endif
 
 #define	LINSIZ	sizeof(wtmp.ut_line)
 #define	CMDSIZ	200	/* max string length for getty or window command*/
@@ -362,7 +367,7 @@ runcom(oldhowto)
 	return (1);
 }
 
-#if defined(pdp11) || defined(i286)
+#if defined(pdp11) || defined(i286) || defined(__amd64__)
 int	merge();
 #endif
 struct	sigvec	mvec = { merge, sigmask(SIGTERM), 0 };

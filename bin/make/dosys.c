@@ -36,7 +36,7 @@ char *getenv(), *rindex();
 char *shellcom = getenv("SHELL");
 char *shellstr;
 #endif
-if((waitpid = vfork()) == 0)
+if((dowaitpid = vfork()) == 0)
 	{
 	enbint(SIG_DFL);
 	doclose();
@@ -65,10 +65,10 @@ int status;
 register int pid;
 
 enbint(SIG_IGN);
-while( (pid = wait(&status)) != waitpid)
+while( (pid = wait(&status)) != dowaitpid)
 	if(pid == -1)
 		fatal("bad wait code");
-waitpid = 0;
+dowaitpid = 0;
 enbint(intrupt);
 return(status);
 }
@@ -121,7 +121,7 @@ for(t = str ; *t ; )
 
 *p = NULL;
 
-if((waitpid = vfork()) == 0)
+if((dowaitpid = vfork()) == 0)
 	{
 	enbint(SIG_DFL);
 	doclose();

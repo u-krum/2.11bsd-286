@@ -235,9 +235,11 @@ main()
 	iunlock(u.u_cdir);
 	u.u_rdir = NULL;
 
-#ifdef INET
+#if defined(INET) || defined(__amd64__)
 #ifdef i286
 	netattach();		/* it is in this kernel (netglue.c) */
+#elif defined(__amd64__)
+	netattach();		/* amd64/machdep.c: mbinit + domaininit */
 #else
 	if (netoff = netinit())
 		printf("netinit failed\n");

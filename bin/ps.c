@@ -427,7 +427,7 @@ savcom(puid)
 	txtsiz = ctob(up->u_tsize);	/* set up address maps for user pcs */
 	datsiz = ctob(up->u_dsize);
 	stksiz = ctob(up->u_ssize);
-#ifdef i286
+#if defined(i286) || defined(__amd64__)
 	septxt = 1;	/* 286: data starts at 0 of its own segment */
 #else
 	septxt = up->u_sep;
@@ -623,6 +623,97 @@ register unsigned int chan;
 	return(prevsym);
 }
 
+#if defined(__amd64__)
+/* amd64: the kernel is an ELF64 image; walk its .symtab directly
+ * instead of the a.out symbol table the code below expects. */
+struct elf64_hdr {
+	unsigned char	e_ident[16];
+	unsigned short	e_type, e_machine;
+	unsigned int	e_version;
+	unsigned long	e_entry, e_phoff, e_shoff;
+	unsigned int	e_flags;
+	unsigned short	e_ehsize, e_phentsize, e_phnum;
+	unsigned short	e_shentsize, e_shnum, e_shstrndx;
+};
+struct elf64_shdr {
+	unsigned int	sh_name, sh_type;
+	unsigned long	sh_flags, sh_addr, sh_offset, sh_size;
+	unsigned int	sh_link, sh_info;
+	unsigned long	sh_align, sh_entsize;
+};
+struct elf64_sym {
+	unsigned int	st_name;
+	unsigned char	st_info, st_other;
+	unsigned short	st_shndx;
+	unsigned long	st_value, st_size;
+};
+
+nlist()
+	{
+	register FILE	*fp;
+	struct elf64_hdr eh;
+	struct elf64_shdr sh;
+	unsigned long symoff = 0, strtoff = 0, nsyms = 0, i;
+
+	if (!(fp = fopen(nlistf, "r")))
+		perrexit(nlistf);
+	if (fread(&eh, sizeof(eh), 1, fp) != 1 ||
+	    eh.e_ident[0] != 0x7f || eh.e_ident[1] != 'E' ||
+	    eh.e_ident[2] != 'L' || eh.e_ident[3] != 'F' ||
+	    eh.e_ident[4] != 2) {
+		fprintf(stderr, "%s: bad magic number\n", nlistf);
+		exit(1);
+	}
+	for (i = 0; i < eh.e_shnum; i++) {
+		fseek(fp, (long)(eh.e_shoff + i * sizeof(sh)), L_SET);
+		if (fread(&sh, sizeof(sh), 1, fp) != 1)
+			break;
+		if (sh.sh_type == 2) {		/* SHT_SYMTAB */
+			symoff = sh.sh_offset;
+			nsyms = sh.sh_size / sizeof(struct elf64_sym);
+			fseek(fp, (long)(eh.e_shoff +
+			    sh.sh_link * sizeof(sh)), L_SET);
+			if (fread(&sh, sizeof(sh), 1, fp) == 1)
+				strtoff = sh.sh_offset;
+			break;
+		}
+	}
+	if (symoff == 0) {
+		fprintf(stderr, "%s: no symbols\n", nlistf);
+		exit(1);
+	}
+	for (i = 0; i < nsyms; i++) {
+		struct elf64_sym sym;
+		char name[MAXSYMLEN + 2];
+		int bind, type;
+
+		fseek(fp, (long)(symoff + i * sizeof(sym)), L_SET);
+		if (fread(&sym, sizeof(sym), 1, fp) != 1)
+			break;
+		bind = sym.st_info >> 4;
+		type = sym.st_info & 15;
+		if (bind != 1 || sym.st_shndx == 0 || sym.st_value == 0)
+			continue;	/* not a defined global */
+		if (type != 0 && type != 1)	/* STT_NOTYPE or STT_OBJECT */
+			continue;
+		fseek(fp, (long)(strtoff + sym.st_name), L_SET);
+		bzero(name, sizeof(name));
+		if (fread(name, MAXSYMLEN, 1, fp) != 1)
+			continue;
+		if (!nflg)
+			addchan(name, (unsigned)sym.st_value);
+		if (!strcmp(name, "proc"))
+			nl[X_PROC].n_value = (unsigned)sym.st_value;
+		else if (!strcmp(name, "nproc"))
+			nl[X_NPROC].n_value = (unsigned)sym.st_value;
+		else if (!strcmp(name, "hz"))
+			nl[X_HZ].n_value = (unsigned)sym.st_value;
+	}
+	fclose(fp);
+	if (!nflg)
+		qsort(wchand, nchans, sizeof(WCHAN), wchancomp);
+	}
+#else
 nlist()
 	{
 	register FILE	*nlistf_fp;
@@ -723,6 +814,7 @@ nlist()
 	if	(!nflg)
 		qsort(wchand,nchans,sizeof(WCHAN),wchancomp);
 	}
+#endif
 
 perrexit(msg)
 char	*msg;
@@ -917,6 +1009,12 @@ register struct psout	*a;
 	int	cc, nbad, abuf [ARGLIST];
 
 	a->o_args[0] = 0;	/* in case of early return */
+#if defined(__amd64__)
+	/* The PDP stack walk below (datmap) does not model ELF
+	 * stacks; o_comm was already filled from u_comm. */
+	strcpy(a->o_args, a->o_comm);
+	return (1);
+#endif
 	addr += ctob((off_t) mproc->p_ssize) - ARGLIST*sizeof(int);
 
 	/* look for sh special */

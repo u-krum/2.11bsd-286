@@ -47,7 +47,16 @@ main(argc, argv) int argc; char *argv[]; {
 			continue;
 		} else if (argv[0][0] != '-') {
 			dprintf("cmds=|%s|\n", argv[0], NULL, NULL);
+#if defined(__amd64__)
+			/* flex lexer: scan the program text from a buffer */
+			{
+				extern char *yy_scan_string();
+				(void)yy_scan_string(argv[0]);
+			}
 			yyin = NULL;
+#else
+			yyin = NULL;
+#endif
 			lexprog = argv[0];
 			argv[0] = argv[-1];	/* need this space */
 			break;

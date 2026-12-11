@@ -305,7 +305,11 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen)
 
 	switch (name[0]) {
 	case HW_MACHINE:
+#if defined(__amd64__)
+		return (sysctl_rdstring(oldp, oldlenp, newp, "amd64"));
+#else
 		return (sysctl_rdstring(oldp, oldlenp, newp, "i286"));	/* 286 port */
+#endif
 	case HW_MODEL:
 		return (sysctl_rdstring(oldp, oldlenp, newp,
 				cpu2str(c,sizeof (c))));

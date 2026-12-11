@@ -119,9 +119,7 @@ cnopen(dev, flag)
 	}
 	if ((tp->t_state & TS_XCLUDE) && u.u_uid != 0)
 		return (EBUSY);
-	{
-		int e = (*linesw[tp->t_line].l_open)(dev, tp);
-		}
+	return ((*linesw[tp->t_line].l_open)(dev, tp));
 }
 
 cnclose(dev, flag)
@@ -180,16 +178,20 @@ cnrint(c)
 {
 	register struct tty *tp = &cons[0];
 
-	if ((tp->t_state & TS_ISOPEN) == 0)
-		return;
+	/* No ISOPEN guard (ia16's cnrint has one): getty's
+	 * vhangup/close/dup dance leaves ISOPEN clear while fds are
+	 * live, and dropping input then wedges login. ttread owns
+	 * the EOF/carrier semantics. */
 	(*linesw[tp->t_line].l_rint)(c, tp);
 }
 
 /* The serial port's receive interrupt (IRQ 4, trap.c). */
 comintr()
 {
-	while (inb(COM1 + COM_LSR) & LSR_DR)
-		cnrint(inb(COM1 + COM_DATA));
+	while (inb(COM1 + COM_LSR) & LSR_DR) {
+		int c = inb(COM1 + COM_DATA);
+		cnrint(c);
+	}
 }
 
 /*

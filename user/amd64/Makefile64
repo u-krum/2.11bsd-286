@@ -15,9 +15,15 @@ CFLAGS = -std=gnu11 -O2 -w -Wno-implicit-function-declaration \
 	-Iinclude -I$(INC) -I$(ROOT)/include -I$(ROOT)/sys/h
 LDFLAGS = -nostdlib -static -no-pie -Wl,-Ttext-segment=0x8000000000 -e _start
 
-LIBC_OBJS = $(BUILD)/crt0.o $(BUILD)/libc.o \
+GEN_SRCS = getttyent getttynam ttyslot ttyname ctype_ \
+	ctime time timezone getpass qsort err crypt sleep fstab getmntinfo siglist daemon
+GEN_OBJS = $(foreach f,$(GEN_SRCS),$(BUILD)/gen-$(f).o)
+
+LIBC_OBJS = $(BUILD)/crt0.o $(BUILD)/libc.o $(BUILD)/printf.o \
 	$(BUILD)/signal.o $(BUILD)/sigsetops.o $(BUILD)/opendir.o \
-	$(BUILD)/readdir.o $(BUILD)/closedir.o $(BUILD)/isatty.o
+	$(BUILD)/readdir.o $(BUILD)/closedir.o $(BUILD)/isatty.o \
+	$(BUILD)/stdlib-getopt.o $(BUILD)/string-strerror.o $(BUILD)/string-strsep.o $(BUILD)/string-strstr.o $(BUILD)/compat-sigcompat.o $(BUILD)/gen-syserrlst.o \
+	$(GEN_OBJS)
 # sh carries its own allocator (blok.c); init uses gen malloc.c
 INIT_OBJS = $(LIBC_OBJS) $(BUILD)/malloc.o
 
@@ -25,7 +31,21 @@ SH_SRCS = args blok builtin cmd ctype error expand fault io macro main \
 	msg name print service setbrk stak string word xec
 SH_OBJS = $(foreach f,$(SH_SRCS),$(BUILD)/sh-$(f).o)
 
-BINARIES = $(BUILD)/init $(BUILD)/sh $(BUILD)/echo
+SIMPLE_UTILS = cat cp mv rm mkdir rmdir ln chmod chgrp date pwd kill \
+	sync tee who
+MULTI_UTILS = ls test stty
+
+BINARIES = $(BUILD)/init $(BUILD)/sh $(BUILD)/echo $(BUILD)/init-real $(BUILD)/testpw \
+	$(BUILD)/getty $(BUILD)/login $(BUILD)/mount $(BUILD)/umount $(BUILD)/update \
+	$(BUILD)/sleep $(BUILD)/tty $(BUILD)/basename $(BUILD)/mknod \
+	$(BUILD)/cmp $(BUILD)/dd $(BUILD)/df $(BUILD)/du $(BUILD)/grep \
+	$(BUILD)/od $(BUILD)/pr $(BUILD)/tar \
+	$(BUILD)/touch $(BUILD)/uniq $(BUILD)/comm $(BUILD)/rev $(BUILD)/sum $(BUILD)/cal \
+	$(BUILD)/nice $(BUILD)/time $(BUILD)/id $(BUILD)/join $(BUILD)/look \
+	$(BUILD)/tr $(BUILD)/split $(BUILD)/uname \
+	$(BUILD)/find $(BUILD)/bigram $(BUILD)/code $(BUILD)/xargs $(BUILD)/sort $(BUILD)/diff $(BUILD)/diffh \
+	$(BUILD)/fsck $(BUILD)/newfs $(BUILD)/mkfs $(BUILD)/tsort $(BUILD)/ps $(BUILD)/m4 $(BUILD)/expr $(BUILD)/ed $(BUILD)/sed $(BUILD)/su $(BUILD)/hostname $(BUILD)/pagesize $(BUILD)/syslogd $(BUILD)/mail $(BUILD)/size $(BUILD)/nm $(BUILD)/passwd $(BUILD)/printf $(BUILD)/awk $(BUILD)/chpass $(BUILD)/make $(BUILD)/ar \
+	$(foreach u,$(SIMPLE_UTILS) $(MULTI_UTILS),$(BUILD)/$(u))
 
 all: $(BINARIES)
 
@@ -42,7 +62,16 @@ $(BUILD)/crt0.o: crt0.S | $(INC)
 $(BUILD)/libc.o: libc.c | $(INC)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD)/printf.o: printf.c | $(INC)
+	$(CC) $(CFLAGS) -msse2 -c $< -o $@
+
 $(BUILD)/malloc.o: malloc.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/rename.o: rename.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/setenv.o: setenv.c | $(INC)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/signal.o: $(ROOT)/lib/libc/gen/signal.c | $(INC)
@@ -63,6 +92,24 @@ $(BUILD)/closedir.o: $(ROOT)/lib/libc/gen/closedir.c | $(INC)
 $(BUILD)/isatty.o: $(ROOT)/lib/libc/gen/isatty.c | $(INC)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD)/gen-%.o: $(ROOT)/lib/libc/gen/%.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/stdlib-getopt.o: $(ROOT)/lib/libc/stdlib/getopt.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/string-strsep.o: $(ROOT)/lib/libc/string/strsep.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/string-strstr.o: $(ROOT)/lib/libc/string/strstr.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/compat-sigcompat.o: $(ROOT)/lib/libc/compat-43/sigcompat.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/string-strerror.o: $(ROOT)/lib/libc/string/strerror.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
 $(BUILD)/init: init.c $(INIT_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) init.c $(INIT_OBJS) -o $@
 
@@ -76,6 +123,275 @@ $(BUILD)/echo: $(ROOT)/bin/echo.c $(LIBC_OBJS) $(BUILD)/malloc.o
 
 $(BUILD)/sh: $(SH_OBJS) $(LIBC_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -Wl,--defsym,end=_end $(SH_OBJS) $(LIBC_OBJS) -o $@
+
+# tee.c defines its own puts(): rename its copy at compile time
+$(BUILD)/tee: $(ROOT)/bin/tee.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -Dputs=tee_puts $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+# single-file utilities from bin/*.c
+$(BUILD)/%: $(ROOT)/bin/%.c $(LIBC_OBJS) $(BUILD)/malloc.o | $(INC)
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+# cat.c uses `inline' as a variable name: strict C89 only
+$(BUILD)/cat: $(ROOT)/bin/cat.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -std=c89 $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+# mv's rename(2) lives apart from libc.o (sh's io.c owns that symbol)
+$(BUILD)/mv: $(BUILD)/rename.o
+$(BUILD)/mv: $(ROOT)/bin/mv.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/mv.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/rename.o -o $@
+
+# du needs telldir/seekdir (gen objects; kept out of LIBC_OBJS for sh)
+$(BUILD)/du: $(BUILD)/gen-telldir.o $(BUILD)/gen-seekdir.o
+$(BUILD)/du: $(ROOT)/bin/du.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/du.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-telldir.o $(BUILD)/gen-seekdir.o -o $@
+
+# grep needs freopen/fseek (upstream stdio over the same _iobuf layout)
+$(BUILD)/stdio-%.o: $(ROOT)/lib/libc/stdio/%.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/stdlib-%.o: $(ROOT)/lib/libc/stdlib/%.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/net-%.o: $(ROOT)/lib/libc/inet/%.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/pdpgen-%.o: $(ROOT)/lib/libc/pdp/gen/%.c | $(INC)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/grep: $(BUILD)/stdio-freopen.o $(BUILD)/stdio-fseek.o
+$(BUILD)/grep: $(ROOT)/bin/grep.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/grep.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o $(BUILD)/stdio-fseek.o -o $@
+
+$(BUILD)/od: $(BUILD)/stdio-freopen.o $(BUILD)/stdio-fseek.o
+$(BUILD)/od: $(ROOT)/bin/od.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/od.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o $(BUILD)/stdio-fseek.o -o $@
+
+$(BUILD)/tar: $(BUILD)/gen-mktemp.o $(BUILD)/gen-telldir.o $(BUILD)/gen-seekdir.o $(BUILD)/stdio-freopen.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-setbuffer.o $(BUILD)/stdio-setvbuf.o
+$(BUILD)/tar: $(ROOT)/bin/tar.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/tar.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-mktemp.o $(BUILD)/gen-telldir.o $(BUILD)/gen-seekdir.o $(BUILD)/stdio-freopen.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-setbuffer.o $(BUILD)/stdio-setvbuf.o -o $@
+
+$(BUILD)/ls: $(ROOT)/bin/ls/ls.c $(ROOT)/bin/ls/stat_flags.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -include stdlib.h $(LDFLAGS) $(ROOT)/bin/ls/ls.c $(ROOT)/bin/ls/stat_flags.c $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/test: $(ROOT)/bin/test/test.c $(ROOT)/bin/test/operators.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -include stdlib.h $(LDFLAGS) -I$(ROOT)/bin/test $(ROOT)/bin/test/test.c $(ROOT)/bin/test/operators.c $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+# multiuser chain: real init, getty, login
+$(BUILD)/init-real: $(ROOT)/sbin/init/init.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -include stdlib.h $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/getty: $(ROOT)/libexec/getty/main.c $(ROOT)/libexec/getty/gettytab.c \
+	$(ROOT)/libexec/getty/subr.c $(ROOT)/libexec/getty/init.c \
+	$(ROOT)/libexec/getty/get_date.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -Dputs=getty_puts $(LDFLAGS) -I$(ROOT)/libexec/getty $(ROOT)/libexec/getty/main.c \
+	$(ROOT)/libexec/getty/gettytab.c $(ROOT)/libexec/getty/subr.c \
+	$(ROOT)/libexec/getty/init.c $(ROOT)/libexec/getty/get_date.c \
+	$(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/login: $(ROOT)/bin/login/login.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/setenv.o
+	$(CC) $(CFLAGS) -include unistd.h $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/setenv.o -o $@
+
+$(BUILD)/testpw: testpw.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/mount: $(ROOT)/sbin/mount/mount.c $(ROOT)/sbin/mount/mount_ufs.c $(ROOT)/sbin/mount/getmntopts.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/sbin/mount/mount.c $(ROOT)/sbin/mount/mount_ufs.c $(ROOT)/sbin/mount/getmntopts.c $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/umount: $(ROOT)/sbin/umount/umount.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/update: $(ROOT)/usr.sbin/update/update.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/sleep: $(ROOT)/usr.bin/sleep.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/tty: $(ROOT)/usr.bin/tty.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/basename: $(ROOT)/usr.bin/basename.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/mknod: $(ROOT)/sbin/mknod/mknod.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/touch: $(ROOT)/usr.bin/touch.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/uniq: $(ROOT)/usr.bin/uniq.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o -o $@
+
+$(BUILD)/comm: $(ROOT)/usr.bin/comm.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o -o $@
+
+$(BUILD)/rev: $(ROOT)/usr.bin/rev.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o -o $@
+
+$(BUILD)/sum: $(ROOT)/usr.bin/sum.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o -o $@
+
+$(BUILD)/cal: $(ROOT)/usr.bin/cal.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o -o $@
+
+$(BUILD)/id: $(BUILD)/gen-getgrouplist.o $(BUILD)/stdlib-strtol.o
+$(BUILD)/id: $(ROOT)/usr.bin/id/id.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/usr.bin/id/id.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-getgrouplist.o $(BUILD)/stdlib-strtol.o -o $@
+
+$(BUILD)/uname: $(ROOT)/usr.bin/uname/uname.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/join: $(ROOT)/usr.bin/join.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-ftell.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-ftell.o -o $@
+
+$(BUILD)/look: $(ROOT)/usr.bin/look.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-ftell.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-freopen.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-ftell.o -o $@
+
+$(BUILD)/tr: $(ROOT)/usr.bin/tr.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/split: $(ROOT)/usr.bin/split.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+XARGS_OBJS = $(filter-out $(BUILD)/gen-err.o $(BUILD)/gen-fstab.o $(BUILD)/gen-getmntinfo.o,$(LIBC_OBJS))
+
+$(BUILD)/xargs: $(ROOT)/usr.bin/xargs/xargs.c $(XARGS_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -include stdlib.h $(LDFLAGS) $< $(XARGS_OBJS) $(BUILD)/malloc.o -o $@
+
+SORT_OBJS = $(filter-out $(BUILD)/gen-qsort.o,$(LIBC_OBJS))
+
+$(BUILD)/sort: $(ROOT)/usr.bin/sort.c $(SORT_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(SORT_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/find: $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/usr.bin/find/find.c $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/bigram: $(ROOT)/usr.bin/find/bigram.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/code: $(ROOT)/usr.bin/find/code.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/diff: $(BUILD)/gen-mktemp.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-ftell.o
+$(BUILD)/diff: $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -DDIFF='"/bin/diff"' -DDIFFH='"/usr/libexec/diffh"' -DPR='"/bin/pr"' $(LDFLAGS) $(ROOT)/bin/diff/diff.c $(ROOT)/bin/diff/diffdir.c $(ROOT)/bin/diff/diffreg.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-mktemp.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-ftell.o -o $@
+
+$(BUILD)/diffh: $(ROOT)/bin/diff/diffh.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/fsck: $(BUILD)/gen-mktemp.o $(BUILD)/stdio-setbuffer.o $(BUILD)/stdio-setvbuf.o
+$(BUILD)/fsck: $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -include unistd.h $(LDFLAGS) $(ROOT)/sbin/fsck/dir.c $(ROOT)/sbin/fsck/inode.c $(ROOT)/sbin/fsck/main.c $(ROOT)/sbin/fsck/pass1.c $(ROOT)/sbin/fsck/pass1b.c $(ROOT)/sbin/fsck/pass2.c $(ROOT)/sbin/fsck/pass3.c $(ROOT)/sbin/fsck/pass4.c $(ROOT)/sbin/fsck/pass5.c $(ROOT)/sbin/fsck/setup.c $(ROOT)/sbin/fsck/utilities.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-mktemp.o $(BUILD)/stdio-setbuffer.o $(BUILD)/stdio-setvbuf.o -o $@
+
+$(BUILD)/newfs: $(BUILD)/gen-disklabel.o
+$(BUILD)/newfs: $(ROOT)/sbin/newfs/newfs.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/sbin/newfs/newfs.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-disklabel.o -o $@
+
+$(BUILD)/mkfs: $(ROOT)/sbin/mkfs/mkfs.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/tsort: $(ROOT)/usr.bin/tsort.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/ps: $(BUILD)/stdio-fseek.o
+$(BUILD)/ps: $(ROOT)/bin/ps.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/ps.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-fseek.o -o $@
+
+$(BUILD)/m4: $(BUILD)/gen-mktemp.o
+$(BUILD)/m4: $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/usr.bin/m4/eval.c $(ROOT)/usr.bin/m4/expr.c $(ROOT)/usr.bin/m4/look.c $(ROOT)/usr.bin/m4/main.c $(ROOT)/usr.bin/m4/misc.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-mktemp.o -o $@
+
+$(BUILD)/y.tab.c: $(ROOT)/bin/expr.y
+	yacc -d -o $@ $(ROOT)/bin/expr.y
+
+$(BUILD)/expr: $(BUILD)/y.tab.c $(LIBC_OBJS) $(BUILD)/malloc.o | $(BUILD)/y.tab.h
+	$(CC) $(CFLAGS) $(LDFLAGS) $(BUILD)/y.tab.c $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/ed: $(BUILD)/gen-mktemp.o
+$(BUILD)/ed: $(ROOT)/bin/ed.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/ed.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-mktemp.o -o $@
+
+$(BUILD)/sed: $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/sed/sed0.c $(ROOT)/bin/sed/sed1.c $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/su: $(ROOT)/bin/su.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/hostname: $(ROOT)/bin/hostname/hostname.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
+
+$(BUILD)/pagesize: $(BUILD)/gen-getpagesize.o
+$(BUILD)/pagesize: $(ROOT)/bin/pagesize.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/pagesize.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-getpagesize.o -o $@
+
+$(BUILD)/syslogd: $(BUILD)/net-inet_ntoa.o $(BUILD)/stdio-setbuffer.o $(BUILD)/stdio-setvbuf.o
+$(BUILD)/syslogd: $(ROOT)/usr.sbin/syslogd/syslogd.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/net-inet_ntoa.o $(BUILD)/stdio-setbuffer.o $(BUILD)/stdio-setvbuf.o -o $@
+
+$(BUILD)/mail: $(BUILD)/gen-mktemp.o $(BUILD)/gen-popen.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-ftell.o
+$(BUILD)/mail: $(ROOT)/bin/mail.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/mail.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-mktemp.o $(BUILD)/gen-popen.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-ftell.o -o $@
+
+$(BUILD)/passwd: $(BUILD)/gen-random.o $(BUILD)/stdio-freopen.o $(BUILD)/rename.o
+$(BUILD)/passwd: $(ROOT)/bin/passwd/passwd.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/passwd/passwd.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-random.o $(BUILD)/stdio-freopen.o $(BUILD)/rename.o -o $@
+
+$(BUILD)/printf: $(BUILD)/stdlib-strtol.o
+$(BUILD)/printf: $(ROOT)/usr.bin/printf/printf.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -msse2 $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdlib-strtol.o -o $@
+
+# awk: yacc the grammar (host yacc), copy y.tab.h to awk.h, build the
+# proc-table generator with the HOST compiler (its output is C), then
+# cross-compile everything with SSE (awkfloat math).
+AWKDIR = $(BUILD)/awkgen
+$(AWKDIR)/awk.g.y: $(ROOT)/bin/awk/awk.g.y $(ROOT)/tools/mkawkgram.py
+	mkdir -p $(AWKDIR)
+	python3 $(ROOT)/tools/mkawkgram.py $< $@
+
+$(AWKDIR)/y.tab.c: $(AWKDIR)/awk.g.y
+	yacc -d -o $@ $<
+
+$(AWKDIR)/awk.h: $(AWKDIR)/y.tab.c
+	cp $(AWKDIR)/y.tab.h $@
+
+$(AWKDIR)/proctab.c: $(AWKDIR)/awk.h $(ROOT)/bin/awk/proc.c $(ROOT)/bin/awk/token.c
+	cc -std=gnu89 -w -I$(AWKDIR) -I$(ROOT)/bin/awk -o $(AWKDIR)/proc $(ROOT)/bin/awk/proc.c $(ROOT)/bin/awk/token.c
+	$(AWKDIR)/proc > $@
+
+$(AWKDIR)/lex.yy.c: $(ROOT)/bin/awk/awk.lx.l $(ROOT)/tools/mkawklex.py
+	mkdir -p $(AWKDIR)
+	python3 $(ROOT)/tools/mkawklex.py $< $(AWKDIR)/awk.lx.flex
+	flex -o $@ $(AWKDIR)/awk.lx.flex
+
+$(BUILD)/awk: $(AWKDIR)/y.tab.c $(AWKDIR)/proctab.c $(AWKDIR)/lex.yy.c $(BUILD)/gen-popen.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-ftell.o
+	$(CC) $(CFLAGS) -msse2 -I$(AWKDIR) -I$(ROOT)/bin/awk $(LDFLAGS) $(AWKDIR)/y.tab.c $(AWKDIR)/proctab.c $(AWKDIR)/lex.yy.c $(ROOT)/bin/awk/b.c $(ROOT)/bin/awk/freeze.c $(ROOT)/bin/awk/lib.c $(ROOT)/bin/awk/main.c $(ROOT)/bin/awk/parse.c $(ROOT)/bin/awk/run.c $(ROOT)/bin/awk/token.c $(ROOT)/bin/awk/tran.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-popen.o $(BUILD)/stdio-fseek.o $(BUILD)/stdio-ftell.o -o $@
+
+$(BUILD)/chpass: $(BUILD)/gen-random.o $(BUILD)/gen-mktemp.o $(BUILD)/gen-getusershell.o $(BUILD)/stdio-freopen.o $(BUILD)/rename.o $(BUILD)/setenv.o
+$(BUILD)/chpass: $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -I$(ROOT)/bin/chpass $(LDFLAGS) $(ROOT)/bin/chpass/chpass.c $(ROOT)/bin/chpass/field.c $(ROOT)/bin/chpass/util.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-random.o $(BUILD)/gen-mktemp.o $(BUILD)/gen-getusershell.o $(BUILD)/stdio-freopen.o $(BUILD)/rename.o $(BUILD)/setenv.o -o $@
+
+MKDIR2 = $(BUILD)/mkgen
+$(MKDIR2)/y.tab.c: $(ROOT)/bin/make/gram.y
+	mkdir -p $(MKDIR2)
+	yacc -d -o $@ $<
+
+$(BUILD)/make: $(MKDIR2)/y.tab.c $(BUILD)/gen-seekdir.o $(BUILD)/gen-telldir.o $(BUILD)/stdio-fseek.o $(BUILD)/stdlib-strtol.o
+	$(CC) $(CFLAGS) -I$(MKDIR2) -I$(ROOT)/bin/make -I$(ROOT)/bin/ar $(LDFLAGS) $(MKDIR2)/y.tab.c $(ROOT)/bin/make/ident.c $(ROOT)/bin/make/main.c $(ROOT)/bin/make/doname.c $(ROOT)/bin/make/misc.c $(ROOT)/bin/make/files.c $(ROOT)/bin/make/dosys.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/gen-seekdir.o $(BUILD)/gen-telldir.o $(BUILD)/stdio-fseek.o $(BUILD)/stdlib-strtol.o -o $@
+
+$(BUILD)/ar: $(BUILD)/stdlib-strtol.o $(BUILD)/gen-mktemp.o
+$(BUILD)/ar: $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -I$(ROOT)/bin/ar $(LDFLAGS) $(ROOT)/bin/ar/append.c $(ROOT)/bin/ar/ar.c $(ROOT)/bin/ar/archive.c $(ROOT)/bin/ar/contents.c $(ROOT)/bin/ar/delete.c $(ROOT)/bin/ar/extract.c $(ROOT)/bin/ar/misc.c $(ROOT)/bin/ar/move.c $(ROOT)/bin/ar/print.c $(ROOT)/bin/ar/replace.c $(ROOT)/bin/ar/strmode.c $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdlib-strtol.o $(BUILD)/gen-mktemp.o -o $@
+
+$(BUILD)/size: $(BUILD)/stdio-fseek.o
+$(BUILD)/size: $(ROOT)/bin/size.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-fseek.o -o $@
+
+$(BUILD)/nm: $(BUILD)/stdio-ftell.o $(BUILD)/stdio-fseek.o $(BUILD)/gen-nlist.o $(BUILD)/stdlib-strtol.o $(BUILD)/pdpgen-nsym.o
+$(BUILD)/nm: $(ROOT)/bin/nm/nm.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) -I$(ROOT)/bin/ar $(LDFLAGS) $< $(LIBC_OBJS) $(BUILD)/malloc.o $(BUILD)/stdio-ftell.o $(BUILD)/stdio-fseek.o $(BUILD)/gen-nlist.o $(BUILD)/stdlib-strtol.o $(BUILD)/pdpgen-nsym.o -o $@
+
+$(BUILD)/stty: $(ROOT)/bin/stty/stty.c $(LIBC_OBJS) $(BUILD)/malloc.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $(ROOT)/bin/stty/stty.c $(LIBC_OBJS) $(BUILD)/malloc.o -o $@
 
 clean:
 	rm -rf $(BUILD) $(INC)

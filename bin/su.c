@@ -22,6 +22,11 @@ static char sccsid[] = "@(#)su.c	5.4.1 (2.11BSD) 1997/10/2";
 #include <sys/time.h>
 #include <sys/resource.h>
 
+#if defined(__amd64__)
+#define	getenv	su_getenv	/* su's own environ scan shadows libc */
+char	*su_getenv();
+#endif
+
 char	userbuf[64]	= "USER=";
 char	homebuf[128]	= "HOME=";
 char	shellbuf[128]	= "SHELL=";

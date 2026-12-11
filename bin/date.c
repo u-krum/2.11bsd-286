@@ -28,6 +28,8 @@ static char sccsid[] = "@(#)date.c	4.20.1 (2.11BSD) 96/7/10";
 #include <strings.h>
 #include <stdlib.h>
 #include <unistd.h>
+static gtime();	/* amd64/GCC: static definition after implicit declaration is an error */
+static netsettime();
 
 #define	WTMP		"/usr/adm/wtmp"
 #define	ATOI2(ar)	(ar[0] - '0') * 10 + (ar[1] - '0'); ar += 2;
@@ -228,7 +230,7 @@ gtime(ap)
 	return(0);
 }
 
-#ifdef i286
+#if defined(i286) || defined(__amd64__)
 /*
  * 286 port: there is no networking, so no time daemon to tell; the date
  * is set on this machine only.

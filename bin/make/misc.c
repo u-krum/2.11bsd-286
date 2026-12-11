@@ -1,6 +1,8 @@
 /* static	char *sccsid = "@(#)misc.c	4.4 (Berkeley) 87/05/21"; */
 #include "defs"
 
+char *calloc();	/* amd64/GCC: ckalloc uses it before copys's local decl */
+
 FSTATIC struct nameblock *hashtab[HASHSIZE];
 FSTATIC int nhashed	= 0;
 

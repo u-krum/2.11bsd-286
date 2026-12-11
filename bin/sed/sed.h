@@ -101,6 +101,23 @@ char	*reend;
 char	*lbend;
 
 union	reptr {
+#if defined(__amd64__)
+	/* amd64/GCC: anonymous members promote the shared fields
+	 * (ad1/ad2/re1-or-lb1/rhs/...) exactly as the Ritchie cc
+	 * layout the code was written against; offsets unchanged. */
+	struct {
+		char	*ad1;
+		char	*ad2;
+		union { char *re1; union reptr *lb1; };
+		char	*rhs;
+		FILE	*fcode;
+		char	command;
+		char	gfl;
+		char	pfl;
+		char	inar;
+		char	negfl;
+	};
+#else
 	struct reptr1 {
 		char	*ad1;
 		char	*ad2;
@@ -125,6 +142,7 @@ union	reptr {
 		char	inar;
 		char	negfl;
 	} B;
+#endif
 } ptrspace[PTRSIZE], *rep;
 
 

@@ -100,6 +100,7 @@ elfload(ip, uap, ndp, uid, gid)
 	int na, ne, i, resid, e;
 	char bounce[512];
 
+	printf("PH elf-in pid=%d sz=%lx ad=%lx\n", p->p_pid, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
 	e = rdwri(UIO_READ, ip, (caddr_t)&eh, sizeof(eh), (off_t)0,
 	    UIO_SYSSPACE, IO_UNIT, &resid);
 	if (e || resid) {
@@ -119,6 +120,15 @@ elfload(ip, uap, ndp, uid, gid)
 	{
 		kframe = malloc(coremap, btoc(NCARGS + NBPG));
 		if (kframe == 0) {
+			{ extern void early_puts(const char *); extern void early_puthex(unsigned long);
+			  struct mapent *bp; unsigned long nf=0, tf=0, mx=0;
+			  for (bp = coremap[0].m_map; bp < coremap[0].m_limit; bp++) { if (bp->m_size) { nf++; tf += bp->m_size; if (bp->m_size > mx) mx = bp->m_size; } }
+			  early_puts("kframe ENOMEM segs="); early_puthex(nf);
+			  early_puts(" free="); early_puthex(tf);
+			  early_puts(" maxrun="); early_puthex(mx);
+			  early_puts(" headsz="); early_puthex((unsigned long)coremap[0].m_map[0].m_size);
+			  early_puts(" headaddr="); early_puthex((unsigned long)coremap[0].m_map[0].m_addr);
+			  early_puts("\n"); }
 			swkill(p, "exec");
 			u.u_error = ENOMEM;
 			return (-1);
@@ -201,7 +211,7 @@ elfload(ip, uap, ndp, uid, gid)
 	if (lo == 0)
 		goto enoexec;
 	/* build fresh tables in the process's slot, old saved aside */
-	oldtp = p->p_textp ? p->p_textp->x_size : 0;
+	oldtp = vm64_textpages(p);	/* old image text is shared with parent */
 	oldF = vm64_proc_pml4(p);
 	newF = vm64_fresh_pml4();
 	if (newF == 0) {
@@ -335,10 +345,12 @@ elfload(ip, uap, ndp, uid, gid)
 		mfree(coremap, btoc((na + ne + 3) * sizeof(long) + NBPG),
 		    vframe);
 		p->p_ssize = spages;
+		u.u_ssize = spages;	/* sendsig's stackbas() check uses this */
 	}
 	/* committed: free the old image, install the new */
 	vm64_set_proc_pml4(p, oldF);
 	vm64_free_tables(p, oldtp);
+	printf("PH elf-freedold pid=%d sz=%lx ad=%lx\n", p->p_pid, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
 	xfree();
 	vm64_set_proc_pml4(p, newF);
 	sureg();
@@ -353,6 +365,7 @@ elfload(ip, uap, ndp, uid, gid)
 	u.u_acflag &= ~ASUGID;
 	u.u_tsize = (hi - UTEXT) >> PGSHIFT;
 	u.u_dsize = 0;
+	p->p_dsize = 0;	/* expand() trusts p_dsize; the parent's is stale here */
 	execsigs(p);
 	for (i = 0; i <= u.u_lastfile; i++) {
 		if (u.u_pofile[i] & UF_EXCLOSE) {
@@ -391,6 +404,7 @@ enoexec:
 
 execve()
 {
+	printf("PH execve-in pid=%d sz=%lx ad=%lx\n", u.u_procp->p_pid, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
 	int nc;
 	register char *cp;
 	register struct buf *bp;
@@ -416,6 +430,7 @@ execve()
 	NDINIT(ndp, LOOKUP, FOLLOW, UIO_USERSPACE, uap->fname);
 	if ((ip = namei(ndp)) == NULL)
 		return;
+	printf("PH execve-named pid=%d sz=%lx ad=%lx\n", u.u_procp->p_pid, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
 	bno = 0;
 	bp = 0;
 	indir = 0;

@@ -125,7 +125,7 @@
  */
 #define MAXHOSTNAMELEN	64
 
-#if defined(KERNEL) && defined(INET)
+#if defined(KERNEL) && (defined(INET) || defined(__amd64__))
 #include "../machine/net_mac.h"
 #endif
 

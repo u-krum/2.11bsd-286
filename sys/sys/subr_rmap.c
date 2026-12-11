@@ -65,7 +65,14 @@ malloc(mp, size)
 	 */
 	retry = 0;
 again:
-	for (bp = mp->m_map; bp->m_size; ++bp)
+	/* amd64: skip zero-size entries instead of treating the first
+	 * as the terminator: a zeroed head entry (observed in the wild
+	 * after ~20 fork/exec cycles, writer still unidentified) must
+	 * not hide the free runs behind it. The limit bound keeps the
+	 * scan inside the map array. */
+	for (bp = mp->m_map; bp < mp->m_limit; ++bp) {
+		if (bp->m_size == 0)
+			continue;
 		if (bp->m_size >= size) {
 			/*
 			 * Allocate from the map.  If we allocated the entire
@@ -86,6 +93,7 @@ again:
 #endif
 			return(addr);
 		}
+	}
 	/* no entries big enough */
 	if (!retry++) {
 		if (mp == swapmap) {
@@ -100,6 +108,59 @@ again:
 	}
 	return((memaddr)NULL);
 }
+
+#if defined(__amd64__)
+extern char _end;	/* link64.ld: first byte past the kernel image */
+static void
+rmap64chk(mp, rip)
+	struct map *mp;
+	unsigned long rip;
+{
+	struct mapent *bp, *prev;
+	unsigned long kerntop, endaddr;
+	int i;
+
+	if (mp != coremap)
+		return;
+	kerntop = ((unsigned long)&_end + NBPG - 1) >> PGSHIFT;
+	prev = (struct mapent *)0;
+	for (bp = mp->m_map, i = 0; bp < mp->m_limit; bp++, i++) {
+		if (bp->m_size == 0)
+			return;	/* terminator: prefix is a valid list */
+		endaddr = (unsigned long)bp->m_addr +
+		    (unsigned long)bp->m_size;
+		if ((unsigned long)bp->m_addr < kerntop) {
+			printf("RMAPBAD low rip=%lx i=%d addr=%lx size=%lx\n",
+			    rip, i, (unsigned long)bp->m_addr,
+			    (unsigned long)bp->m_size);
+			panic("rmap invariant");
+		}
+		if (prev != (struct mapent *)0 &&
+		    endaddr <= (unsigned long)prev->m_addr) {
+			printf("RMAPBAD order rip=%lx i=%d addr=%lx size=%lx prev=%lx+%lx\n",
+			    rip, i, (unsigned long)bp->m_addr,
+			    (unsigned long)bp->m_size,
+			    (unsigned long)prev->m_addr,
+			    (unsigned long)prev->m_size);
+			panic("rmap invariant");
+		}
+		if (prev != (struct mapent *)0 &&
+		    (unsigned long)bp->m_addr <
+		    (unsigned long)prev->m_addr +
+		    (unsigned long)prev->m_size) {
+			printf("RMAPBAD overlap rip=%lx i=%d addr=%lx size=%lx prev=%lx+%lx\n",
+			    rip, i, (unsigned long)bp->m_addr,
+			    (unsigned long)bp->m_size,
+			    (unsigned long)prev->m_addr,
+			    (unsigned long)prev->m_size);
+			panic("rmap invariant");
+		}
+		prev = bp;
+	}
+	printf("RMAPBAD noterm rip=%lx\n", rip);
+	panic("rmap invariant");
+}
+#endif
 
 /*
  * Free the previously allocated size units at addr into the specified
@@ -164,6 +225,9 @@ mfree(mp, size, addr)
 				*++ep = *++bp;
 			} while (bp->m_size);
 		}
+#if defined(__amd64__)
+		rmap64chk(mp, (unsigned long)__builtin_return_address(0));
+#endif
 		return;
 	}
 
@@ -175,6 +239,9 @@ mfree(mp, size, addr)
 #endif
 		bp->m_addr = addr;
 		bp->m_size += size;
+#if defined(__amd64__)
+		rmap64chk(mp, (unsigned long)__builtin_return_address(0));
+#endif
 		return;
 	}
 
@@ -200,6 +267,9 @@ mfree(mp, size, addr)
 		start->m_addr = addr;
 		start->m_size = size;
 	}
+#if defined(__amd64__)
+	rmap64chk(mp, (unsigned long)__builtin_return_address(0));
+#endif
 }
 
 /*

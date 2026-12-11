@@ -13,7 +13,7 @@
  */
 
 #include "param.h"
-#ifdef INET
+#if defined(INET) || defined(__amd64__)
 #include "socket.h"
 #include "protosw.h"
 #include "domain.h"
@@ -21,11 +21,20 @@
 #include "kernel.h"
 #include "errno.h"
 
+#if defined(__amd64__)
+/* GCC does not treat a comment as token paste (the Ritchie cc did). */
+#define	ADDDOMAIN(x)	{ \
+	extern struct domain x##domain; \
+	x##domain.dom_next = domains; \
+	domains = &x##domain; \
+}
+#else
 #define	ADDDOMAIN(x)	{ \
 	extern struct domain x/**/domain; \
 	x/**/domain.dom_next = domains; \
 	domains = &x/**/domain; \
 }
+#endif
 
 domaininit()
 {

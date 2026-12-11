@@ -32,7 +32,7 @@ int	object286();
 
 	off_t	off, skip();
 extern	off_t	ftell();
-extern	char	*malloc();
+extern	char	*malloc(), *realloc();
 extern	long	strtol();
 	int	compare(), narg, errs;
 
@@ -86,6 +86,157 @@ main(argc, argv)
 	exit(errs);
 }
 
+#if defined(__amd64__)
+/* amd64: print an ELF64 .symtab the way psyms prints a.out nlists:
+ * value, one-letter type from the section, name; -g/-u/-a/-o/-p/-n/-r
+ * honoured in spirit (locals print lowercase, -n/-r sort by value). */
+struct nm_elf_hdr {
+	unsigned char	e_ident[16];
+	unsigned short	e_type, e_machine;
+	unsigned int	e_version;
+	unsigned long	e_entry, e_phoff, e_shoff;
+	unsigned int	e_flags;
+	unsigned short	e_ehsize, e_phentsize, e_phnum;
+	unsigned short	e_shentsize, e_shnum, e_shstrndx;
+};
+struct nm_elf_shdr {
+	unsigned int	sh_name, sh_type;
+	unsigned long	sh_flags, sh_addr, sh_offset, sh_size;
+	unsigned int	sh_link, sh_info;
+	unsigned long	sh_align, sh_entsize;
+};
+struct nm_elf_sym {
+	unsigned int	st_name;
+	unsigned char	st_info, st_other;
+	unsigned short	st_shndx;
+	unsigned long	st_value, st_size;
+};
+struct nm_esym {
+	unsigned long	value;
+	char		type;
+	char		*name;
+};
+
+static int
+nm_ecmp(p1, p2)
+	register struct nm_esym *p1, *p2;
+{
+	if (p1->value > p2->value)
+		return (rflg);
+	if (p1->value < p2->value)
+		return (-rflg);
+	return (strcmp(p1->name, p2->name) * rflg);
+}
+
+static void
+elf_nm(fi)
+	register FILE *fi;
+{
+	struct nm_elf_hdr eh;
+	struct nm_elf_shdr *shs = 0, sh;
+	struct nm_esym *syms = 0;
+	char *strtab = 0;
+	unsigned long i, nsyms = 0, strsz = 0, symoff = 0, stroff = 0;
+	int n = 0, cap = 0;
+
+	rewind(fi);
+	if (fread(&eh, sizeof(eh), 1, fi) != 1 || eh.e_ident[4] != 2)
+		return;
+	shs = (struct nm_elf_shdr *)malloc(
+	    (eh.e_shnum + 1) * sizeof(struct nm_elf_shdr));
+	if (shs == 0)
+		return;
+	for (i = 0; i < eh.e_shnum; i++) {
+		fseek(fi, (long)(eh.e_shoff + i * sizeof(sh)), 0);
+		if (fread(&shs[i], sizeof(sh), 1, fi) != 1)
+			break;
+	}
+	for (i = 0; i < eh.e_shnum; i++) {
+		if (shs[i].sh_type == 2) {	/* SHT_SYMTAB */
+			symoff = shs[i].sh_offset;
+			nsyms = shs[i].sh_size / sizeof(struct nm_elf_sym);
+			stroff = shs[shs[i].sh_link].sh_offset;
+			strsz = shs[shs[i].sh_link].sh_size;
+			break;
+		}
+	}
+	if (nsyms == 0)
+		goto done;
+	strtab = (char *)malloc((int)strsz + 1);
+	if (strtab == 0)
+		goto done;
+	fseek(fi, (long)stroff, 0);
+	if (fread(strtab, 1, (int)strsz, fi) != (int)strsz)
+		goto done;
+	strtab[strsz] = '\0';
+	for (i = 0; i < nsyms; i++) {
+		struct nm_elf_sym sym;
+		int bind, type, c;
+
+		fseek(fi, (long)(symoff + i * sizeof(sym)), 0);
+		if (fread(&sym, sizeof(sym), 1, fi) != 1)
+			break;
+		bind = sym.st_info >> 4;
+		type = sym.st_info & 15;
+		if (sym.st_name == 0 || type == 3 || type == 4)
+			continue;	/* unnamed, SECTION, FILE */
+		if (gflg && bind != 1)
+			continue;
+		if (sym.st_shndx == 0)		/* SHN_UNDEF */
+			c = 'u';
+		else if (sym.st_shndx == 0xfff1)	/* SHN_ABS */
+			c = 'a';
+		else if (sym.st_shndx == 0xfff2)	/* SHN_COMMON */
+			c = 'c';
+		else if (sym.st_shndx > eh.e_shnum)
+			continue;
+		else if (shs[sym.st_shndx].sh_flags & 0x4)
+			c = 't';
+		else if (shs[sym.st_shndx].sh_type == 8)
+			c = 'b';
+		else
+			c = 'd';
+		if (bind == 1)
+			c = toupper(c);
+		if (n >= cap) {
+			cap = cap ? cap * 2 : 256;
+			syms = (struct nm_esym *)realloc((char *)syms,
+			    cap * sizeof(struct nm_esym));
+			if (syms == 0)
+				goto done;
+		}
+		syms[n].value = sym.st_value;
+		syms[n].type = (char)c;
+		syms[n].name = strtab + sym.st_name;
+		n++;
+	}
+	if (!pflg)
+		qsort(syms, n, sizeof(struct nm_esym), nm_ecmp);
+	if (narg > 1 && oflg == 0)
+		printf("\n%s:\n", *xargv);
+	for (i = 0; i < (unsigned long)n; i++) {
+		if (uflg && syms[i].type != 'u' && syms[i].type != 'U')
+			continue;
+		if (oflg)
+			printf("%s:", *xargv);
+		if (uflg)
+			printf("%s\n", syms[i].name);
+		else if (syms[i].type == 'u' || syms[i].type == 'U')
+			printf("       %c %s\n", syms[i].type, syms[i].name);
+		else
+			printf("%lx %c %s\n", syms[i].value, syms[i].type,
+			    syms[i].name);
+	}
+done:
+	if (syms)
+		free((char *)syms);
+	if (strtab)
+		free(strtab);
+	if (shs)
+		free((char *)shs);
+}
+#endif /* __amd64__ */
+
 namelist()
 {
 	char	ibuf[BUFSIZ];
@@ -101,6 +252,15 @@ namelist()
 
 	off = 0;
 	fread((char *)&mag_un, 1, sizeof(mag_un), fi);
+#if defined(__amd64__)
+	/* amd64: guest binaries are ELF; walk the .symtab directly. */
+	if (mag_un.mag_armag[0] == 0x7f && mag_un.mag_armag[1] == 'E' &&
+	    mag_un.mag_armag[2] == 'L' && mag_un.mag_armag[3] == 'F') {
+		elf_nm(fi);
+		fclose(fi);
+		return;
+	}
+#endif
 	if (strncmp(mag_un.mag_armag, ARMAG, SARMAG)==0) {
 		archive++;
 		off = SARMAG;

@@ -107,7 +107,11 @@ open()
 	register struct a {
 		char	*fname;
 		int	mode;
+#if defined(__amd64__)
+		long	crtmode;
+#else
 		int	crtmode;
+#endif
 	} *uap = (struct a *) u.u_ap;
 
 	u.u_error = copen(uap->mode, uap->crtmode, uap->fname);
@@ -197,7 +201,11 @@ mknod()
 	register struct a {
 		char	*fname;
 		int	fmode;
+#if defined(__amd64__)
+		long	dev;
+#else
 		int	dev;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	struct	nameidata nd;
 	register struct	nameidata *ndp = &nd;
@@ -609,7 +617,11 @@ chown()
 	register struct a {
 		char	*fname;
 		int	uid;
+#if defined(__amd64__)
+		long	gid;
+#else
 		int	gid;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	struct	nameidata nd;
 	register struct	nameidata *ndp = &nd;
@@ -634,7 +646,11 @@ fchown()
 	register struct a {
 		int	fd;
 		int	uid;
+#if defined(__amd64__)
+		long	gid;
+#else
 		int	gid;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register struct inode *ip;
 	struct	vattr	vattr;

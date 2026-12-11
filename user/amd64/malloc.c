@@ -68,7 +68,11 @@ malloc(unsigned long nbytes)
 void
 free(void *ap)
 {
-	struct blk *b = (struct blk *)ap - 1;
+	struct blk *b;
+
+	if (ap == 0)
+		return;
+	b = (struct blk *)ap - 1;
 
 	b->next = freelist;
 	freelist = b;

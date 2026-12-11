@@ -18,6 +18,10 @@ int	nulldev(), nodev(), seltrue();
 int	hdopen(), hdclose(), hdstrategy(), hdioctl();
 daddr_t	hdsize();
 int	cnopen(), cnclose(), cnread(), cnwrite(), cnioctl(), cnstart();
+int	mmrw();
+int	rawrw();
+int	syopen(), syread(), sywrite(), syioctl(), syselect();
+int	logopen(), logclose(), logread(), logioctl(), logselect();
 int	ttselect();
 extern	struct tty cons[];
 
@@ -36,26 +40,26 @@ struct cdevsw cdevsw[] = {
 	cnopen,	cnclose,	cnread,	cnwrite,
 	cnioctl,	nulldev,	cons,		ttselect,
 	nodev,
-/* 1 mem (Phase 4 mem.c) */
-	nodev,	nodev,	nodev,	nodev,
+/* 1 mem (mem.c: /dev/mem, /dev/kmem, /dev/null) */
+	nulldev,	nulldev,	mmrw,		mmrw,
 	nodev,	nulldev,	0,		seltrue,
 	nodev,
-/* 2 tty */
-	nodev,	nulldev,	nodev,	nodev,
-	nodev,	nulldev,	0,		nodev,
+/* 2 tty (tty_tty.c indirect driver: /dev/tty -> controlling tty) */
+	syopen,	nulldev,	syread,		sywrite,
+	syioctl,	nulldev,	0,		syselect,
 	nodev,
-/* 3 hd, raw: read/write are nodev until Phase 4's physio; the
-	 * label ioctl is real now (mountfs asks it via blktochr) */
-	hdopen,	hdclose,	nodev,	nodev,
+/* 3 hd, raw: physio.c bounce rawrw; the label ioctl is real now
+	 * (mountfs asks it via blktochr) */
+	hdopen,	hdclose,	rawrw,		rawrw,
 	hdioctl,	nulldev,	0,		seltrue,
 	hdstrategy,
 /* 4 (was fd, raw; no floppy) */
 	nodev,	nulldev,	nodev,	nodev,
 	nodev,	nulldev,	0,		seltrue,
 	nodev,
-/* 5 log (Phase 4: subr_log read path) */
-	nodev,	nodev,	nodev,	nodev,
-	nodev,	nulldev,	0,		nodev,
+/* 5 log (subr_log.c: /dev/klog kernel message ring) */
+	logopen,	logclose,	logread,	nodev,
+	logioctl,	nulldev,	0,		logselect,
 	nodev,
 /* 6 fd / descriptors */
 	nodev,	nodev,	nodev,	nodev,

@@ -25,6 +25,12 @@ unsigned int	a_flag; 	/* relocation info stripped */
 #define	A_MAGIC1	0407	/* normal */
 #define	A_MAGIC2	0410	/* read-only text */
 #define	A_MAGIC3	0411	/* separated I&D */
+#if defined(__amd64__)
+/* a.out.h's non-i286 N_BADMAG names these; amd64 binaries are ELF
+ * and never match, but the macros must resolve (diffdir.c). */
+#define	A_MAGIC4	0414	/* pure text (system) */
+#define	A_MAGIC5	0415	/* overlays */
+#endif
 /*
  * 286: no overlays are switched.  0431, the PDP-11's overlaid separate
  * I&D, is a program of several code segments, all in core at once

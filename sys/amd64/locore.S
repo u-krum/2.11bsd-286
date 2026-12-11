@@ -67,8 +67,12 @@ pd_loop:
 	cmpl $4, %esi
 	jne pdpt_loop
 	movl %cr4, %eax
-	orl $0x20, %eax
+	orl $0x220, %eax	/* CR4.PAE|OSFXSR: paging + SSE in ring 3 */
 	movl %eax, %cr4
+	movl %cr0, %eax
+	andl $0xfffffff3, %eax	/* clear CR0.EM|TS (GRUB leaves EM set: #UD) */
+	movl %eax, %cr0
+	fninit			/* SSE state is #UD until FPU/MXCSR init */
 	leal pml4, %eax
 	movl %eax, %cr3
 	movl $0xC0000080, %ecx
@@ -221,6 +225,21 @@ longjmp:	/* longjmp(addr_frame, env) (kern_synch.c/kern_fork.c):
 
 	.globl trap_common
 trap_common:
+	/* Ring-3 origin (cs at rsp+24, the low byte): swapgs to the
+	 * per-CPU kernel GS, as syscall_entry does. The flag lives in
+	 * trap_swapgs (not on the stack: the reg frame layout trap64
+	 * reads must not shift); single CPU + IF-off gate makes a
+	 * plain variable safe. Kernel code reached from
+	 * trap64/exit1/swtch dereferences %gs (per-CPU stack),
+	 * which is wrong without this. */
+	testb $3, 24(%rsp)
+	je 1f
+	swapgs
+	movl $1, trap_swapgs(%rip)
+	jmp 2f
+1:
+	movl $0, trap_swapgs(%rip)
+2:
 	pushq %rax
 	pushq %rbx
 	pushq %rcx
@@ -256,6 +275,10 @@ trap_common:
 	popq %rcx
 	popq %rbx
 	popq %rax
+	cmpl $0, trap_swapgs(%rip)
+	je 2f
+	swapgs
+2:
 	addq $16, %rsp		/* skip vec+err slots; iretq wants rip on top */
 	iretq
 /*
@@ -323,6 +346,8 @@ syscall_entry:
 	.section .data
 	.globl bootinfo_ptr
 bootinfo_ptr: .quad 0
+	.globl trap_swapgs
+trap_swapgs: .long 0	/* trap_common set it when it swapgs'd */
 
 	.section .bss
 	.align 4096
@@ -365,6 +390,8 @@ icode:
 	leaq icinit(%rip), %rdi
 	leaq icinit(%rip), %rax
 	movq %rax, (%rsi)	/* argv[0] = path */
+	leaq icdash(%rip), %rax
+	movq %rax, 8(%rsi)	/* argv[1] = "-" (howto=0: autoboot/multiuser) */
 	xorl %edx, %edx
 	movl $59, %eax		/* SYS_execve */
 	syscall
@@ -374,6 +401,7 @@ icode:
 1:	hlt
 	jmp 1b
 icinit:	.asciz "/sbin/init"
+icdash:	.asciz "-"
 	.align 8
-icargv:	.quad 0, 0		/* argv[0] filled in above, argv[1] = NULL */
+icargv:	.quad 0, 0, 0		/* argv[0], argv[1] filled in above, argv[2] = NULL */
 szicode:	.long . - icode

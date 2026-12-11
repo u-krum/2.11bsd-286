@@ -10,6 +10,9 @@ static char sccsid[] = "@(#)ed.c	4.5.1.1 (Berkeley) 8/12/86";
 #include <sgtty.h>
 #undef CEOF
 #include <setjmp.h>
+#if defined(__amd64__)
+#define	puts	ed_puts	/* ed's own line output shadows stdio puts */
+#endif
 #define	NULL	0
 #define	FNSIZE	64
 #define	LBSIZE	512
@@ -135,7 +138,10 @@ char **argv;
 		globp = "r";
 	}
 	zero = (int *)malloc(nlall*sizeof(int));
-	tfname = mktemp("/tmp/eXXXXX");
+	{
+		static char edtemp[] = "/tmp/eXXXXX";	/* mktemp writes here */
+		tfname = mktemp(edtemp);
+	}
 	init();
 	if (((int)oldintr&01) == 0)
 		signal(SIGINT, onintr);

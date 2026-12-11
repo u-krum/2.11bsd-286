@@ -91,7 +91,13 @@ main(argc, argv)
 	setpassent(1);
 
 	memsize = sbrk(0);
+#if defined(__amd64__)
+	/* MAXDATA assumes PDP addresses below 64K; on amd64 the break
+	 * sits at UTEXT+_end, so ask for a fixed arena instead. */
+	memsize = 32 * 1024 * 1024;
+#else
 	memsize = MAXDATA - memsize - sizeof(int);
+#endif
 	while (memsize >= 2 * sizeof(BUFAREA) &&
 		(membase = (char *)sbrk(memsize)) == (char *)-1)
 		memsize -= MEMUNIT;

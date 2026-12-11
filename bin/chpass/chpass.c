@@ -235,9 +235,8 @@ info(pw)
 	struct stat begin, end;
 	FILE *fp;
 	int fd, rval;
-	char *tfile;
+	static char tfile[] = "/tmp/passwd.XXXXXX";	/* mkstemp writes here */
 
-	tfile = "/tmp/passwd.XXXXXX";
 	if ((fd = mkstemp(tfile)) == -1 || !(fp = fdopen(fd, "w+"))) {
 		(void)fprintf(stderr, "chpass: no temporary file");
 		return(0);
@@ -382,6 +381,35 @@ copy(pw, fp)
 	return(1);
 }
 
+#if defined(__amd64__)
+/* amd64: no DBM mkpasswd (see passwd.c); copying temp to its .orig
+ * twin is all the rename dance below needs. */
+makedb(file)
+	char *file;
+{
+	FILE *in, *out;
+	char buf[1024], orig[256];
+	int n;
+
+	(void)strcpy(orig, file);
+	(void)strcat(orig, ".orig");
+	if ((in = fopen(file, "r")) == NULL)
+		return (1);
+	if ((out = fopen(orig, "w")) == NULL) {
+		(void)fclose(in);
+		return (1);
+	}
+	while ((n = fread(buf, 1, sizeof(buf), in)) > 0)
+		if (fwrite(buf, 1, (unsigned long)n, out) != (unsigned long)n) {
+			(void)fclose(in);
+			(void)fclose(out);
+			return (1);
+		}
+	if (fclose(in) == EOF || fclose(out) == EOF)
+		return (1);
+	return (0);
+}
+#else
 makedb(file)
 	char *file;
 {
@@ -394,6 +422,7 @@ makedb(file)
 	while ((w = wait(&status)) != pid && w != -1);
 	return(w == -1 || status);
 }
+#endif
 
 edit(file)
 	char *file;

@@ -697,7 +697,14 @@ ttyclose(tp)
 {
 
 	ttyflush(tp, FREAD|FWRITE);
+#if defined(__amd64__)
+	/* Keep t_pgrp: getty's vhangup/close/dup dance closes the
+	 * pre-vhangup fd last, and zeroing t_pgrp here makes every
+	 * later read fail the foreground check (EIO) in ttread.
+	 * ttyopen re-adopts the stale pgrp for the next opener. */
+#else
 	tp->t_pgrp = 0;
+#endif
 	tp->t_state = 0;
 }
 

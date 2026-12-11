@@ -20,8 +20,13 @@
 getpriority()
 {
 	register struct a {
+#if defined(__amd64__)
+		long	which;
+		long	who;
+#else
 		int	which;
 		int	who;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register struct proc *p;
 	register int low = PRIO_MAX + 1;
@@ -72,9 +77,15 @@ getpriority()
 setpriority()
 {
 	register struct a {
+#if defined(__amd64__)
+		long	which;
+		long	who;
+		long	prio;
+#else
 		int	which;
 		int	who;
 		int	prio;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register struct proc *p;
 	register int found = 0;

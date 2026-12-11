@@ -1,7 +1,16 @@
 /* Yacc productions for "expr" command: */
 
+%{
+char *match(), *substr(), *length();
+char *conj(), *rel(), *arith(), *expr_index();
+%}
+
+%union { char *sval; }
+
 %token OR AND ADD SUBT MULT DIV REM EQ GT GEQ LT LEQ NEQ
-%token A_STRING SUBSTR LENGTH INDEX NOARG MATCH
+%token SUBSTR LENGTH INDEX NOARG MATCH
+%token <sval> A_STRING
+%type <sval> expr
 
 /* operators listed below in increasing precedence: */
 %left OR
@@ -17,32 +26,32 @@
 
 /* a single `expression' is evaluated and printed: */
 
-expression:	expr NOARG = {
+expression:	expr NOARG {
 			printf("%s\n", $1);
 			exit((!strcmp($1,"0")||!strcmp($1,"\0"))? 1: 0);
 			}
 	;
 
 
-expr:	'(' expr ')' = { $$ = $2; }
-	| expr OR expr   = { $$ = conj(OR, $1, $3); }
-	| expr AND expr   = { $$ = conj(AND, $1, $3); }
-	| expr EQ expr   = { $$ = rel(EQ, $1, $3); }
-	| expr GT expr   = { $$ = rel(GT, $1, $3); }
-	| expr GEQ expr   = { $$ = rel(GEQ, $1, $3); }
-	| expr LT expr   = { $$ = rel(LT, $1, $3); }
-	| expr LEQ expr   = { $$ = rel(LEQ, $1, $3); }
-	| expr NEQ expr   = { $$ = rel(NEQ, $1, $3); }
-	| expr ADD expr   = { $$ = arith(ADD, $1, $3); }
-	| expr SUBT expr   = { $$ = arith(SUBT, $1, $3); }
-	| expr MULT expr   = { $$ = arith(MULT, $1, $3); }
-	| expr DIV expr   = { $$ = arith(DIV, $1, $3); }
-	| expr REM expr   = { $$ = arith(REM, $1, $3); }
-	| expr MCH expr	 = { $$ = match($1, $3); }
-	| MATCH expr expr = { $$ = match($2, $3); }
-	| SUBSTR expr expr expr = { $$ = substr($2, $3, $4); }
-	| LENGTH expr       = { $$ = length($2); }
-	| INDEX expr expr = { $$ = index($2, $3); }
+expr:	'(' expr ')' { $$ = $2; }
+	| expr OR expr   { $$ = conj(OR, $1, $3); }
+	| expr AND expr   { $$ = conj(AND, $1, $3); }
+	| expr EQ expr   { $$ = rel(EQ, $1, $3); }
+	| expr GT expr   { $$ = rel(GT, $1, $3); }
+	| expr GEQ expr   { $$ = rel(GEQ, $1, $3); }
+	| expr LT expr   { $$ = rel(LT, $1, $3); }
+	| expr LEQ expr   { $$ = rel(LEQ, $1, $3); }
+	| expr NEQ expr   { $$ = rel(NEQ, $1, $3); }
+	| expr ADD expr   { $$ = arith(ADD, $1, $3); }
+	| expr SUBT expr   { $$ = arith(SUBT, $1, $3); }
+	| expr MULT expr   { $$ = arith(MULT, $1, $3); }
+	| expr DIV expr   { $$ = arith(DIV, $1, $3); }
+	| expr REM expr   { $$ = arith(REM, $1, $3); }
+	| expr MCH expr	 { $$ = match($1, $3); }
+	| MATCH expr expr { $$ = match($2, $3); }
+	| SUBSTR expr expr expr { $$ = substr($2, $3, $4); }
+	| LENGTH expr       { $$ = length($2); }
+	| INDEX expr expr { $$ = expr_index($2, $3); }
 	| A_STRING
 	;
 %%
@@ -57,7 +66,9 @@ int	Ac;
 int	Argi;
 
 char Mstring[1][128];
-char *malloc();
+#if !defined(__amd64__)
+char *malloc();	/* byacc's generated malloc decl suffices on amd64 */
+#endif
 extern int nbra;
 
 main(argc, argv) char **argv; {
@@ -87,7 +98,7 @@ yylex() {
 		if(EQL(operators[i], p))
 			return op[i];
 
-	yylval = p;
+	yylval.sval = p;
 	return A_STRING;
 }
 
@@ -186,7 +197,7 @@ char *length(s) register char *s; {
 	return rv;
 }
 
-char *index(s, t) char *s, *t; {
+char *expr_index(s, t) char *s, *t; {
 	register i, j;
 	register char *rv;
 

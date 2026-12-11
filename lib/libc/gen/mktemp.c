@@ -18,6 +18,8 @@ static char sccsid[] = "@(#)mktemp.c	5.4 (Berkeley) 9/14/87";
 #define	YES	1
 #define	NO	0
 
+static _gettemp();	/* amd64/GCC: static definition after implicit decl */
+
 mkstemp(as)
 	char	*as;
 {

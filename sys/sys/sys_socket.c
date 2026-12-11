@@ -13,7 +13,7 @@
  */
 
 #include "param.h"
-#ifdef INET
+#if defined(INET) || defined(__amd64__)
 #include "systm.h"
 #include "user.h"
 #include "file.h"

@@ -8,11 +8,18 @@ static char *sccsid = "@(#)find.c	4.17.3 (2.11BSD GTE) 1996/10/23";
 #include <sys/dir.h>
 #include <sys/stat.h>
 
+#if defined(__amd64__)
+/* find's own getuid/getgid are name lookups; libc's are syscalls. */
+#define	getuid	finduid
+#define	getgid	findgid
+#endif
+
 #define A_DAY	86400L /* a day full of seconds */
 #define EQ(x, y)	(strcmp(x, y)==0)
 
 int	Randlast;
 char	Pathname[MAXPATHLEN+1];
+char	*index();	/* amd64/GCC: file-scope decl (implicit conflicts) */
 
 #define MAXNODES	100
 

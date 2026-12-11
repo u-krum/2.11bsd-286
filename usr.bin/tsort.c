@@ -8,6 +8,11 @@ static char *sccsid = "@(#)tsort.c	4.2 (Berkeley) 10/20/82";
 */
 #include <stdio.h>
 
+#if defined(__amd64__)
+/* tsort's node-index helper shadows libc index(3); rename ours. */
+#define	index	tsort_index
+#endif
+
 /*	the nodelist always has an empty element at the end to
  *	make it easy to grow in natural order
  *	states of the "live" field:*/

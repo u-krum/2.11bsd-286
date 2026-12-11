@@ -65,7 +65,10 @@ sbrk()
 		nn = (int)btoc(addr - base);
 		if (nn < (int)u.u_dsize)
 			nn = u.u_dsize;	/* fault-grown data (vm64_grow_data) */
-		expand(nn, S_DATA);
+		if (expand(nn, S_DATA)) {
+			u.u_error = ENOMEM;
+			return;
+		}
 		u.u_dsize = nn;
 		return;
 	}

@@ -105,8 +105,13 @@ setpgrp()
 {
 	register struct proc *p;
 	register struct a {
+#if defined(__amd64__)
+		long	pid;
+		long	pgrp;
+#else
 		int	pid;
 		int	pgrp;
+#endif
 	} *uap = (struct a *)u.u_ap;
 
 	if (uap->pid == 0)		/* silly... */

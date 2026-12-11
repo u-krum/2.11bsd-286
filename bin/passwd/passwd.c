@@ -252,6 +252,40 @@ getnewpasswd(pw, temp)
 	return(crypt(buf, salt));
 }
 
+#if defined(__amd64__)
+/*
+ * amd64: there is no DBM mkpasswd in this userland (getpwnam reads
+ * the flat file directly), so "make the db" is just copying the new
+ * master file to its .orig twin, which the rename dance below
+ * installs as /etc/passwd; the .dir/.pag renames then harmlessly
+ * fail for files that do not exist.
+ */
+makedb(file)
+	char *file;
+{
+	FILE *in, *out;
+	char buf[1024], orig[256];
+	int n;
+
+	(void)strcpy(orig, file);
+	(void)strcat(orig, ".orig");
+	if ((in = fopen(file, "r")) == NULL)
+		return (1);
+	if ((out = fopen(orig, "w")) == NULL) {
+		(void)fclose(in);
+		return (1);
+	}
+	while ((n = fread(buf, 1, sizeof(buf), in)) > 0)
+		if (fwrite(buf, 1, (unsigned long)n, out) != (unsigned long)n) {
+			(void)fclose(in);
+			(void)fclose(out);
+			return (1);
+		}
+	if (fclose(in) == EOF || fclose(out) == EOF)
+		return (1);
+	return (0);
+}
+#else
 makedb(file)
 	char *file;
 {
@@ -264,3 +298,4 @@ makedb(file)
 	while ((w = wait(&status)) != pid && w != -1);
 	return(w == -1 || status);
 }
+#endif

@@ -28,7 +28,7 @@ struct dirhdr *firstod		= NULL;
 #include <signal.h>
 int sigivalue	= 0;
 int sigqvalue	= 0;
-int waitpid	= 0;
+int dowaitpid	= 0;
 
 int dbgflag	= NO;
 int prtrflag	= NO;
@@ -62,8 +62,8 @@ register int i, j;
 int descset, nfargs;
 TIMETYPE tjunk;
 char c, *s;
-static char onechar[2] = 'X';
-#ifdef unix
+static char onechar[2] = {'X', '\0'};
+#if defined(unix) || defined(__amd64__)
 int intrupt();
 #endif
 char *op = options + 1;
@@ -221,7 +221,7 @@ exit(0);
 
 #include <sys/stat.h>
 
-#ifdef unix
+#if defined(unix) || defined(__amd64__)
 intrupt()
 {
 struct varblock *varptr();

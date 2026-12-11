@@ -25,6 +25,7 @@ static char sccsid[] = "@(#)newfs.c	6.3 (2.11BSD) 1996/11/16";
  */
 
 #include <stdio.h>
+#include <string.h>
 #include <sys/param.h>
 #include <sys/stat.h>
 #include <sys/ioctl.h>
@@ -37,7 +38,11 @@ static char sccsid[] = "@(#)newfs.c	6.3 (2.11BSD) 1996/11/16";
 #include <paths.h>
 #include <stdlib.h>
 #include <syslog.h>
+#if __STDC__
+#include <stdarg.h>
+#else
 #include <varargs.h>
+#endif
 
 #ifdef	COMPAT
 	char	*disktype;
@@ -47,6 +52,8 @@ static char sccsid[] = "@(#)newfs.c	6.3 (2.11BSD) 1996/11/16";
 	struct	disklabel *getdisklabel();
 
 extern	char	*__progname;
+
+static	usage();	/* amd64/GCC: static definition after implicit decl */
 
 main(argc, argv)
 	int	argc;
@@ -241,6 +248,14 @@ usage()
 }
 
 /*VARARGS*/
+#if __STDC__
+void
+fatal(const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+#else
 void
 fatal(fmt, va_alist)
 	char *fmt;
@@ -249,6 +264,7 @@ fatal(fmt, va_alist)
 	va_list ap;
 
 	va_start(ap);
+#endif
 
 	if (fcntl(fileno(stderr), F_GETFL) < 0) {
 		openlog(__progname, LOG_CONS, LOG_DAEMON);

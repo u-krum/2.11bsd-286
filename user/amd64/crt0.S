@@ -11,14 +11,20 @@
 	.text
 	.globl	_start
 _start:
+	leaq fxsave_area(%rip), %rax	/* init FPU/SSE state (else #UD) */
+	fxsave (%rax)
+	fxrstor (%rax)
 	movq (%rsp), %rdi		/* argc */
 	leaq 8(%rsp), %rsi		/* argv */
 	leaq 16(%rsp,%rdi,8), %rdx	/* envp = &argv[argc+2] */
 	movq %rdx, environ(%rip)
+	movq (%rsi), %rax
+	movq %rax, __progname(%rip)
 	andq $-16, %rsp
 	call main
 	movq %rax, %rdi
-	movl $1, %eax			/* SYS_exit */
+	call exit			/* libc exit: flush stdio, then _exit */
+	movl $1, %eax			/* SYS_exit (unreachable fallback) */
 	syscall
 1:	hlt
 	jmp 1b
@@ -146,3 +152,9 @@ sigtramp:
 	.globl	environ
 environ:
 	.quad 0
+	.globl	__progname
+__progname:
+	.quad 0
+	.align 16
+fxsave_area:
+	.space 512

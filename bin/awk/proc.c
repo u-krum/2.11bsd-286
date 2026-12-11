@@ -2,6 +2,7 @@
 static char sccsid[] = "@(#)proc.c	4.3 8/11/83";
 #endif
 
+#include <stdio.h>
 #include "awk.h"
 #define NULL 0
 struct xx
@@ -63,6 +64,8 @@ struct xx
 #define SIZE	LASTTOKEN - FIRSTTOKEN
 char *table[SIZE];
 char *names[SIZE];
+char *tokname();
+
 main()
 {	struct xx *p;
 	int i;
@@ -81,9 +84,10 @@ main()
 	printf("char *printname[%d] = {\n", SIZE);
 	for(p=proc; p->token!=0; p++)
 		names[p->token-FIRSTTOKEN] = p->pname;
-	for(i=0; i<SIZE; i++)
-		printf("/*%s*/\t\"%s\",\n",tokname(i+FIRSTTOKEN),
+	for(i=0; i<SIZE; i++) {
+			printf("/*%s*/\t\"%s\",\n",tokname(i+FIRSTTOKEN),
 						names[i]?names[i]:"");
+	}
 	printf("};\n");
 	exit(0);
 }

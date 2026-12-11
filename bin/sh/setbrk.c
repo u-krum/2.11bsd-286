@@ -13,6 +13,8 @@ static char sccsid[] = "@(#)setbrk.c	4.2 8/11/83";
 
 #include	"defs.h"
 
+extern	char	*sbrk();	/* amd64/GCC: implicit int truncates brkend */
+
 setbrk(incr)
 {
 	REG BYTPTR	a=sbrk(incr);

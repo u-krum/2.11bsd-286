@@ -77,6 +77,12 @@ $(BUILD)/amd64/vm64.o: amd64/vm64.c h/*.h amd64/*.h | $(BUILD)/include
 $(BUILD)/amd64/cons.o: amd64/cons.c h/*.h amd64/*.h | $(BUILD)/include
 	$(CC) $(KFLAGS64) -c $< -o $@
 
+$(BUILD)/amd64/mem.o: amd64/mem.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
+$(BUILD)/amd64/physio.o: amd64/physio.c h/*.h amd64/*.h | $(BUILD)/include
+	$(CC) $(KFLAGS64) -c $< -o $@
+
 $(BUILD)/gen/ioconf.o: $(BUILD)/gen/ioconf.c h/*.h amd64/*.h | $(BUILD)/include
 	$(CC) $(KFLAGS64) -c $< -o $@
 
@@ -105,13 +111,14 @@ SYS_MAIN_OBJS = init_main kern_proc kern_sig kern_sig2 kern_descrip kern_clock \
 	vm_text vm_sched ufs_inode ufs_namei ufs_bio ufs_mount ufs_alloc ufs_bmap \
 	ufs_subr ufs_disksubr ufs_syscalls2 ufs_syscalls ufs_fio sys_inode \
 	kern_resource kern_sysctl kern_time kern_prot kern_prot2 kern_acct \
-	kern_subr sys_pipe vfs_vnops quota_sys tty tty_conf tty_subr subr_xxx kern_xxx init_sysent
+	kern_subr sys_pipe vfs_vnops quota_sys tty tty_conf tty_subr tty_tty subr_xxx kern_xxx init_sysent \
+	uipc_domain uipc_mbuf uipc_proto uipc_socket uipc_socket2 uipc_syscalls uipc_usrreq sys_socket sys_kern
 $(foreach f,$(SYS_MAIN_OBJS),$(BUILD)/sys/$(f).o): $(BUILD)/sys/%.o: sys/%.c h/*.h amd64/*.h | $(BUILD)/include
 	$(CC) $(KFLAGS64) -c $< -o $@
 
 $(KERNEL64): $(BUILD)/amd64/locore.o $(BUILD)/amd64/early64.o \
 		$(BUILD)/amd64/machdep.o $(BUILD)/amd64/trap.o \
-		$(BUILD)/amd64/libkern.o $(BUILD)/amd64/conf.o $(BUILD)/amd64/ahci.o $(BUILD)/amd64/vm64.o $(BUILD)/amd64/cons.o \
+		$(BUILD)/amd64/libkern.o $(BUILD)/amd64/conf.o $(BUILD)/amd64/ahci.o $(BUILD)/amd64/vm64.o $(BUILD)/amd64/cons.o $(BUILD)/amd64/mem.o $(BUILD)/amd64/physio.o \
 		$(BUILD)/gen/param.o $(BUILD)/gen/ioconf.o \
 		$(BUILD)/sys/subr_rmap.o $(BUILD)/sys/subr_prf.o \
 		$(BUILD)/sys/subr_log.o \
@@ -132,10 +139,31 @@ ROOTFS64 = $(BUILD)/rootfs64.fs
 USER_INIT = $(ROOT)/user/amd64/build/init
 USER_SH = $(ROOT)/user/amd64/build/sh
 USER_ECHO = $(ROOT)/user/amd64/build/echo
-$(USER_INIT) $(USER_SH) $(USER_ECHO):
+USER_UTIL_NAMES = cat chgrp chmod cp date kill ln ls mkdir mv pwd rm \
+	rmdir stty sync tee test who sleep tty basename \
+	cmp dd df du grep od pr tar touch uniq comm rev sum cal \
+	nice time id join look tr split uname find xargs sort diff ps tsort m4 expr ed sed su hostname pagesize mail size nm passwd printf awk chpass make ar
+USER_UTILS = $(foreach u,$(USER_UTIL_NAMES),$(ROOT)/user/amd64/build/$(u))
+USER_MU = $(ROOT)/user/amd64/build/init-real $(ROOT)/user/amd64/build/testpw $(ROOT)/user/amd64/build/getty \
+	$(ROOT)/user/amd64/build/login $(ROOT)/user/amd64/build/mount \
+	$(ROOT)/user/amd64/build/umount $(ROOT)/user/amd64/build/update \
+	$(ROOT)/user/amd64/build/mknod $(ROOT)/user/amd64/build/fsck \
+	$(ROOT)/user/amd64/build/newfs $(ROOT)/user/amd64/build/mkfs $(ROOT)/user/amd64/build/diffh \
+	$(ROOT)/user/amd64/build/bigram $(ROOT)/user/amd64/build/code \
+	$(ROOT)/user/amd64/build/syslogd
+$(USER_INIT) $(USER_SH) $(USER_ECHO) $(USER_UTILS) $(USER_MU):
 	$(MAKE) -C $(ROOT)/user/amd64 -f Makefile64 all
 
-$(ROOTFS64): amd64/rootfs.proto $(USER_INIT) $(USER_SH) $(USER_ECHO)
+.PHONY: $(USER_INIT) $(USER_SH) $(USER_ECHO) $(USER_UTILS) $(USER_MU)
+
+$(BUILD)/zoneinfo/.stamp: $(ROOT)/tools/mktzif.py
+	python3 $(ROOT)/tools/mktzif.py $(BUILD)/zoneinfo
+	touch $@
+
+$(ROOTFS64): amd64/rootfs.proto ../user/amd64/passwd ../user/amd64/fstab \
+	../user/amd64/shells ../user/amd64/rc ../user/amd64/myname ../user/amd64/syslog.conf ../etc/ttys ../etc/gettytab \
+	$(KERNEL64) $(BUILD)/zoneinfo/.stamp \
+	$(USER_INIT) $(USER_SH) $(USER_ECHO) $(USER_UTILS) $(USER_MU)
 	python3 -I $(ROOT)/tools/mkfs211.py $@ 102400 8192 amd64/rootfs.proto
 
 $(DISK64): $(ROOTFS64)
@@ -157,7 +185,7 @@ clean64:
 # vm_swp.c (the swapper; nothing swaps in phase 1, Phase 4 replaces).
 # kern_exec/kern_fork/kern_mman/vm_proc compile against the DSEG_CLICKS
 # shim in amd64/seg.h but are rewritten by vm64/ELF in Phase 4.
-SWEEP_EXCLUDE = sys_net.c uipc_socket2.c vm_swp.c
+SWEEP_EXCLUDE = sys_net.c vm_swp.c
 sweep64: $(BUILD)/gen/param.c | $(BUILD)/include
 	@ok=0; bad=""; \
 	for f in sys/*.c; do \

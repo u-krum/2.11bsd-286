@@ -13,6 +13,8 @@ static char sccsid[] = "@(#)gettytab.c	5.1 (Berkeley) 4/29/85";
 #define	TABBUFSIZ	512
 
 static	char *tbuf;
+static char *skip();
+static char *decode();	/* amd64/GCC: static definitions after implicit declarations are errors */
 int	hopcount;	/* detect infinite loops in termcap, init 0 */
 char	*skip();
 char	*getstr();

@@ -1,5 +1,16 @@
 %{#include "defs"
 /* static	char *sccsid = "@(#)gram.y	4.1 (Berkeley) 81/02/28"; */
+int yylineno = 1;	/* Berkeley yacc kept this; bison does not */
+struct depblock *pp;
+FSTATIC struct shblock *prevshp;
+
+FSTATIC struct nameblock *lefts[NLEFTS];
+struct nameblock *leftp;
+FSTATIC int nlefts;
+
+struct lineblock *lp, *lpp;
+FSTATIC struct depblock *prevdep;
+FSTATIC int sepc;
 %}
 
 %term NAME SHELLINE START MACRODEF COLON DOUBLECOLON GREATER
@@ -17,18 +28,6 @@
 
 %%
 
-%{
-struct depblock *pp;
-FSTATIC struct shblock *prevshp;
-
-FSTATIC struct nameblock *lefts[NLEFTS];
-struct nameblock *leftp;
-FSTATIC int nlefts;
-
-struct lineblock *lp, *lpp;
-FSTATIC struct depblock *prevdep;
-FSTATIC int sepc;
-%}
 
 
 file:
@@ -37,7 +36,7 @@ file:
 
 comline:  START
 	| MACRODEF
-	| START namelist deplist shellist = {
+	| START namelist deplist shellist {
 	    while( --nlefts >= 0)
 		{
 		leftp = lefts[nlefts];
@@ -75,8 +74,8 @@ comline:  START
 	| error
 	;
 
-namelist: NAME	= { lefts[0] = $1; nlefts = 1; }
-	| namelist NAME	= { lefts[nlefts++] = $2;
+namelist: NAME { lefts[0] = $1; nlefts = 1; }
+	| namelist NAME { lefts[nlefts++] = $2;
 	    	if(nlefts>=NLEFTS) fatal("Too many lefts"); }
 	;
 
@@ -89,8 +88,8 @@ deplist:
 	| dlist
 	;
 
-dlist:  sepchar	= { prevdep = 0;  $$ = 0; }
-	| dlist NAME	= {
+dlist:  sepchar { prevdep = 0;  $$ = 0; }
+	| dlist NAME {
 			  pp = ALLOC(depblock);
 			  pp->nxtdepblock = NULL;
 			  pp->depname = $2;
@@ -100,16 +99,16 @@ dlist:  sepchar	= { prevdep = 0;  $$ = 0; }
 			  }
 	;
 
-sepchar:  COLON 	= { sepc = ALLDEPS; }
-	| DOUBLECOLON	= { sepc = SOMEDEPS; }
+sepchar:  COLON  { sepc = ALLDEPS; }
+	| DOUBLECOLON { sepc = SOMEDEPS; }
 	;
 
-shellist:	= {$$ = 0; }
-	| shlist = { $$ = $1; }
+shellist: {$$ = 0; }
+	| shlist { $$ = $1; }
 	;
 
-shlist:	SHELLINE   = { $$ = $1;  prevshp = $1; }
-	| shlist SHELLINE = { $$ = $1;
+shlist:	SHELLINE   { $$ = $1;  prevshp = $1; }
+	| shlist SHELLINE { $$ = $1;
 			prevshp->nxtshblock = $2;
 			prevshp = $2;
 			}
@@ -218,8 +217,10 @@ again:
 
 if(fin == NULL)
 	{
-	if( (text = *linesptr++) == 0)
+	if(*linesptr == 0)
 		return(0);
+	strcpy(yytext, *linesptr++);	/* amd64: literals are read-only */
+	text = yytext;
 	++yylineno;
 	}
 

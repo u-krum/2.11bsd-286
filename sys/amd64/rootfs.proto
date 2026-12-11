@@ -7,11 +7,22 @@
 /etc			d 755 0 0
 /dev			d 755 0 0
 /tmp			d 1777 0 0
+/usr			d 755 0 0
+/usr/libexec		d 755 0 0
+/usr/libexec/find	d 755 0 0
+/usr/bin			d 755 0 0
+/usr/sbin		d 755 0 0
+/usr/adm			d 755 0 0
+/var			d 755 0 0
+/var/run		d 755 0 0
+/var/log		d 755 0 0
+/root			d 700 0 0
 /dev/console		c 622 0 0 0 0
 /dev/tty			c 666 0 0 2 0
 /dev/mem		c 640 0 2 1 0
 /dev/kmem		c 640 0 2 1 1
 /dev/null		c 666 0 0 1 2
+/dev/entropy		c 640 0 2 1 3
 /dev/klog		c 600 0 0 5 0
 /dev/hd0a		b 640 0 5 1 0
 /dev/hd0b		b 640 0 5 1 1
@@ -21,6 +32,125 @@
 /dev/rhd0b		c 640 0 5 3 1
 /dev/rhd0c		c 640 0 5 3 2
 /dev/rhd0d		c 640 0 5 3 3
-/sbin/init		f 755 0 0 ../user/amd64/build/init
+/dev/swap		l 777 0 0 /dev/hd0b
+/sbin/init		f 755 0 0 ../user/amd64/build/init-real
 /bin/sh			f 755 0 0 ../user/amd64/build/sh
 /bin/echo		f 755 0 0 ../user/amd64/build/echo
+/bin/cat		f 755 0 0 ../user/amd64/build/cat
+/bin/chgrp		f 755 0 0 ../user/amd64/build/chgrp
+/bin/chmod		f 755 0 0 ../user/amd64/build/chmod
+/bin/cp		f 755 0 0 ../user/amd64/build/cp
+/bin/date		f 755 0 0 ../user/amd64/build/date
+/bin/kill		f 755 0 0 ../user/amd64/build/kill
+/bin/ln		f 755 0 0 ../user/amd64/build/ln
+/bin/ls		f 755 0 0 ../user/amd64/build/ls
+/bin/mkdir		f 755 0 0 ../user/amd64/build/mkdir
+/bin/mv		f 755 0 0 ../user/amd64/build/mv
+/bin/pwd		f 755 0 0 ../user/amd64/build/pwd
+/bin/rm		f 755 0 0 ../user/amd64/build/rm
+/bin/rmdir		f 755 0 0 ../user/amd64/build/rmdir
+/bin/stty		f 755 0 0 ../user/amd64/build/stty
+/bin/sync		f 755 0 0 ../user/amd64/build/sync
+/bin/tee		f 755 0 0 ../user/amd64/build/tee
+/bin/test		f 755 0 0 ../user/amd64/build/test
+/bin/who		f 755 0 0 ../user/amd64/build/who
+/bin/sleep		f 755 0 0 ../user/amd64/build/sleep
+/bin/tty		f 755 0 0 ../user/amd64/build/tty
+/bin/basename		f 755 0 0 ../user/amd64/build/basename
+/bin/cmp		f 755 0 0 ../user/amd64/build/cmp
+/bin/dd		f 755 0 0 ../user/amd64/build/dd
+/bin/df		f 755 0 0 ../user/amd64/build/df
+/bin/du		f 755 0 0 ../user/amd64/build/du
+/bin/grep		f 755 0 0 ../user/amd64/build/grep
+/bin/od		f 755 0 0 ../user/amd64/build/od
+/bin/pr		f 755 0 0 ../user/amd64/build/pr
+/bin/tar		f 755 0 0 ../user/amd64/build/tar
+/bin/nice		f 755 0 0 ../user/amd64/build/nice
+/bin/time		f 755 0 0 ../user/amd64/build/time
+/bin/diff		f 755 0 0 ../user/amd64/build/diff
+/bin/ps		f 755 0 0 ../user/amd64/build/ps
+/unix			f 755 0 0 ../sys/build64/kernel64.elf
+/usr/libexec/diffh	f 755 0 0 ../user/amd64/build/diffh
+/usr/libexec/find/bigram	f 755 0 0 ../user/amd64/build/bigram
+/usr/libexec/find/code	f 755 0 0 ../user/amd64/build/code
+/usr/share			d 755 0 0
+/usr/share/zoneinfo		d 755 0 0
+/usr/share/zoneinfo/America	d 755 0 0
+/usr/share/zoneinfo/Europe	d 755 0 0
+/usr/share/zoneinfo/Asia		d 755 0 0
+/usr/share/zoneinfo/UTC		f 444 0 0 ../sys/build64/zoneinfo/UTC
+/usr/share/zoneinfo/GMT		f 444 0 0 ../sys/build64/zoneinfo/GMT
+/usr/share/zoneinfo/EST		f 444 0 0 ../sys/build64/zoneinfo/EST
+/usr/share/zoneinfo/MST		f 444 0 0 ../sys/build64/zoneinfo/MST
+/usr/share/zoneinfo/PST		f 444 0 0 ../sys/build64/zoneinfo/PST
+/usr/share/zoneinfo/EST5EDT	f 444 0 0 ../sys/build64/zoneinfo/EST5EDT
+/usr/share/zoneinfo/CST6CDT	f 444 0 0 ../sys/build64/zoneinfo/CST6CDT
+/usr/share/zoneinfo/MST7MDT	f 444 0 0 ../sys/build64/zoneinfo/MST7MDT
+/usr/share/zoneinfo/PST8PDT	f 444 0 0 ../sys/build64/zoneinfo/PST8PDT
+/usr/share/zoneinfo/CET		f 444 0 0 ../sys/build64/zoneinfo/CET
+/usr/share/zoneinfo/America/New_York	f 444 0 0 ../sys/build64/zoneinfo/America/New_York
+/usr/share/zoneinfo/America/Los_Angeles	f 444 0 0 ../sys/build64/zoneinfo/America/Los_Angeles
+/usr/share/zoneinfo/Europe/Paris	f 444 0 0 ../sys/build64/zoneinfo/Europe/Paris
+/usr/share/zoneinfo/Europe/London	f 444 0 0 ../sys/build64/zoneinfo/Europe/London
+/usr/share/zoneinfo/Asia/Tokyo	f 444 0 0 ../sys/build64/zoneinfo/Asia/Tokyo
+/usr/bin/touch		f 755 0 0 ../user/amd64/build/touch
+/usr/bin/uniq		f 755 0 0 ../user/amd64/build/uniq
+/usr/bin/comm		f 755 0 0 ../user/amd64/build/comm
+/usr/bin/rev		f 755 0 0 ../user/amd64/build/rev
+/usr/bin/sum		f 755 0 0 ../user/amd64/build/sum
+/usr/bin/cal		f 755 0 0 ../user/amd64/build/cal
+/usr/bin/id		f 755 0 0 ../user/amd64/build/id
+/usr/bin/join		f 755 0 0 ../user/amd64/build/join
+/usr/bin/look		f 755 0 0 ../user/amd64/build/look
+/usr/bin/tr		f 755 0 0 ../user/amd64/build/tr
+/usr/bin/split		f 755 0 0 ../user/amd64/build/split
+/usr/bin/uname		f 755 0 0 ../user/amd64/build/uname
+/usr/bin/find		f 755 0 0 ../user/amd64/build/find
+/usr/bin/xargs		f 755 0 0 ../user/amd64/build/xargs
+/usr/bin/sort		f 755 0 0 ../user/amd64/build/sort
+/usr/bin/tsort		f 755 0 0 ../user/amd64/build/tsort
+/usr/bin/m4		f 755 0 0 ../user/amd64/build/m4
+/bin/expr		f 755 0 0 ../user/amd64/build/expr
+/bin/ed		f 755 0 0 ../user/amd64/build/ed
+/bin/sed		f 755 0 0 ../user/amd64/build/sed
+/bin/su		f 755 0 0 ../user/amd64/build/su
+/bin/hostname		f 755 0 0 ../user/amd64/build/hostname
+/bin/pagesize		f 755 0 0 ../user/amd64/build/pagesize
+/bin/mail		f 755 0 0 ../user/amd64/build/mail
+/bin/size		f 755 0 0 ../user/amd64/build/size
+/bin/nm		f 755 0 0 ../user/amd64/build/nm
+/usr/spool		d 755 0 0
+/usr/spool/mail		d 755 0 0
+/etc/myname		f 644 0 0 ../user/amd64/myname
+/sbin/fsck		f 755 0 0 ../user/amd64/build/fsck
+/sbin/newfs		f 755 0 0 ../user/amd64/build/newfs
+/sbin/mkfs		f 755 0 0 ../user/amd64/build/mkfs
+/bin/true		f 755 0 0 ../bin/true.sh
+/bin/false		f 755 0 0 ../bin/false.sh
+/etc/passwd		f 644 0 0 ../user/amd64/passwd
+/etc/master.passwd	f 600 0 0 ../user/amd64/passwd
+/usr/bin/passwd		f 4755 0 0 ../user/amd64/build/passwd
+/usr/bin/chpass		f 4755 0 0 ../user/amd64/build/chpass
+/usr/bin/printf		f 755 0 0 ../user/amd64/build/printf
+/bin/awk		f 755 0 0 ../user/amd64/build/awk
+/bin/make		f 755 0 0 ../user/amd64/build/make
+/bin/ar		f 755 0 0 ../user/amd64/build/ar
+/etc/ttys		f 644 0 0 ../etc/ttys
+/etc/gettytab		f 644 0 0 ../etc/gettytab
+/etc/rc			f 755 0 0 ../user/amd64/rc
+/etc/fstab		f 644 0 0 ../user/amd64/fstab
+/etc/shells		f 644 0 0 ../user/amd64/shells
+/etc/group		f 644 0 0 ../etc/group
+
+/usr/libexec/getty	f 755 0 0 ../user/amd64/build/getty
+/bin/login		f 755 0 0 ../user/amd64/build/login
+/sbin/mount		f 755 0 0 ../user/amd64/build/mount
+/sbin/umount		f 755 0 0 ../user/amd64/build/umount
+/usr/sbin/update	f 755 0 0 ../user/amd64/build/update
+/usr/sbin/syslogd	f 755 0 0 ../user/amd64/build/syslogd
+/etc/syslog.conf	f 644 0 0 ../user/amd64/syslog.conf
+/var/log/messages	f 644 0 0 ../user/amd64/messages
+/sbin/mknod		f 755 0 0 ../user/amd64/build/mknod
+/var/run/utmp		f 644 0 0 ../user/amd64/utmp
+/usr/adm/lastlog	f 600 0 0 ../user/amd64/lastlog
+/usr/adm/wtmp		f 644 0 0 ../user/amd64/wtmp

@@ -330,9 +330,15 @@ profil()
 {
 	register struct a {
 		short	*bufbase;
+#if defined(__amd64__)
+		long	bufsize;
+		long	pcoffset;
+		long	pcscale;
+#else
 		unsigned bufsize;
 		unsigned pcoffset;
 		unsigned pcscale;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register struct uprof *upp = &u.u_prof;
 

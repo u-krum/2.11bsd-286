@@ -98,12 +98,22 @@ struct disklabel {
 	 * getdiskbyname(3) to retrieve the values from /etc/disktab.
 	 */
 #if defined(KERNEL) || defined(STANDALONE)
-	char	d_packname[16];			/* pack identifier */ 
+	char	d_packname[16];			/* pack identifier */
+#else
+#if defined(__amd64__)
+	/* The pointer member would pad the union to 8-alignment and
+	 * shift every following field by 2 vs the on-disk/KERNEL
+	 * layout (d_packname at 22, d_secsize at 38). */
+	union __attribute__((packed)) {
+		char	un_d_packname[16];	/* pack identifier */
+		char	*un_d_boot0;		/* primary bootstrap name */
+	} d_un;
 #else
 	union {
-		char	un_d_packname[16];	/* pack identifier */ 
+		char	un_d_packname[16];	/* pack identifier */
 		char	*un_d_boot0;		/* primary bootstrap name */
-	} d_un; 
+	} d_un;
+#endif
 #define d_packname	d_un.un_d_packname
 #define d_boot0		d_un.un_d_boot0
 #endif	/* ! KERNEL or STANDALONE */

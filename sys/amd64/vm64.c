@@ -352,6 +352,34 @@ vm64_valid_user(virt, len)
 	return (1);
 }
 
+/* useracc() for the socket syscalls: every page in [virt, virt+len)
+ * must be present, user-accessible, and writable for B_WRITE (0). */
+int
+vm64_useracc(virt, len, rw)
+	unsigned long virt;
+	u_int len;
+	int rw;
+{
+	unsigned long va, end;
+	unsigned long *pte;
+
+	if (len == 0)
+		return (1);
+	if (!vm64_valid_user(virt, len))
+		return (0);
+	end = virt + len;
+	for (va = virt; va < end; va += NBPG) {
+		pte = vm64_pte(vm64_proc_pml4(u.u_procp), va, 0);
+		if (pte == NULL || !(*pte & 0x1))	/* P */
+			return (0);
+		if (!(*pte & 0x4))			/* U/S */
+			return (0);
+		if (rw == 0 && !(*pte & 0x2))		/* W for B_WRITE */
+			return (0);
+	}
+	return (1);
+}
+
 int
 copyout(from, to, n)
 	caddr_t from;
@@ -677,7 +705,7 @@ vm64_unmap_range(p, virt, npages, freeframes)
 	}
 }
 
-static unsigned long
+unsigned long
 vm64_textpages(p)
 	struct proc *p;
 {
@@ -803,6 +831,7 @@ expand(size, s)
 
 	switch (s) {
 	case S_DATA:
+		printf("PH expand pid=%d size=%d old=%ld tp=%ld\n", p->p_pid, size, (long)p->p_dsize, (long)tp);
 		old = p->p_dsize;
 		base = UTEXT + (tp << PGSHIFT);
 		if (tp == 0 && old == 0)
@@ -873,6 +902,11 @@ usave(addr, sp)
 {
 	unsigned long pa = (unsigned long)addr << PGSHIFT;
 
+	if (sp < (unsigned long)&u || sp > kstack_top()) {
+		printf("USAVE BAD sp=%lx addr=%lx lo=%lx hi=%lx\n",
+		    sp, (unsigned long)addr, (unsigned long)&u, kstack_top());
+		panic("usave sp");
+	}
 	bcopy((caddr_t)&u, (caddr_t)pa, UFIXED);
 	bcopy((caddr_t)sp, (caddr_t)(pa + (sp - (unsigned long)&u)),
 	    (u_int)(kstack_top() - sp));
@@ -897,6 +931,7 @@ vm64_uswitch_save(addr, sp)
 	memaddr addr;
 	unsigned long sp;
 {
+	printf("PH usw-save addr=%lx sz=%lx ad=%lx\n", (unsigned long)addr, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
 	if (ucur && u.u_procp && u.u_procp->p_stat != SZOMB)
 		usave(ucur, sp);
 }
@@ -906,12 +941,21 @@ vm64_uswitch_load(addr, env)
 	memaddr addr;
 	label_t *env;
 {
+	printf("PH usw-load addr=%lx sz=%lx ad=%lx\n", (unsigned long)addr, (unsigned long)coremap[0].m_map[0].m_size, (unsigned long)coremap[0].m_map[0].m_addr);
 	unsigned long pa = (unsigned long)addr << PGSHIFT;
 	unsigned long esp;
 	label_t *home_env = (label_t *)(pa +
 	    ((char *)env - (char *)&u));
 
 	esp = home_env->val[6];
+	if (esp < (unsigned long)&u || esp > kstack_top() ||
+	    (char *)env < (char *)&u ||
+	    (char *)env >= (char *)&u + USIZE*NBPG) {
+		printf("USW BAD esp=%lx env=%lx addr=%lx lo=%lx hi=%lx\n",
+		    esp, (unsigned long)env, (unsigned long)addr,
+		    (unsigned long)&u, kstack_top());
+		panic("uswitch esp");
+	}
 	bcopy((caddr_t)pa, (caddr_t)&u, UFIXED);
 	bcopy((caddr_t)(pa + (esp - (unsigned long)&u)), (caddr_t)esp,
 	    (u_int)(kstack_top() - esp));
@@ -951,6 +995,12 @@ vm64_user_entry(rip, rsp)
 		"pushq %%rax\n\t"
 		"pushq %[rsp]\n\t"
 		"pushfq\n\t"
+		"popq %%rax\n\t"
+		"orq $0x200,%%rax\n\t"	/* IF: pushfq here would capture the
+						 * switch context's IF=0 and
+						 * strand every descendant
+						 * with IRQs off in ring 3 */
+		"pushq %%rax\n\t"
 		"pushq %[ucs]\n\t"
 		"pushq %[rip]\n\t"
 		"iretq\n\t"

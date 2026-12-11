@@ -68,9 +68,15 @@ setquota()
 qquota()
 {
 	register struct a {
+#if defined(__amd64__)
+		long	cmd;
+		long	uid;
+		long	arg;
+#else
 		int	cmd;
 		int	uid;
 		int	arg;
+#endif
 		caddr_t	addr;
 	} *uap = (struct a *)u.u_ap;
 	register struct quota *q;

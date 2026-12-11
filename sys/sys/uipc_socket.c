@@ -13,7 +13,7 @@
  */
 
 #include "param.h"
-#ifdef INET
+#if defined(INET) || defined(__amd64__)
 #include "user.h"
 #include "proc.h"
 #include "file.h"
@@ -22,6 +22,9 @@
 #include "protosw.h"
 #include "socket.h"
 #include "socketvar.h"
+#if defined(__amd64__)
+#include "map.h"	/* coremap for soalloc's amd64 branch */
+#endif
 #include "uio.h"
 
 /*
@@ -55,8 +58,21 @@ socreate(dom, aso, type, proto)
 		return (EPROTONOSUPPORT);
 	if (prp->pr_type != type)
 		return (EPROTOTYPE);
+#if defined(__amd64__)
+	/* struct socket is 144 bytes on LP64 and does not fit an
+	 * mbuf's data area (MLEN 102): allocate it from the coremap
+	 * instead of an MT_SOCKET mbuf. */
+	{
+		memaddr f = malloc(coremap, (size_t)btoc(sizeof(struct socket)));
+		if (f == 0)
+			return (ENOBUFS);
+		so = (struct socket *)((unsigned long)f << PGSHIFT);
+		bzero((caddr_t)so, sizeof(*so));
+	}
+#else
 	m = m_getclr(M_WAIT, MT_SOCKET);
 	so = mtod(m, struct socket *);
+#endif
 	so->so_options = 0;
 	so->so_state = 0;
 	so->so_type = type;
@@ -127,7 +143,12 @@ sofree(so)
 	}
 	sbrelease(&so->so_snd);
 	sorflush(so);
+#if defined(__amd64__)
+	mfree(coremap, (size_t)btoc(sizeof(struct socket)),
+	    (memaddr)((unsigned long)so >> PGSHIFT));
+#else
 	(void) m_free(dtom(so));
+#endif
 }
 
 /*

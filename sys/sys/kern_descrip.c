@@ -98,9 +98,15 @@ fcntl()
 {
 	register struct file *fp;
 	register struct a {
+#if defined(__amd64__)
+		long	fdes;
+		long	cmd;
+		long	arg;
+#else
 		int	fdes;
 		int	cmd;
 		int	arg;
+#endif
 	} *uap;
 	register i;
 	register char *pop;
@@ -375,7 +381,11 @@ flock()
 {
 	register struct a {
 		int	fd;
+#if defined(__amd64__)
+		long	how;
+#else
 		int	how;
+#endif
 	} *uap = (struct a *)u.u_ap;
 	register struct file *fp;
 	int error;

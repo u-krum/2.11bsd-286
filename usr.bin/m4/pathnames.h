@@ -46,7 +46,7 @@
 #define	UNIQUE		3			/* unique char location */
 #endif
 
-#ifdef unix
+#if defined(unix) || defined(__amd64__)
 #define _PATH_DIVNAME	"/tmp/m4.0XXXXXX"	/* unix diversion files */
 #define UNIQUE		8			/* unique char location */
 #endif

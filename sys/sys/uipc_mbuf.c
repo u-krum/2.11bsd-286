@@ -7,7 +7,7 @@
  */
 
 #include "param.h"
-#ifdef INET
+#if defined(INET) || defined(__amd64__)
 #include "user.h"
 #include "mbuf.h"
 #include "kernel.h"
@@ -19,8 +19,15 @@ struct mbuf *mbuf, *mbutl, xmbuf[NMBUFS + 1];
  * 286 port: one mbuf more than upstream's 7, as aligning to CLBYTES
  * (mbinit()) may skip all CLBYTES of it: the last cluster ran past the
  * array, into whatever the linker had put there.
+ * amd64: CLBYTES is 4096 here, so the alignment skip can eat up to
+ * NMBPCL mbufs; the pad must be that large or mbinit2 writes into
+ * whatever BSS follows (it ate the callout free list at boot).
  */
+#if defined(__amd64__)
+struct mbuf xmbutl[(NMBCLUSTERS*CLBYTES/sizeof (struct mbuf))+NMBPCL];
+#else
 struct mbuf xmbutl[(NMBCLUSTERS*CLBYTES/sizeof (struct mbuf))+8];
+#endif
 #ifdef pdp11
 memaddr miobase;			/* click address of dma region */
 					/* this is altered during allocation */
@@ -122,7 +129,7 @@ m_expand(canwait)
 	register int tries;
 
 	for (tries = 0;; ) {
-#if defined(pdp11) || defined(i286)
+#if defined(pdp11) || defined(i286) || defined(__amd64__)
 		if (mbfree)
 			return (1);
 #else

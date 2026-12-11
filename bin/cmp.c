@@ -27,6 +27,9 @@ static char sccsid[] = "@(#)cmp.c	4.8 (Berkeley) 12/21/87";
 #include <ctype.h>
 #include <errno.h>
 
+static skip(), cmp(), error(), endoffile(), usage();	/* amd64/GCC */
+static u_long otoi();
+
 #define DIFF	1			/* found differences */
 #define ERR	2			/* error during run */
 #define NO	0			/* no/false */

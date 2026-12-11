@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""run64.py - boot the amd64 kernel to a shell on the serial console.
+"""run64.py - boot the amd64 kernel multiuser to a shell on serial.
 
-Drives QEMU's serial port over a unix socket: waits for init's
-banner and the shell prompt, types commands, and checks the
-transcript. Exit status 0 iff the shell answered.
+Drives QEMU's serial port over a unix socket: waits for getty's
+login prompt, logs in as root (empty password), runs commands in
+the shell, and checks the transcript for the default probes.
+Exit status 0 iff the shell answered both default probes.
 """
 import os
 import re
@@ -90,19 +91,36 @@ class Console:
 
 
 def main():
-    cmds = sys.argv[1:] or ["echo hello-amd64", "x=amd64; echo val=$x"]
+    cmds = sys.argv[1:] or ["WAIT:login:", "root", "", "echo hello-amd64",
+        "x=amd64; echo val=$x", "ls /", "who"]
     ensure_built()
     proc, sock = boot()
     try:
         con = Console(sock)
-        ok = con.wait_for(r"init: /bin/sh", 40)
-        print("init banner:", "ok" if ok else "MISSING")
-        ok = con.wait_for(r"(^|\n)# ", 20) and ok
-        print("shell prompt (#):", "ok" if ok else "MISSING")
+        scripted = cmds and (cmds[0].startswith("WAIT:") or "^D" in cmds)
+        if not scripted:
+            # Real init/getty/login: log in as root (empty password in
+            # user/amd64/passwd) before running the caller's commands.
+            ok = con.wait_for(r"login:", 120)
+            print("login prompt:", "ok" if ok else "MISSING")
+            con.pump(1)
+            con.send("root\n"); con.pump(4)
+            con.send("\n"); con.pump(4)
+            ok = con.wait_for(r"(^|\n)# ", 30) and ok
+            print("shell prompt (#):", "ok" if ok else "MISSING")
         for c in cmds:
-            con.send(c + "\n")
-            con.pump(2)
-        con.pump(3)
+            if c.startswith("WAIT:"):
+                con.wait_for(c[5:], 120)
+                con.pump(1)  # let the reader settle (getty flushes on SETP)
+                continue
+            if c == "^D":
+                con.send("\x04")
+            elif c == "^C":
+                con.send("\x03")
+            else:
+                con.send(c + "\n")
+            con.pump(4)
+        con.pump(6)
         out = con.text()
         print("--- transcript ---")
         print(out)
