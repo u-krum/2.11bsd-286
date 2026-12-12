@@ -2,7 +2,7 @@
 and the keyboard, type on that keyboard, and read the screen out of the
 adapter's memory.
 
-usage: vgatest.py --image KERNEL --hda DISK [--shot PNG]
+usage: vgatest.py --image KERNEL --hda DISK [--shot PNG] [--8086]
 
 --shot saves a picture of the screen, taken after vi has drawn it.  The
 exit status is 0 if everything expected came, 1 otherwise.  The screen is
@@ -155,7 +155,8 @@ def session_(m, shot):
     text = m.wait(r"\n# *$", 60)
     print(framed(text))
     check("the kernel's messages are on the screen",
-          "2.11BSD for the 80286" in text and "KB conventional" in text, m)
+          re.search(r"2\.11BSD for the (80286|8086)", text) and
+          "KB conventional" in text, m)
     row, col = m.cursor()
     check("the cursor is after the prompt",
           col == 2 and text.split("\n")[row] == "#", m)
@@ -276,11 +277,15 @@ def main():
     ap.add_argument("--image", required=True)
     ap.add_argument("--hda", required=True)
     ap.add_argument("--shot", help="a picture of the screen, as PNG")
+    ap.add_argument("--8086", dest="cpu8086", action="store_true",
+                    help="the 8086 kernel: its real-mode loader in 1MB")
     a = ap.parse_args()
     with tempfile.TemporaryDirectory(prefix="vgatest.") as work:
-        image = run286.build_image(os.path.abspath(a.image), work)
+        image = run286.build_image(os.path.abspath(a.image), work,
+                                   cpu8086=a.cpu8086)
         cmd = session.qemu_cmd(image, a.hda, None,
-                               os.path.join(work, "debug"), screen="none")
+                               os.path.join(work, "debug"), screen="none",
+                               cpu8086=a.cpu8086)
         m = Machine(cmd, work)
         try:
             session_(m, a.shot)

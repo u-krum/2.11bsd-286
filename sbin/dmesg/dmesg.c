@@ -117,6 +117,7 @@ char **argv;
 	mp = mstart;
 	pdate();
 	sawnl = 1;
+	ignore = 0;	/* 286 port: was used unset */
 	do {
 		if (sawnl && *mp == '<')
 			ignore = 1;

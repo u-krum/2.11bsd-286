@@ -69,6 +69,9 @@ int	winheld;			/* and it is mapped in */
 
 long	ata_size();
 long	kvtophys();
+#ifdef I8086
+extern	char	end[];	/* ld's _end: the data segment's end offset */
+#endif
 
 static
 cmos(reg)
@@ -90,7 +93,11 @@ startup()
 
 	/* past the 64K the data segment's descriptor reaches */
 #ifdef I8086
-	lowclick = 0x60000L >> 6;
+	/* ld packs the kernel's segments: free core starts at _end, the
+	 * end of the data segment (its offset in it), not past a 64K slot. */
+	lowclick = (memaddr)((kvtophys((caddr_t)0) +
+	    (long)(u_int)end + 63) >> 6);
+	lowclick = coreround(lowclick);
 	mfree(coremap, (size_t)(KERNCLICK - LOWBOT), (memaddr)LOWBOT);
 	mfree(coremap, (size_t)(LOWTOP - lowclick), lowclick);
 	maxmem = (KERNCLICK - LOWBOT) + (LOWTOP - lowclick);

@@ -220,6 +220,9 @@ main(argc, argv)
 #ifdef i286
 		av[na++] = "-Di286";	/* as cc286 on the host does */
 #endif
+#ifdef i8086
+		av[na++] = "-Di8086";	/* and CPU8086=1 cc286: 8086 code */
+#endif
 		for (j = 0; j < np; j++)
 			av[na++] = plist[j];
 		av[na++] = 0;
@@ -252,7 +255,12 @@ main(argc, argv)
 		}
 		av[0] = "c1"; av[1] = tmp1; av[2] = tmp2;
 		av[3] = oflag ? tmp5 : tmp3;
+#ifdef i8086
+		av[4] = "-8086";
+		av[5] = 0;
+#else
 		av[4] = 0;
+#endif
 		if (callsys(ccom1, av)) {
 			cflag++;
 			eflag++;
@@ -273,6 +281,9 @@ main(argc, argv)
 #ifdef i286
 		/* the 286's as takes neither -V nor -u */
 		av[0] = "as"; na = 1;
+#ifdef i8086
+		av[na++] = "-8";
+#endif
 		if (mmflag)
 			av[na++] = "-m";
 		av[na++] = "-o";
@@ -303,8 +314,12 @@ nocom:
 		i = 0;
 #ifdef i286
 		/* ld -f aout is a program; it takes libraries by name */
-		av[0] = "ld"; av[1] = "-f"; av[2] = "aout"; av[3] = crt0;
-		na = 4;
+		na = 0;
+		av[na++] = "ld";
+#ifdef i8086
+		av[na++] = "-8086";
+#endif
+		av[na++] = "-f"; av[na++] = "aout"; av[na++] = crt0;
 #else
 		av[0] = "ld"; av[1] = "-X"; av[2] = crt0; na = 3;
 #endif

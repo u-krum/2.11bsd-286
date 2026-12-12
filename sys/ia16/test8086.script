@@ -1,0 +1,384 @@
+# The 8086's userland test (make test-8086-full): ../test.script, the boot
+# test, on the 8086, without its cctest steps (the 8086 has not those files:
+# the 286 compiler's output) and its network ones (the kernel runs with the
+# network off), and with the 8086's daemons and memory.  A session on the
+# console, for tools/run286/session.py. Each "?" is a regular expression the
+# console's output must match before the session goes on, so a wrong answer
+# is a timeout and a failure. See session.py for the syntax.
+#
+# The system comes up single-user, as 2.11BSD does when booted with no
+# flags: init runs a root shell on the console.
+? \n# $
+
+# The kernel's own test of fork, exec, pipes, signals and the clock.
+> systest
+? systest: all passed\n# $
+
+# What the system calls answer, line for line what 2.11BSD answered the
+# same program on the PDP-11 (user/ktest/mkexpect.sh).
+> /bin/ktest > /tmp/k.out; cat /tmp/k.out
+? -- end\n# $
+> cmp /tmp/k.out /usr/share/ktest.out && echo ktest agrees; rm /tmp/k.out
+? \nktest agrees\n# $
+
+# diff, make, ar, awk and csh, line for line what they printed on the PDP-11
+# (user/cmdtest/mkexpect.sh).
+> sh /usr/share/cmds.sh > /tmp/c.out 2>&1; cat /tmp/c.out
+? \nst 1\n# $
+> cmp /tmp/c.out /usr/share/cmds.out && echo commands agree; rm /tmp/c.out
+? \ncommands agree\n# $
+
+# cpp, c0, c1 and as, run here, write what the host's write
+# (user/cctest).
+# and cc, with the headers and libraries, makes the host's program of them.
+
+# A program of three code segments (user/mseg, docs/MEDIUM.md).
+> mseg
+? mseg: all passed\n# $
+
+# ex and vi, in two code segments: a line-mode edit with an undo, then a
+# screen edit (change a line, delete one, add one) on a vt100.
+> cd /tmp; (echo one; echo two; echo three) > f
+? # $
+> (echo '1,$s/o/0/g'; echo '$a'; echo four; echo .; echo u; echo wq) | ex - f; cat f
+? 0ne\ntw0\nthree\n# $
+> TERM=vt100; export TERM; vi f
+? three
+< ccfirst line
+^ [
+< jdd
+< Go  last
+^ [
+< :wq
+^ M
+? 3 lines, 24 characters(.|\n)*# $
+> cat f; rm f; cd /
+? first line\nthree\n  last\n# $
+
+# The shell: variables, arithmetic through expr, a loop, command
+# substitution, here documents, case and test.
+> x=3; while [ $x -gt 0 ]; do echo -n "$x "; x=`expr $x - 1`; done; echo end
+? 3 2 1 end\n# $
+> cat <<EOF
+> home is $HOME
+> EOF
+? home is /\n# $
+> case abc in a*) echo matched;; *) echo no;; esac; test -d /etc && echo dir
+? matched\ndir\n# $
+> sh -c 'exit 3'; echo status $?
+? status 3\n# $
+
+# Files: make, copy, move, link, compare, list.
+> mkdir /tmp/t; cd /tmp/t; echo hello > a; cp a b; mv b c; ln c d; ls
+? a +c +d\n# $
+> ls -l d | sed 's/ .*//'; cat a c d | wc -l; cmp a d && echo same
+? -rw-r-----\n *3\nsame\n# $
+
+# Filters, through pipes.
+> printf "b\na\nc\na\n" > l; sort l | uniq -c | tr '\012' ' '; echo
+? 2 a +1 b +1 c \n# $
+> tr a-z A-Z < l | head -2 | tr '\012' ' '; tail -1 l
+? B A a\n# $
+> grep -n a l | tr '\012' ' '; sed 's/a/X/' l | tr '\012' ' '; echo
+? 2:a 4:a b X c X \n# $
+> od -c a | head -1; dd if=a of=e bs=2 2>&1 | tail -1
+? 0000000 +h +e +l +l +o +\\n\n3\+0 records out\n# $
+
+# The editor.
+> ed - l
+> 2d
+> w
+> q
+? \n# $
+> cat l | tr '\012' ' '; echo
+? b c a \n# $
+
+# Archives and searching.
+> cd /tmp; tar cf t.tar t; tar tf t.tar | sort | tr '\012' ' '; echo
+? t/ t/a t/c linked to t/d t/d t/e t/l \n# $
+> find /tmp/t -name 'a*' -print; ls /tmp/t | xargs echo
+? /tmp/t/a\na c d e l\n# $
+> rm -r /tmp/t /tmp/t.tar; ls /tmp | wc -l
+? \n *0\n# $
+
+# After all that, the file system is consistent: fsck finds nothing to
+# fix (anything it found would stop it at a question).
+> sync; fsck /dev/hd0a
+? Phase 5 - Check Free List\n[0-9]+ files, [0-9]+ used, [0-9]+ free\n# $
+
+# The raw disk: all of the root partition, whose last transfer is cut
+# short at its end, and all of swap; and fsck through it.
+> sync; dd if=/dev/rhd0a bs=12k 2>&1 >/dev/null | tr '\012' ' '; echo
+? 8533\+1 records in 8533\+1 records out \n# $
+> fsck /dev/rhd0a
+? Phase 5 - Check Free List\n[0-9]+ files, [0-9]+ used, [0-9]+ free\n# $
+> dd if=/dev/rhd0b bs=16k 2>&1 >/dev/null | tr '\012' ' '; echo
+? 256\+0 records in 256\+0 records out \n# $
+
+# The floppy in the second drive, raw and through the buffers; the host
+# checks the disk afterwards.
+> systest floppy
+? systest: all passed\n# $
+
+# A file system made on partition d: newfs from the disk label, mounted,
+# written, unmounted and checked.  The swap partition is refused.
+> disklabel hd0 | grep swap
+? b: +8192 +204800 +swap[^\n]*\n# $
+> mount /dev/hd0b /mnt
+? /dev/hd0b on /mnt: Incorrect super block\.\n# $
+> newfs hd0d
+? newfs: /sbin/mkfs [^\n]*-s 16384 /dev/rhd0d\nisize = [0-9]+\nm/n = [0-9 ]+\n# $
+> mount /dev/hd0d /mnt && cp /etc/motd /mnt/m && cmp /etc/motd /mnt/m && df | tail -1 | sed 's/ .*//'
+? \n/dev/hd0d\n# $
+# (upstream's umount exits 1 when it succeeds)
+> umount /dev/hd0d; fsck /dev/rhd0d
+? Phase 5 - Check Free List\n3 files, 3 used, [0-9]+ free\n# $
+
+# Messages come from /etc/syserrlst, which the host wrote; the real
+# mkerrlst writes the same file here.
+> cat /nonexistent; mkerrlst -o /tmp/errlst && cmp /tmp/errlst /etc/syserrlst && echo errlst same
+? /nonexistent: No such file or directory\nerrlst same\n# $
+
+# Everything else a user reaches for.
+> expr 6 \* 7; basename /usr/bin/sort; printf "%d %s %5.2f|\n" 42 hi 3.14159
+? 42\nsort\n42 hi  3.14\|\n# $
+> uname -m; id; tty; cal 2 2000 | tail -2 | head -1
+? i286\nuid=0\(root\) gid=0\(wheel\)[^\n]*\n/dev/console\n27 28 29\n# $
+> df | tail -1 | sed 's/ .*//'; du -s /etc | wc -l
+? \nroot\n *1\n# $
+
+# The development tools.  nm, size and ranlib read the port's objects and
+# images; lorder runs nm, sed, sort and join.
+> mkdir /tmp/dev; cd /tmp/dev
+? \n# $
+> echo 'int g = 5; int c; static int s; extern int x; main() { return (f() + x + s); }' >a.c
+? \n# $
+> echo 'int x = 1; static char buf[100]; f() { buf[0] = 1; return (1); }' >b.c
+? \n# $
+> cc -c a.c b.c; nm a.o | grep -v ' U [a-z]'
+? \n000002 C _c\n +U _f\n000000 D _g\n000000 T _main\n000000 b _s\n +U _x\n# $
+> size a.o b.o
+? \ntext +data +bss +dec +hex\n25 +2 +2 +29 +1d +a\.o\n[0-9]+ +2 +100 +[0-9]+ +[0-9a-f]+ +b\.o\n# $
+> lorder b.o a.o | tsort
+? \na.o\nb.o\n# $
+# its index: two longs a name, and the first member after it
+> ar cr l.a a.o b.o; ranlib l.a; ar t l.a; od -d l.a | sed -n 6p; nm -g l.a | grep ' [CDT] '
+? \n__\.SYMDEF\na\.o\nb\.o\n0000120 +00006 00000 [ 0-9]+\n[\s\S]* C _c\n000000 D _g\n000000 T _main\n000000 T _f\n000000 D _x\n# $
+# cc -z and -i, as upstream's Makefiles give them
+> cc -z -i -o p a.o l.a; ./p; echo ran $?; strip p; ./p; echo ran $?
+? \nran 2\nran 2\n# $
+> size /unix | sed 1d; nm /unix | grep ' _boot$'
+? \n[0-9]{5,} +[0-9]+ +[0-9]+ +[0-9]+ +[0-9a-f]+\n[0-7]{6} T _boot[^\n]*\n# $
+> install -c -m 700 -o bin p q; ls -l q; chown daemon q; ls -l q
+? \n-rwx------ +1 bin [^\n]* q\n-rwx------ +1 daemon [^\n]* q\n# $
+> echo "define(X, \`hello')X incr(41)" | m4; echo abc | fgrep b; echo xx42 | egrep 'x+[0-9]+$'
+? \nhello 42\nabc\nxx42\n# $
+> printf '#ifdef A\nyes\n#else\nno\n#endif\n' >u.c; unifdef -DA u.c
+? \nyes\n# $
+> echo 'main() { puts("one"); puts("two"); return (0); }' >y.c; xstr -c - <y.c; xstr; cc -o x x.c xs.c && ./x
+? \none\ntwo\n# $
+> ctags a.c b.c; sed 's/\/.*//' tags; touch Makefile; mkdep a.c b.c; grep ': ' Makefile
+? \nMa +a\.c +\nf +b\.c +\na\.o: a\.c\nb\.o: b\.c\n# $
+> cd /; rm -r /tmp/dev
+? \n# $
+
+# What the shell exports, a program is given.
+> GREETING=hello; export GREETING; printenv | grep GREETING; sh -c 'echo $GREETING $PATH' | sed 's/:.*//'
+? \nGREETING=hello\nhello /bin\n# $
+
+# The terminal: curses draws on it from /etc/termcap, and more pages a
+# file, waiting at the bottom of each screen.
+> TERM=vt100; export TERM; cursestest
+? drawn by .*curses 286.*cursestest: 24 lines, 80 columns: ok\n# $
+> more /usr/share/misc/more.help; echo more done
+? --More--
+> q
+# q is read before the newline after it, which the shell gets, and when
+# that is echoed varies.
+? more done\n[\n# ]*# $
+
+# An interrupt from the keyboard ends what is running, not the shell.
+# It is sent when the command says it has started: before then it would be
+# the shell's, as one typed while the disk was still finding the command.
+# Whether a newline comes before the prompt depends on whether it reaches the
+# inner shell, which leaves quietly, or sleep.
+> sh -c 'echo started; exec sleep 30'
+? \nstarted\n
+^ C
+? # $
+> echo still here
+? still here\n# $
+
+# End of file on the console ends single-user: /etc/rc runs, builds the
+# password data base the first time, and init starts getty.
+^ D
+? building the password data base
+? standard daemons: update\.
+? login: $
+> root
+? \n# $
+> who | sed 's/ .*//'; tty
+? root\n/dev/console\n# $
+
+# ps and w read the kernel's memory, by the symbols of /unix and what rc's
+# "ps -U" saved of them and of /dev; dmesg finds the message buffer.
+> sleep 20 & sleep 1; ps alx > /tmp/ps; grep init /tmp/ps; grep 'sleep 20' /tmp/ps; kill $!
+? 0 +1 +0 .* proc +\? +[0-9]+:[0-9]+ /sbin/init *\n[^\n]* selwait +co +[0-9]+:[0-9]+ sleep 20 *\n(.*\n)?# $
+> ps aux | grep swapper | grep -v grep
+? root +0 [^\n]*swapper\n# $
+> w; uptime
+? up .*1 user.*load averages:.*\nUser +tty[^\n]*what\nroot +console [^\n]* w *\n[^\n]*load averages[^\n]*\n# $
+> dmesg | grep 'phys mem'
+? \nphys mem  = [0-9]+\n# $
+# all the free core: six figures of bytes, with no extended memory
+> dmesg | grep 'avail mem'
+? \navail mem = [0-9]{6}\n# $
+
+# exit leaves an interactive shell, with its status.
+> sh
+? \n# $
+> exit 3
+? \n# $
+> echo status $?
+? \nstatus 3\n# $
+
+# :preserve saves the editor's file, though there is no mail to say so.
+> ex /tmp/pf
+? \n:$
+> a
+> kept
+> .
+? :$
+> preserve
+? File preserved\.[^:]*:$
+> q!
+? \n# $
+> ls /usr/preserve | grep -c .
+? \n1\n# $
+
+# The network without a card: rc's netstart brought up the loopback
+# interface, over which nettest runs the protocols (user/nettest.c).
+
+# Accounts.  vipw adds one; it, passwd and chpass leave a child building
+# the password data base, which has /etc/ptmp until it is done.  An edit
+# must take a second, or vipw sees no change in the file's time.
+> whoami; groups
+? \nroot\ndaemon wheel\n# $
+> EDITOR=ed vipw
+? \n[0-9]+\n
+> $a
+> tester::100:31::0:0:Test User:/tmp:/bin/sh
+> .
+> !sleep 2
+? !\n
+> w
+? \n[0-9]+\n
+> q
+? # $
+> while [ -f /etc/ptmp ]; do sleep 1; done; id tester
+? \nuid=100\(tester\) gid=31\([^\n]*\n# $
+
+# root sets passwords without being asked the old one.  The salt is two
+# characters a password file can hold.
+> passwd tester
+? New password:
+> Secret99
+? Retype new password:
+> Secret99
+? # $
+> while [ -f /etc/ptmp ]; do sleep 1; done; sed -n 's/^tester:\([^:]*\):.*/\1/p' /etc/master.passwd; grep '^tester:' /etc/passwd
+? \n[!-9;-~]{13}\ntester:\*:100:31:Test User:/tmp:/bin/sh\n# $
+> passwd root
+? New password:
+> Rootpw99
+? Retype new password:
+> Rootpw99
+? # $
+
+# A date chpass writes, it reads back as the same day.
+> while [ -f /etc/ptmp ]; do sleep 1; done; EDITOR=ed chpass tester
+? \n[0-9]+\n
+> /^Expire/s/.*/Expire [month day year]: January 1, 2030/
+> !sleep 2
+? !\n
+> w
+? \n[0-9]+\n
+> q
+? # $
+> while [ -f /etc/ptmp ]; do sleep 1; done; EDITOR=cat chpass tester
+? \nExpire \[month day year\]: January 1, 2030\n[\s\S]*no changes made[^\n]*\n# $
+
+# su, to a user who is not in group wheel: its own password and shell can
+# be changed, but root is refused.
+> su tester
+? \$ $
+> whoami; su root
+? \ntester\nYou do not have permission to su root\n\$ $
+> passwd root
+? passwd: Permission denied\n\$ $
+> passwd
+? Old password:
+> Secret99
+? New password:
+> Changed99
+? Retype new password:
+> Changed99
+? \$ $
+> while [ -f /etc/ptmp ]; do sleep 1; done; EDITOR=ed chsh
+? \n[0-9]+\n
+> /^Shell/s/.*/Shell: \/bin\/csh/
+> !sleep 2
+? !\n
+> w
+? \n[0-9]+\n
+> q
+? \$ $
+> while [ -f /etc/ptmp ]; do sleep 1; done; grep '^tester:' /etc/passwd; exit
+# chpass writes the four parts of the full name field, empty or not.
+? \ntester:\*:100:31:Test User,,,:/tmp:/bin/csh\n# $
+
+# Put in wheel, it may su to root, with root's password.
+> ed - /etc/group
+> 1s/$/,tester/
+> w
+> q
+? # $
+> su tester
+? % $
+> su root
+? Password:
+> wrong
+? Sorry\n(.|\n)*% $
+> su root
+? Password:
+> Rootpw99
+? # $
+> whoami; exit
+? \nroot\n(.|\n)*% $
+> exit
+? # $
+
+# login takes the new password, and not the old one.
+> exit
+? login: $
+> tester
+? Password:
+> Secret99
+? Login incorrect\nlogin: $
+> tester
+? Password:
+> Changed99
+? % $
+> whoami
+? \ntester\n
+> logout
+? login: $
+> root
+? Password:
+> Rootpw99
+? # $
+
+# halt syncs the disks and stops the machine, which ends QEMU.
+> halt
+? syncing disks... done
+? halted

@@ -1,0 +1,54 @@
+#
+# The 8086's /etc/rc: etc/rc without the network.  The 8086 kernel boots
+# with netoff set (sys/sys/init_main.c), so there is no netstart,
+# syslogd, inetd, rwhod or /etc/rc.local (httpd).  update is run: it
+# sleeps, and the kernel swaps it out when its 64K is wanted.
+#
+HOME=/; export HOME
+PATH=/bin:/sbin:/usr/sbin:/usr/ucb:/usr/bin; export PATH
+
+if [ "$1" = autoboot ]
+then
+	echo Automatic reboot in progress... 		>/dev/console 2>&1
+fi
+date						>/dev/console 2>&1
+
+umount -a
+mount -a						>/dev/console 2>&1
+
+# The root file system is made on the host, which cannot build the
+# password data base; build it here the first time, as vipw(8) does
+# (etc/rc does the same for the 286).
+if [ ! -f /etc/passwd.dir ]
+then
+	echo building the password data base	>/dev/console 2>&1
+	cp /etc/master.passwd /etc/ptmp
+	if mkpasswd -p /etc/ptmp		>/dev/console 2>&1
+	then
+		mv /etc/ptmp.dir /etc/passwd.dir
+		mv /etc/ptmp.pag /etc/passwd.pag
+		mv /etc/ptmp.orig /etc/passwd
+	fi
+	rm -f /etc/ptmp
+fi
+
+ps -U						>/dev/console 2>&1
+
+rm -f /etc/nologin
+		echo preserving editor files 	>/dev/console 2>&1
+		(cd /tmp; /usr/sbin/expreserve -a)
+		echo clearing /tmp 		>/dev/console 2>&1
+(cd /tmp; find . ! -name . ! -name lost+found ! -name quotas -exec rm -r {} \; )
+
+# phantasia's data files, which upstream's make install has setfiles write
+if [ -x /usr/games/lib/phantasia/setfiles -a ! -f /usr/games/lib/phantasia/characs ]; then
+	/usr/games/lib/phantasia/setfiles >/dev/null 2>&1
+	chown daemon /usr/games/lib/phantasia/[cegmlv]*
+fi
+
+			echo -n standard daemons:	>/dev/console 2>&1
+update;		echo -n ' update'		>/dev/console 2>&1
+			echo '.'			>/dev/console 2>&1
+
+date				>/dev/console 2>&1
+exit 0

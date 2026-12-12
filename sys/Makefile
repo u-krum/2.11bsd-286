@@ -76,6 +76,10 @@ SEG2 = $(filter net/%,$(NET_SRCS:.c=)) $(patsubst %,sys/%,uipc_domain \
 	uipc_mbuf uipc_proto uipc_socket uipc_socket2 uipc_syscalls \
 	uipc_usrreq sys_socket kern_sysctl) ia16/vt100 ia16/vga
 SEG3 = $(filter netinet/%,$(NET_SRCS:.c=))
+ifeq ($(CPU),8086)
+# The 8086's segment 0 holds its own machine layer too: ptrace moves out.
+SEG2 += sys/sys_process
+endif
 ROOTFS = $(OBJROOT)/root.fs
 DISK = $(OBJROOT)/hd.raw
 ROOTPROTO = ../user/proto.build
@@ -221,21 +225,35 @@ $(ROOTFS): userland $(KERNEL) $(ROOTPROTO)
 
 userland:
 ifeq ($(CPU),8086)
-	$(MAKE) -C ../user CPU=8086 B=build8086 \
-		build8086/root/sbin/init build8086/root/bin/sh
+	$(MAKE) -C ../user CPU=8086 B=build8086 programs gamedata
 else
 	$(MAKE) -C ../user
 endif
 
 ifeq ($(CPU),8086)
-$(ROOTPROTO): ia16/proto8086 $(KERNEL) \
-		../user/build8086/root/sbin/init ../user/build8086/root/bin/sh
+# The full userland: user/proto with the 8086's differences (the 8086
+# kernel as /unix, ia16/rc8086 as /etc/rc, the programs from
+# user/build8086, and no cctest: its files are the 286 compiler's
+# output), then the libraries and headers cc needs (tools/protodev.py),
+# then the games (user/proto.games, without hack: user/Makefile).
+# userland is a phony prerequisite so the programs exist before the
+# proto's paths are taken.
+$(ROOTPROTO): ../user/proto ../user/proto.games ia16/rc8086 $(KERNEL) userland
 	@mkdir -p $(dir $@) $(USER8086ROOT)/etc
 	python3 -I $(ROOT)/tools/mkerrlst.py \
 		$(ROOT)/usr.lib/liberrlst/errlst.c $(USER8086ROOT)/etc/syserrlst
 	sed -e 's|@R@|$(abspath $(USER8086ROOT))|g' \
-		-e 's|@KERNEL@|$(abspath $(KERNEL))|g' \
-		-e 's|@TOP@|$(abspath $(ROOT))|g' $< > $@
+		-e 's|@E@|$(abspath $(ROOT))/etc|g' \
+		-e 's|/user/build/|/user/build8086/|g' \
+		-e 's|^\(/unix[	 ]*f 644 0 0 \).*|\1$(abspath $(KERNEL))|' \
+		-e 's|^\(/etc/rc[	 ]*f 755 0 0 \).*|\1$(abspath ia16/rc8086)|' \
+		-e '/cctest/d' ../user/proto > $@
+	python3 -I $(ROOT)/tools/protodev.py \
+		$(abspath ../user/build8086) >> $@
+	sed -e 's|@R@|$(abspath $(USER8086ROOT))|g' \
+		-e 's|@B@|$(abspath ../user/build8086)|g' \
+		-e 's|@T@|$(abspath $(ROOT))|g' \
+		-e '/^\/usr\/games\/hack f/d' ../user/proto.games >> $@
 endif
 
 # After |: a newer root does not replace a disk that is there.
@@ -255,8 +273,13 @@ disk:
 # instead (docs/CONSOLE.md).
 NETFLAGS = --net
 QDISPLAY = window
+ifeq ($(CPU),8086)
+# The 8086: its loader in 1MB, and no network (its kernel runs without).
+NETFLAGS =
+RUNCPU = --8086
+endif
 RUN = python3 -I $(ROOT)/tools/run286/session.py --image $(KERNEL) \
-	--hda $(DISK) $(NETFLAGS) -i
+	$(RUNCPU) --hda $(DISK) $(NETFLAGS) -i
 DISKKERNEL = python3 -I $(ROOT)/tools/diskkernel.py
 run: $(KERNEL) $(DISK)
 	$(LABEL) --if-none $(DISK) $(PARTITIONS)
@@ -298,21 +321,55 @@ test: $(KERNEL) $(ROOTFS) test.script
 	python3 -I $(ROOT)/tools/fdcheck.py $(TESTFD)
 	@echo "boot test passed"
 
-TEST8086DISK = $(OBJROOT)/test8086.raw
+# Always under build/i8086: with OBJROOT's, a bare
+# "make test-8086" (no CPU=8086) named a disk the sub-make, building
+# for 8086, had no rule for.
+TEST8086DISK = build/i8086/test8086.raw
 
 $(TEST8086DISK): $(ROOTFS)
 	$(MKDISK)
 
-test-8086: $(KERNEL) $(ROOTFS) ia16/prompt8086.script
+test-8086:
+	$(MAKE) CPU=8086 test-8086-real
+
+test-8086-real: $(KERNEL) $(ROOTFS) ia16/multiuser8086.script
 	rm -f $(TEST8086DISK)
 	$(MAKE) CPU=8086 $(TEST8086DISK)
 	python3 -I $(ROOT)/tools/run286/session.py --8086 \
 		--image $(KERNEL) --hda $(TEST8086DISK) \
-		-s ia16/prompt8086.script -t 60 -w 30 \
-		--stop-on-script
-	@echo "8086 root prompt test passed"
+		-s ia16/multiuser8086.script -t 180 -w 45 \
+		--debug $(OBJROOT)/test8086.debug > $(OBJROOT)/test8086.out; \
+		status=$$?; cat $(OBJROOT)/test8086.out; \
+		[ $$status = 0 ] || { echo "FAIL: 8086 multiuser test, exit $$status"; \
+			exit 1; }
+	@echo "8086 multiuser test passed"
 
-.PHONY: kernel objects userland test-8086
+# The whole userland on the 8086: test.script's session (the commands, the
+# editors, compiling, the floppy, multi-user) without its cctest and network
+# steps, ia16/test8086.script; then the floppy checked as for test.  Slower
+# than test-8086's boot, since the 8086 swaps.
+TEST8086FD = build/i8086/test8086.fd
+
+test-8086-full:
+	$(MAKE) CPU=8086 test-8086-full-real
+
+test-8086-full-real: $(KERNEL) $(ROOTFS) ia16/test8086.script
+	rm -f $(TEST8086DISK)
+	$(MAKE) CPU=8086 $(TEST8086DISK)
+	dd if=/dev/zero of=$(TEST8086FD) bs=512 count=2880 2>/dev/null
+	python3 -I $(ROOT)/tools/run286/session.py --8086 \
+		--image $(KERNEL) --hda $(TEST8086DISK) --fdb $(TEST8086FD) \
+		-s ia16/test8086.script -t 3000 -w 300 \
+		--debug $(OBJROOT)/test8086full.debug \
+		> $(OBJROOT)/test8086full.out; \
+		status=$$?; cat $(OBJROOT)/test8086full.out; \
+		[ $$status = 0 ] || { echo "FAIL: 8086 userland test, exit $$status"; \
+			exit 1; }
+	python3 -I $(ROOT)/tools/fdcheck.py $(TEST8086FD)
+	@echo "8086 userland test passed"
+
+.PHONY: kernel objects userland test-8086 test-8086-real \
+	test-8086-full test-8086-full-real
 
 # The VT100 emulator (ia16/vt100.c) on the host, with a screen of the
 # host's in place of vga.c.
@@ -333,7 +390,7 @@ vgatest: $(KERNEL) $(ROOTFS)
 	rm -f $(TESTDISK)
 	$(MAKE) $(TESTDISK)
 	python3 -I $(ROOT)/tools/run286/vgatest.py --image $(KERNEL) \
-		--hda $(TESTDISK) --shot build/vga.png > build/vga.out; \
+		$(RUNCPU) --hda $(TESTDISK) --shot build/vga.png > build/vga.out; \
 		status=$$?; cat build/vga.out; \
 		[ $$status = 0 ] || { echo "FAIL: console test, exit $$status"; \
 		exit 1; }

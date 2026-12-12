@@ -158,6 +158,7 @@ static char *format = "image";
 static long loadbase;
 static long selectorbase = -1;
 static int realmode;
+static long segtab = -1;	/* 8086 a.out: the code segments' paragraphs */
 static int farcommonbytes = FARCOMMON;
 static int farentrybytes = FARENTRY;
 static int thunkbytes = THUNK;
@@ -1389,6 +1390,29 @@ static void buildstubs()
 		0xff, 0x2e, 0x00, 0x00,	/* jmp far [farptr] */
 		0xc3				/* ret */
 	};
+	/*
+	 * An a.out's code segments are loaded wherever core was free,
+	 * each where it fits (the 8086 kernel's xexpand()), so a baked
+	 * paragraph is wrong: this thunk finds the callee's at run time,
+	 * in the table of the code segments' paragraphs the kernel
+	 * writes in the data segment at exec (segtab, whose offset is
+	 * the header's max_ovl), and writes it into the callee's far
+	 * pointer in the data segment before jumping, so every caller's
+	 * thunk can share the pointer.  Fields ld fills in: the table's
+	 * entry at 1, the pointer's segment word at 6, the continuation
+	 * at 10 and the pointer at 15.  (The kernel's image is loaded at
+	 * its linked paragraphs, so it keeps the briefer thunk86 above.)
+	 */
+	static unsigned char thunk86a[] = {
+		0xa1, 0x00, 0x00,	/* mov ax,[segtab+2*callee's segment] */
+		0x90, 0x90,		/* nop; nop: thunk86a's old length */
+		0xa3, 0x00, 0x00,	/* mov [farptr+2],ax */
+		0x0e,			/* push cs */
+		0xb8, 0x00, 0x00,	/* mov ax,continuation */
+		0x50,			/* push ax */
+		0xff, 0x2e, 0x00, 0x00,	/* jmp far [farptr] */
+		0xc3			/* ret */
+	};
 	static unsigned char epilogue[] = {
 		0x8d, 0x66, 0xfc,		/* lea sp,[bp-4] */
 		0x5f, 0x5e, 0x5d, 0xc3
@@ -1401,12 +1425,14 @@ static void buildstubs()
 
 	fc = realmode ? farcommon86 : farcommon;
 	fe = realmode ? farentry86 : farentry;
-	th = realmode ? thunk86 : thunk;
+	th = !realmode ? thunk :
+	    strcmp(format, "aout") == 0 ? thunk86a : thunk86;
 	da = realmode ? depthat86 : depthat;
 	fa = realmode ? frameat86 : frameat;
 	farcommonbytes = realmode ? sizeof(farcommon86) : sizeof(farcommon);
 	farentrybytes = realmode ? sizeof(farentry86) : sizeof(farentry);
-	thunkbytes = realmode ? sizeof(thunk86) : sizeof(thunk);
+	thunkbytes = th == thunk86a ? sizeof(thunk86a) :
+	    th == thunk86 ? sizeof(thunk86) : sizeof(thunk);
 
 	/*
 	 * First collect every direct call that crosses.  Code placement is
@@ -1580,6 +1606,29 @@ static void buildstubs()
 			}
 		}
 	}
+	/*
+	 * Real mode: pack the segments one after another from the load
+	 * base, each at the next paragraph past its end including its
+	 * stubs (tailroom bounds them), code first and the data segment
+	 * last since .bss and commons, still to come, only grow it.  A
+	 * 64K slot per segment, as before, wastes most of the 640K a
+	 * real-mode machine has, and a process cannot fork for want of
+	 * the difference.
+	 */
+	if (realmode) {
+		long at;
+		int pass;
+
+		at = loadbase;
+		for (pass = 0; pass < 2; pass++)
+			for (k = 0; k < nseg; k++) {
+				if ((segs[k].type == 1) != (pass == 1))
+					continue;
+				segs[k].load = at;
+				at += (segs[k].len +
+				    (long)segs[k].tailroom + 15) & ~15L;
+			}
+	}
 	for (k = 0; k < nseg; k++)
 		if (localcret[k] >= 0) {
 			localcret[k] = stubappend(k, epilogue,
@@ -1625,6 +1674,10 @@ static void buildstubs()
 			 */
 			shadowoff = segappend(&segs[dataseg],
 			    (long)(2 + 8 * XCALL_USER), 2, (int *)0);
+			/* 8086 a.out: and the table of paragraphs */
+			if (realmode && strcmp(format, "aout") == 0)
+				segtab = segappend(&segs[dataseg],
+				    (long)(2 * (nseg - 1)), 2, (int *)0);
 			segs[dataseg].tailat = segs[dataseg].len;
 			defgenerated("_xcall_depth", dataseg, shadowoff);
 			defgenerated("_xcall_frames", dataseg, shadowoff + 2);
@@ -1670,11 +1723,30 @@ static void buildstubs()
 
 		t = &xthunks[i];
 		t->addr = stubappend(t->seg, th, thunkbytes, 1);
-		tailput16(t->seg, t->addr + 1, segvalue(t->seg));
-		tailput16(t->seg, t->addr + (realmode ? 5 : 4),
-		    (long)(t->addr + (realmode ? 12 : 10)));
-		tailput16(t->seg, t->addr + (realmode ? 10 : 8),
-		    (long)t->target->ptr);
+		if (realmode && strcmp(format, "aout") == 0) {
+			if (segtab < 0)
+				error("no table of code segments for a thunk");
+			tailput16(t->seg, t->addr + 1,
+			    segtab + 2L * t->target->seg);
+			tailput16(t->seg, t->addr + 6,
+			    (long)t->target->ptr + 2);
+			tailput16(t->seg, t->addr + 10,
+			    (long)(t->addr + 17));
+			tailput16(t->seg, t->addr + 15,
+			    (long)t->target->ptr);
+		} else if (realmode) {
+			tailput16(t->seg, t->addr + 1, segvalue(t->seg));
+			tailput16(t->seg, t->addr + 5,
+			    (long)(t->addr + 12));
+			tailput16(t->seg, t->addr + 10,
+			    (long)t->target->ptr);
+		} else {
+			tailput16(t->seg, t->addr + 1, segvalue(t->seg));
+			tailput16(t->seg, t->addr + 4,
+			    (long)(t->addr + 10));
+			tailput16(t->seg, t->addr + 8,
+			    (long)t->target->ptr);
+		}
 		stubbytes[t->seg] += thunkbytes;
 	}
 }
@@ -2061,6 +2133,13 @@ FILE *relog;
 		if (len > ov[0])
 			ov[0] = len;
 	}
+	/*
+	 * 8086: max_ovl, which nothing reads on the 286, is where in the
+	 * data segment the kernel writes the code segments' paragraphs
+	 * for the thunks (thunk86a); 0 if none needs them.
+	 */
+	if (realmode && ncode > 1)
+		ov[0] = segtab >= 0 ? (unsigned)segtab : 0;
 	w[0] = ncode > 1 ? 0431 : 0411;
 	w[1] = (unsigned)((segs[0].len + 1) & ~1L);
 	w[2] = (unsigned)((segs[dataseg].filelen + 1) & ~1L);
@@ -2384,18 +2463,12 @@ char **argv;
 	for (j = 0; j < nseg; j++)
 		segs[j].tailat = segs[j].len;
 	/*
-	 * Real-mode far addresses need final segment values before stubs are
-	 * made. Give every image segment a 64K slot so a 16-bit offset and
-	 * paragraph value always identify the same linked address.
+	 * Real-mode far addresses need final segment values before stubs
+	 * are made; buildstubs assigns them, packed (see there), once it
+	 * knows each segment's stub room.
 	 */
-	if (realmode) {
-		if (loadbase == 0 && strcmp(format, "aout") != 0) {
-			error("-8086 requires a physical -l load base");
-		} else {
-			for (j = 0; j < nseg; j++)
-				segs[j].load = loadbase + (long)j * 0x10000L;
-		}
-	}
+	if (realmode && loadbase == 0 && strcmp(format, "aout") != 0)
+		error("-8086 requires a physical -l load base");
 	buildstubs();
 	segs[dataseg].filelen = segs[dataseg].len;
 	for (i = 0; i < nobj; i++) {

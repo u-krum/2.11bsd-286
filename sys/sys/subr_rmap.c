@@ -55,7 +55,7 @@ malloc(mp, size)
 
 	if (!size)
 		panic("malloc: size = 0");
-#ifdef i286
+#if defined(i286) && !defined(I8086)
 	if (mp == coremap)	/* 286 port: whole units (machparam.h) */
 		size = coreround(size);
 #endif
@@ -101,6 +101,139 @@ again:
 	return((memaddr)NULL);
 }
 
+#ifdef I8086
+/*
+ * 8086 port: malloc(), but from the top of the last piece big enough.
+ * vm_swap.c takes the data segments, u areas and buffers, which swap or
+ * go soon, from the top of core, and mallocal() takes the texts, which
+ * stay put, from the bottom; so swapping out makes room in one piece.
+ * Core is given out by the click here, not machparam.h's 4K unit: only
+ * a text needs that, which mallocal() gives it.
+ */
+memaddr
+malloctop(mp, size)
+	struct map *mp;
+	register size_t size;
+{
+	register struct mapent *bp, *ep;
+	struct mapent *last;
+	memaddr addr;
+	int retry;
+
+	if (!size)
+		panic("malloctop: size = 0");
+	retry = 0;
+again:
+	last = NULL;
+	for (bp = mp->m_map; bp->m_size; ++bp)
+		if (bp->m_size >= size)
+			last = bp;
+	if (last) {
+		bp = last;
+		bp->m_size -= size;
+		addr = bp->m_addr + bp->m_size;
+		if (!bp->m_size)
+			for (ep = bp;; ++ep) {
+				*ep = *++bp;
+				if (!bp->m_size)
+					break;
+			}
+#ifdef UCB_METER
+		if (mp == coremap)
+			freemem -= size;
+#endif
+		return (addr);
+	}
+	if (!retry++ && mp == coremap) {
+		xuncore(size);
+		goto again;
+	}
+	return ((memaddr)NULL);
+}
+
+/*
+ * 8086 port: take size from map piece bp, at a in it: the piece from its
+ * start to a + size, then the part below a given back.
+ */
+static memaddr
+mcarve(mp, bp, a, size)
+	struct map *mp;
+	register struct mapent *bp;
+	memaddr a;
+	size_t size;
+{
+	register struct mapent *ep;
+	size_t head;
+
+	head = a - bp->m_addr;
+	bp->m_addr += head + size;
+	bp->m_size -= head + size;
+	if (!bp->m_size)
+		for (ep = bp;; ++ep) {
+			*ep = *++bp;
+			if (!bp->m_size)
+				break;
+		}
+#ifdef UCB_METER
+	if (mp == coremap)
+		freemem -= head + size;
+#endif
+	if (head)
+		mfree(mp, head, a - head);
+	return (a);
+}
+
+/*
+ * 8086 port: core for a text: machparam.h's whole 4K units, starting on
+ * one, so that no data shares a unit with code (QEMU's reason); the
+ * first piece that holds them, from the bottom of core, but not where a
+ * text swapped out is to come back (vm_text.c's xresv()).  Freed with
+ * mfree() of coreround(size).
+ */
+memaddr
+mallocal(mp, size)
+	struct map *mp;
+	register size_t size;
+{
+	register struct mapent *bp;
+	memaddr a, c, xresv();
+	int retry;
+
+	if (!size)
+		panic("mallocal: size = 0");
+	size = coreround(size);
+	retry = 0;
+again:
+	for (bp = mp->m_map; bp->m_size; ++bp)
+		for (a = coreround(bp->m_addr); a >= bp->m_addr &&
+		    (long)a + size <= (long)bp->m_addr + bp->m_size;
+		    a = coreround(c))
+			if ((c = xresv(a, size)) == 0)
+				return (mcarve(mp, bp, a, size));
+	if (!retry++) {
+		xuncore(size);
+		goto again;
+	}
+	return ((memaddr)NULL);
+}
+
+/* 8086 port: size at addr exactly, if it is free; else 0 */
+memaddr
+mallocat(mp, addr, size)
+	struct map *mp;
+	memaddr addr;
+	size_t size;
+{
+	register struct mapent *bp;
+
+	for (bp = mp->m_map; bp->m_size; ++bp)
+		if (bp->m_addr <= addr && (long)addr + size <=
+		    (long)bp->m_addr + bp->m_size)
+			return (mcarve(mp, bp, addr, size));
+	return ((memaddr)NULL);
+}
+#endif
+
 /*
  * Free the previously allocated size units at addr into the specified
  * map.  Sort addr into map and combine on one or both ends if possible.
@@ -115,7 +248,7 @@ mfree(mp, size, addr)
 
 	if (!size)
 		return;
-#ifdef i286
+#if defined(i286) && !defined(I8086)
 	if (mp == coremap)
 		size = coreround(size);
 #endif

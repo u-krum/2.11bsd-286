@@ -13,7 +13,8 @@
 #ifdef SUPERVISOR
 long	startnet;			/* start of network data space */
 #else
-memaddr	malloc();
+memaddr	malloc(), malloctop(), mallocal(), mallocat();
+memaddr	coreget(), coretry(), xcoreget();	/* vm_swap.c */
 
 /* 1.1 */
 long	hostid;

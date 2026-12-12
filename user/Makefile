@@ -385,7 +385,7 @@ PROGS = \
 	du:bin:bin/du.c dd:bin:bin/dd.c cmp:bin:bin/cmp.c tee:bin:bin/tee.c \
 	time:bin:bin/time.c pr:bin:bin/pr.c who:bin:bin/who.c \
 	nice:bin:bin/nice.c tar:bin:bin/tar.c pagesize:bin:bin/pagesize.c \
-	expr:bin:user/build/gen/expr.c \
+	expr:bin:user/$(B)/gen/expr.c \
 	hostname:bin:bin/hostname/hostname.c \
 	ls:bin:bin/ls/ls.c,bin/ls/stat_flags.c \
 	test:bin:bin/test/test.c,bin/test/operators.c \
@@ -422,12 +422,12 @@ PROGS = \
 	getty:usr/libexec:libexec/getty/main.c,libexec/getty/init.c,libexec/getty/subr.c,libexec/getty/gettytab.c,libexec/getty/get_date.c \
 	diff:bin:bin/diff/diff.c,bin/diff/diffdir.c,bin/diff/diffreg.c \
 	diffh:usr/libexec:bin/diff/diffh.c \
-	make:bin:bin/make/ident.c,bin/make/main.c,bin/make/doname.c,bin/make/misc.c,bin/make/files.c,bin/make/dosys.c,user/build/gen/gram.c \
+	make:bin:bin/make/ident.c,bin/make/main.c,bin/make/doname.c,bin/make/misc.c,bin/make/files.c,bin/make/dosys.c,user/$(B)/gen/gram.c \
 	ar:bin:bin/ar/append.c,bin/ar/ar.c,bin/ar/archive.c,bin/ar/contents.c,bin/ar/delete.c,bin/ar/extract.c,bin/ar/misc.c,bin/ar/move.c,bin/ar/print.c,bin/ar/replace.c,bin/ar/strmode.c \
 	disklabel:sbin:bin/disklabel/disklabel.c:-lutil \
 	newfs:sbin:sbin/newfs/newfs.c mkfs:sbin:sbin/mkfs/mkfs.c \
-	awk:bin:user/build/gen/awk.g.c,user/build/gen/awk.lx.c,bin/awk/b.c,bin/awk/main.c,bin/awk/token.c,bin/awk/tran.c,bin/awk/lib.c,bin/awk/run.c,bin/awk/parse.c,user/build/gen/proctab.c,bin/awk/freeze.c:-lm \
-	cpp:lib:cc/cpp/cpp.c,user/build/gen/cpy.c \
+	awk:bin:user/$(B)/gen/awk.g.c,user/$(B)/gen/awk.lx.c,bin/awk/b.c,bin/awk/main.c,bin/awk/token.c,bin/awk/tran.c,bin/awk/lib.c,bin/awk/run.c,bin/awk/parse.c,user/$(B)/gen/proctab.c,bin/awk/freeze.c:-lm \
+	cpp:lib:cc/cpp/cpp.c,user/$(B)/gen/cpy.c \
 	c0:lib:cc/c0/c00.c,cc/c0/c01.c,cc/c0/c02.c,cc/c0/c03.c,cc/c0/c04.c,cc/c0/c05.c \
 	c1:lib:cc/c1/c10.c,cc/c1/c11.c,cc/c1/c12.c,cc/c1/c13.c,cc/c1/table.c \
 	cc:bin:bin/cc.c \
@@ -440,9 +440,9 @@ PROGS = \
 	ctags:usr/ucb:ucb/ctags.c unifdef:usr/ucb:ucb/unifdef.c \
 	chown:usr/sbin:usr.sbin/chown/chown.c \
 	m4:usr/bin:usr.bin/m4/eval.c,usr.bin/m4/expr.c,usr.bin/m4/look.c,usr.bin/m4/main.c,usr.bin/m4/misc.c \
-	join:usr/bin:usr.bin/join.c fgrep:usr/bin:usr.bin/fgrep.c egrep:usr/bin:user/build/gen/egrep.c \
+	join:usr/bin:usr.bin/join.c fgrep:usr/bin:usr.bin/fgrep.c egrep:usr/bin:user/$(B)/gen/egrep.c \
 	yacc:usr/bin:usr.bin/yacc/y1.c,usr.bin/yacc/y2.c,usr.bin/yacc/y3.c,usr.bin/yacc/y4.c \
-	lex:usr/bin:usr.bin/lex/lmain.c,user/build/gen/lexgram.c,usr.bin/lex/sub1.c,usr.bin/lex/sub2.c,usr.bin/lex/header.c \
+	lex:usr/bin:usr.bin/lex/lmain.c,user/$(B)/gen/lexgram.c,usr.bin/lex/sub1.c,usr.bin/lex/sub2.c,usr.bin/lex/header.c \
 	ps:bin:bin/ps.c w:usr/ucb:ucb/w.c dmesg:sbin:sbin/dmesg/dmesg.c \
 	hello:bin:user/hello.c systest:bin:user/systest.c \
 	ifconfig:sbin:sbin/ifconfig/ifconfig.c route:sbin:sbin/route/route.c \
@@ -456,7 +456,7 @@ PROGS = \
 	telnetd:usr/libexec:libexec/telnetd/telnetd.c \
 	rlogind:usr/libexec:libexec/rlogind/rlogind.c:-lutil \
 	rshd:usr/libexec:libexec/rshd/rshd.c \
-	ftpd:usr/libexec:libexec/ftpd/ftpd.c,user/build/gen/ftpcmd.c,libexec/ftpd/glob.c,libexec/ftpd/logwtmp.c,libexec/ftpd/popen.c,libexec/ftpd/vers.c \
+	ftpd:usr/libexec:libexec/ftpd/ftpd.c,user/$(B)/gen/ftpcmd.c,libexec/ftpd/glob.c,libexec/ftpd/logwtmp.c,libexec/ftpd/popen.c,libexec/ftpd/vers.c \
 	nettest:bin:user/nettest.c \
 	syslogd:usr/sbin:usr.sbin/syslogd/syslogd.c \
 	logger:usr/ucb:ucb/logger.c mail:bin:bin/mail.c \
@@ -478,7 +478,7 @@ PROGS = \
 	httpd:usr/sbin:usr.sbin/httpd/httpd.c \
 	hunt:usr/games:games/hunt/hunt.c,games/hunt/connect.c,games/hunt/playit.c,games/hunt/pathname.c:-lcurses,-ltermcap \
 	hunt.driver:usr/games/lib:games/hunt/answer.c,games/hunt/driver.c,games/hunt/draw.c,games/hunt/execute.c,games/hunt/expl.c,games/hunt/makemaze.c,games/hunt/shots.c,games/hunt/terminal.c,games/hunt/extern.c,games/hunt/pathname.c:-lcurses,-ltermcap \
-	ex:usr/ucb:user/build/gen/ex/x/ex.c,user/build/gen/ex/x/ex_addr.c,user/build/gen/ex/x/ex_cmds.c,user/build/gen/ex/x/ex_cmds2.c,user/build/gen/ex/x/ex_cmdsub.c,user/build/gen/ex/x/ex_data.c,user/build/gen/ex/x/ex_extern.c,user/build/gen/ex/x/ex_get.c,user/build/gen/ex/x/ex_io.c,user/build/gen/ex/x/ex_put.c,user/build/gen/ex/x/ex_re.c,user/build/gen/ex/x/ex_set.c,user/build/gen/ex/x/ex_subr.c,user/build/gen/ex/x/ex_tagio.c,user/build/gen/ex/x/ex_temp.c,user/build/gen/ex/x/ex_tty.c,user/build/gen/ex/x/ex_unix.c,user/build/gen/ex/x/ex_v.c,user/build/gen/ex/x/ex_vadj.c,user/build/gen/ex/x/ex_vget.c,user/build/gen/ex/x/ex_vmain.c,user/build/gen/ex/x/ex_voper.c,user/build/gen/ex/x/ex_vops.c,user/build/gen/ex/x/ex_vops2.c,user/build/gen/ex/x/ex_vops3.c,user/build/gen/ex/x/ex_vput.c,user/build/gen/ex/x/ex_vwind.c,user/build/gen/ex/x/printf.c:-ltermcap \
+	ex:usr/ucb:user/$(B)/gen/ex/x/ex.c,user/$(B)/gen/ex/x/ex_addr.c,user/$(B)/gen/ex/x/ex_cmds.c,user/$(B)/gen/ex/x/ex_cmds2.c,user/$(B)/gen/ex/x/ex_cmdsub.c,user/$(B)/gen/ex/x/ex_data.c,user/$(B)/gen/ex/x/ex_extern.c,user/$(B)/gen/ex/x/ex_get.c,user/$(B)/gen/ex/x/ex_io.c,user/$(B)/gen/ex/x/ex_put.c,user/$(B)/gen/ex/x/ex_re.c,user/$(B)/gen/ex/x/ex_set.c,user/$(B)/gen/ex/x/ex_subr.c,user/$(B)/gen/ex/x/ex_tagio.c,user/$(B)/gen/ex/x/ex_temp.c,user/$(B)/gen/ex/x/ex_tty.c,user/$(B)/gen/ex/x/ex_unix.c,user/$(B)/gen/ex/x/ex_v.c,user/$(B)/gen/ex/x/ex_vadj.c,user/$(B)/gen/ex/x/ex_vget.c,user/$(B)/gen/ex/x/ex_vmain.c,user/$(B)/gen/ex/x/ex_voper.c,user/$(B)/gen/ex/x/ex_vops.c,user/$(B)/gen/ex/x/ex_vops2.c,user/$(B)/gen/ex/x/ex_vops3.c,user/$(B)/gen/ex/x/ex_vput.c,user/$(B)/gen/ex/x/ex_vwind.c,user/$(B)/gen/ex/x/printf.c:-ltermcap \
 	exrecover:usr/sbin:ucb/ex/exrecover.c,ucb/ex/ex_extern.c \
 	expreserve:usr/sbin:ucb/ex/expreserve.c \
 	csh:bin:bin/csh/alloc11.c,bin/csh/doprnt286.c,bin/csh/printf.c,bin/csh/sh.char.c,bin/csh/sh.dir.c,bin/csh/sh.dol.c,bin/csh/sh.err.c,bin/csh/sh.exp.c,bin/csh/sh.file.c,bin/csh/sh.func.c,bin/csh/sh.glob.c,bin/csh/sh.hist.c,bin/csh/sh.init.c,bin/csh/sh.lex.c,bin/csh/sh.misc.c,bin/csh/sh.parse.c,bin/csh/sh.print.c,bin/csh/sh.proc.c,bin/csh/sh.sem.c,bin/csh/sh.set.c,bin/csh/sh.c,bin/csh/sh.exec.c,bin/csh/sh.time.c,bin/csh/sh.exec2.c \
@@ -486,6 +486,14 @@ PROGS = \
 	ktest:bin:user/ktest/ktest.c,user/ktest/files.c,user/ktest/desc.c,user/ktest/pipes.c,user/ktest/signals.c,user/ktest/times.c,user/ktest/resource.c,user/ktest/ids.c,user/ktest/trace.c,user/ktest/sysctls.c,user/ktest/logs.c,user/ktest/formats.c
 
 include games.mk
+
+ifeq ($(CPU),8086)
+# hack omitted: its recipe balances three segments to the byte for the
+# 286's 11-byte thunk, and the 8086's 18-byte a.out thunk (ld.c) puts
+# segments 0 and 2 past 64K.  Rebalancing it for the 8086 (ldplace.py)
+# is not worth a game's keep; the 286 build is unchanged.
+PROGS := $(filter-out hack:%,$(PROGS))
+endif
 
 pname = $(word 1,$(subst :, ,$(1)))
 pdir = $(word 2,$(subst :, ,$(1)))
@@ -495,6 +503,9 @@ comma := ,
 PROGPATHS = $(foreach p,$(PROGS),$(R)/$(call pdir,$(p))/$(call pname,$(p)))
 
 programs: $(PROGPATHS)
+
+# The games' data files (games.mk), for a root made without proto.build.
+gamedata: $(GAMEDATA)
 
 # What a program's upstream Makefile passed cc besides.
 CFLAGS_diff = '-DDIFF="/bin/diff"' '-DDIFFH="/usr/libexec/diffh"' \
@@ -603,4 +614,4 @@ proto.build: proto proto.games $(PROGPATHS) $(R)/etc/syserrlst $(CCTEST) \
 clean:
 	rm -rf $(B) proto.build
 
-.PHONY: all libc programs clean
+.PHONY: all libc programs gamedata clean

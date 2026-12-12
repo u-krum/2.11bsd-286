@@ -423,7 +423,12 @@ register struct smproc *smp;
 		} else {
 			addr = (off_t)p->p_addr<<9;
 			daddr = (off_t)p->p_daddr<<9;
+#ifdef i8086
+			/* 8086: the whole 64K data segment, stack at its top */
+			saddr = daddr + 65536L - ctob((long)p->p_ssize);
+#else
 			saddr = (off_t)p->p_saddr<<9;
+#endif
 			file = swap;
 		}
 		lseek(file, addr, 0);

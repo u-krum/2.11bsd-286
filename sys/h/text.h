@@ -27,6 +27,14 @@ struct text
 	u_char	x_ccount;	/* number of loaded references */
 	u_char	x_flag;		/* traced, written flags */
 	char	dummy;		/* room for one more */
+#ifdef I8086
+	/*
+	 * 8086 port: code segments 1 up (a 0431 file's), each in core of
+	 * its own, x_caddr being segment 0's: vm_text.c's xexpand().
+	 */
+	memaddr	x_saddr[3];	/* core address, or 0 (NCSEG - 1: seg.h) */
+	size_t	x_ssize[3];	/* size (clicks) */
+#endif
 };
 
 #if defined(KERNEL) && !defined(SUPERVISOR)
@@ -41,6 +49,8 @@ int	ntext;
 #define	XWANT	0x10		/* Wanted for swapping */
 #define	XPAGI	0x20		/* Page in on demand from inode */
 #define	XUNUSED	0x40		/* unused since swapped out for cache */
+#define	XOUT	0x80		/* 8086: swapped out, to come back to its
+				 * core, which is lent meanwhile (vm_text.c) */
 
 /* arguments to xswap: */
 #define	X_OLDSIZE	(-1)	/* the old size is the same as current */

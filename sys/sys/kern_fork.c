@@ -18,6 +18,7 @@
 #include "acct.h"
 #include "file.h"
 #include "vm.h"
+#include "buf.h"
 #include "text.h"
 #include "kernel.h"
 #ifdef QUOTA
@@ -26,6 +27,7 @@
 
 /* 286 port: systm.h's, defined here (BUG-35). */
 int	mpid;			/* generic for unique process id's */
+static	int forkpid;		/* newproc()'s child, for fork1() */
 
 /*
  * fork --
@@ -94,7 +96,12 @@ fork1(isvfork)
 		bzero(&u.u_cru, sizeof(u.u_cru));
 		return;
 	}
-	u.u_r.r_val1 = p2->p_pid;
+	/*
+	 * 286 port: the child newproc() made, which need not be p2: getting
+	 * its core may sleep on the 8086 (vm_swap.c), and another fork
+	 * take p2 meanwhile.
+	 */
+	u.u_r.r_val1 = forkpid;
 
 out:
 #ifdef pdp11			/* see libc/pdp/sys/fork.s */
@@ -124,22 +131,58 @@ newproc(isvfork)
 	 * has one, its data segment (machine/machparam.h) - so that when there
 	 * is none nothing else has been done; fork fails with ENOMEM, where
 	 * the PDP-11 swapped the parent out to make the child.
+	 *
+	 * The 8086 swaps other processes out for it first (vm_swap.c's
+	 * coretry()); failing that, when there is core enough but in pieces
+	 * smaller than the 64K data segment, it does as the PDP-11 did and
+	 * makes the child on swap, a copy of the parent's data segment and
+	 * u area for sched() to bring in.  Only the u area, to build the
+	 * child's in, must be had in core.
 	 */
-	if ((a[2] = malloc(coremap, USIZE)) == NULL)
+	if ((a[2] = coreget(USIZE)) == NULL)
 		return (-1);
 	a[0] = 0;
+#ifdef I8086
+	a1 = 0;
+	a[1] = 0;
 	if (u.u_procp->p_daddr &&
-	    (a[0] = malloc(coremap, DSEG_CLICKS)) == NULL) {
+	    (a[0] = coretry(DSEG_CLICKS)) == NULL &&
+	    ((a[1] = malloc(swapmap, ctod(DSEG_CLICKS))) == NULL ||
+	    (a1 = malloc(swapmap, ctod(USIZE))) == NULL)) {
+		if (a[1])
+			mfree(swapmap, ctod(DSEG_CLICKS), a[1]);
 		mfree(coremap, USIZE, a[2]);
 		return (-1);
 	}
+#else
+	if (u.u_procp->p_daddr &&
+	    (a[0] = coreget(DSEG_CLICKS)) == NULL) {
+		mfree(coremap, USIZE, a[2]);
+		return (-1);
+	}
+#endif
 
 	/*
 	 * First, just locate a slot for a process
 	 * and copy the useful info from this process into it.
 	 * The panic "cannot happen" because fork has already
 	 * checked for the existence of a slot.
+	 *
+	 * 286 port: unless getting the core above slept (the 8086's
+	 * coreget()) and other forks took the last ones meanwhile.
 	 */
+	if (freeproc == NULL) {
+		if (a[0])
+			mfree(coremap, DSEG_CLICKS, a[0]);
+#ifdef I8086
+		if (a1) {
+			mfree(swapmap, ctod(DSEG_CLICKS), a[1]);
+			mfree(swapmap, ctod(USIZE), a1);
+		}
+#endif
+		mfree(coremap, USIZE, a[2]);
+		return (-1);
+	}
 	mpid++;
 retry:
 	if (mpid >= 30000) {
@@ -280,10 +323,41 @@ again:
 		rpp->p_saddr = a[0] + DSEG_CLICKS - rpp->p_ssize;
 		dscopy(rip, a[0]);
 	}
+#ifdef I8086
+	else if (a1) {
+		/*
+		 * The child on swap (above): the parent is locked in while
+		 * its data segment is written, and the child is SIDL, which
+		 * nothing swaps.  x_ccount counts the users of a text in
+		 * core (vm_swap.c), which the child is not.
+		 */
+		rip->p_flag |= SLOCK;
+		swap(a[1], rip->p_daddr, DSEG_CLICKS, B_WRITE);
+		swap(a1, a[2], USIZE, B_WRITE);
+		rip->p_flag &= ~SLOCK;
+		mfree(coremap, USIZE, a[2]);
+		rpp->p_daddr = a[1];
+		rpp->p_saddr = 0;
+		rpp->p_addr = a1;
+		rpp->p_flag &= ~SLOAD;
+		if (rpp->p_textp)
+			rpp->p_textp->x_ccount--;
+	}
+#endif
 	s = splhigh();
 	rpp->p_stat = SRUN;
+#ifdef I8086
+	if (rpp->p_flag & SLOAD)
+		setrq(rpp);
+	else if (runout) {
+		runout = 0;
+		wakeup((caddr_t)&runout);
+	}
+#else
 	setrq(rpp);
+#endif
 	splx(s);
 	rpp->p_flag |= SSWAP;
+	forkpid = rpp->p_pid;
 	return(0);
 }

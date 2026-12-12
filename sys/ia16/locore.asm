@@ -202,6 +202,11 @@ isr_common:
 	call	_trap
 	add	sp,2
 	; Rebuild the interrupt return on the stack that was interrupted.
+	; trap() may come back with interrupts on (a system call's spl0());
+	; one taken below, on the user's stack with the kernel's CS, would
+	; look like the kernel's own and run trap() on that stack.  The
+	; iret puts the frame's flags back.
+	cli
 	mov	bx,sp
 	mov	di,[bx+30]
 	mov	ax,[bx+28]

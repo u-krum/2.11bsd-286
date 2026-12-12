@@ -84,6 +84,7 @@ start:
 	shl	dx,cl
 	or	ax,dx
 	add	ax,IMAGE
+	mov	cx,[filesz]		; again: the shifts took cl
 	mov	ds,ax
 	xor	si,si
 	xor	di,di
@@ -94,12 +95,13 @@ start:
 	mov	ax,[segsize]
 	sub	ax,[filesz]
 	jz	.next
-	mov	dx,ax
-	shr	dx,1
-	mov	cx,dx
+	mov	cx,ax
 	xor	ax,ax
 	mov	di,[filesz]
+	shr	cx,1
 	rep	stosw
+	jnc	.next
+	stosb				; an odd length's last byte
 
 .next:
 	add	word [rec],20

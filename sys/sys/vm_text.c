@@ -17,6 +17,7 @@
 #include "buf.h"
 #include "uio.h"
 #include "systm.h"
+#include "kernel.h"
 
 #define X_LOCK(xp) { \
 	while ((xp)->x_flag & XLOCK) { \
@@ -175,6 +176,16 @@ xalloc(ip, ep, op)
 #endif
 		xp->x_count++;
 		u.u_procp->p_textp = xp;
+#ifdef I8086
+		/* swapped out, as all its other users are: back it comes */
+		if ((xp->x_flag & XOUT) && !xinwait(xp)) {
+			xp->x_count--;
+			u.u_procp->p_textp = NULL;
+			XUNLOCK(xp);
+			swkill(u.u_procp, "xalloc");
+			return;
+		}
+#endif
 		if (!xp->x_caddr && !xp->x_ccount)
 			xexpand(xp);
 		else
@@ -211,6 +222,8 @@ xalloc(ip, ep, op)
 	 * 286 port: there is no swap device, so no swap copy of the text;
 	 * its file is the copy. A text stays in core while it is cached,
 	 * and xuncore() forgets it, not swaps it, to free that core.
+	 * (The 8086, which swaps, keeps a text in core while it is used:
+	 * vm_swap.c.)
 	 */
 	xp->x_daddr = 0;
 	xp->x_count = 1;
@@ -221,6 +234,19 @@ xalloc(ip, ep, op)
 	ip->i_count++;
 	u.u_procp->p_textp = xp;
 	xexpand(xp);
+	if (xp->x_caddr == 0) {
+		/*
+		 * 286 port: no core for it, and the process killed
+		 * (xexpand()); the text is forgotten, not loaded into
+		 * nowhere and left in the cache.
+		 */
+		u.u_procp->p_textp = NULL;
+		xp->x_count = 0;
+		xuntext(xp);
+		xp->x_flag = 0;
+		FREE_AT_HEAD(xp);
+		return;
+	}
 	estabur(ts, (u_int)0, (u_int)0, 0, RW);
 	offset = op ? sizeof(struct xexec) : sizeof(struct exec);
 	u.u_procp->p_flag |= SLOCK;
@@ -259,11 +285,43 @@ xexpand(xp)
 	 */
 	if ((xp->x_flag & XLOAD) == 0)
 		panic("xexpand");
-	if ((xp->x_caddr = malloc(coremap, xp->x_size)) != NULL) {
+#ifdef I8086
+	/*
+	 * 8086 port: each code segment where it fits, as no segment needs
+	 * another beside it: the thunks between them (ld's thunk86a) find
+	 * one another's in the table getxfile() writes (kern_exec.c).  So no
+	 * piece of core bigger than 64K is needed, however many segments.
+	 */
+	{
+		register int n;
+		size_t s0;
+
+		s0 = xp->x_size;
+		for (n = 0; n < NCSEG - 1; n++) {
+			xp->x_ssize[n] = u.u_csize[n];
+			xp->x_saddr[n] = 0;
+			s0 -= u.u_csize[n];
+		}
+		if ((xp->x_caddr = xcoreget(s0)) != NULL) {
+			for (n = 0; n < NCSEG - 1; n++)
+				if (xp->x_ssize[n] && (xp->x_saddr[n] =
+				    xcoreget(xp->x_ssize[n])) == NULL)
+					break;
+			if (n == NCSEG - 1) {
+				xp->x_ccount++;
+				XUNLOCK(xp);
+				return;
+			}
+			xcorefree(xp);
+		}
+	}
+#else
+	if ((xp->x_caddr = coreget(xp->x_size)) != NULL) {
 		xp->x_ccount++;
 		XUNLOCK(xp);
 		return;
 	}
+#endif
 	XUNLOCK(xp);
 	swkill(u.u_procp, "xexpand");
 }
@@ -296,6 +354,216 @@ register struct text *xp;
 	XUNLOCK(xp);
 }
 
+#ifdef I8086
+/*
+ * 8086 port: piece i of a text's core, segment 0 and then segments 1 up,
+ * each in core of its own (xexpand()): its address at *ap and its size,
+ * 0 if there is no such segment.
+ */
+static size_t
+xpiece(xp, i, ap)
+	register struct text *xp;
+	int i;
+	memaddr *ap;
+{
+	register int n;
+	size_t s;
+
+	if (i == 0) {
+		s = xp->x_size;
+		for (n = 0; n < NCSEG - 1; n++)
+			s -= xp->x_ssize[n];
+		*ap = xp->x_caddr;
+		return (s);
+	}
+	*ap = xp->x_saddr[i - 1];
+	return (*ap ? xp->x_ssize[i - 1] : 0);
+}
+
+/*
+ * the blocks of a text's swap copy: its pieces, each as the whole 4K units
+ * it has of core (the disk moves whole blocks)
+ */
+xswblocks(xp)
+	register struct text *xp;
+{
+	register int i, n;
+	memaddr a;
+
+	for (i = n = 0; i < NCSEG; i++)
+		n += ctod(coreround(xpiece(xp, i, &a)));
+	return (n);
+}
+
+/*
+ * 8086 port: the end of the core of a text that is swapped out and is to
+ * come back to it that overlaps the n clicks at a, or 0: where mallocal()
+ * must not put another text, so that it can always come back.  (Data, u
+ * areas and buffers may be there meanwhile: they can be swapped out, or
+ * go, to let it in: xin().)
+ */
+memaddr
+xresv(a, n)
+	memaddr a;
+	size_t n;
+{
+	register struct text *xp;
+	register int i;
+	memaddr b, e;
+	size_t s;
+
+	for (xp = text; xp < textNTEXT; xp++) {
+		if ((xp->x_flag & XOUT) == 0 || xp->x_iptr == NULL)
+			continue;
+		for (i = 0; i < NCSEG; i++) {
+			if ((s = xpiece(xp, i, &b)) == 0)
+				continue;
+			e = b + coreround(s);
+			if (b < a + n && a < e)
+				return (e);
+		}
+	}
+	return (0);
+}
+
+/*
+ * 8086 port: swap out text xp, whose users are all swapped out (none in
+ * core: x_ccount is 0).  Its core is freed but kept as its own: it comes
+ * back there (xin()), since its users' data segments hold its segments'
+ * paragraphs (vm_swap.c).  The copy on swap is written the first time and
+ * kept with the text.  A text being traced, which may be written, stays.
+ * The caller has it locked.
+ */
+static
+xout(xp)
+	register struct text *xp;
+{
+	register int i;
+	memaddr a;
+	size_t s;
+	int b;
+
+	if (xp->x_flag & (XTRC|XOUT|XLOAD))
+		return;
+	if (xp->x_daddr == 0) {
+		if ((b = malloc(swapmap, xswblocks(xp))) == 0)
+			return;		/* no room on swap: it stays */
+		xp->x_daddr = b;
+		for (i = 0; i < NCSEG; i++)
+			if ((s = coreround(xpiece(xp, i, &a))) != 0) {
+				swap(b, a, s, B_WRITE);
+				b += ctod(s);
+			}
+	}
+	for (i = 0; i < NCSEG; i++)
+		if ((s = xpiece(xp, i, &a)) != 0)
+			mfree(coremap, coreround(s), a);
+	xp->x_flag |= XOUT;
+}
+
+/*
+ * 8086 port: bring text xp back to its core, swapping out whatever is
+ * there that can be (vm_swap.c's xevict()); 0 if it cannot come now.
+ * The caller has it locked.
+ */
+static
+xin(xp)
+	register struct text *xp;
+{
+	register int i, j;
+	memaddr a;
+	size_t s;
+	int b;
+
+	for (i = 0; i < NCSEG; i++) {
+		if ((s = xpiece(xp, i, &a)) == 0)
+			continue;
+		s = coreround(s);
+		if (mallocat(coremap, a, s) == NULL &&
+		    (!xevict(a, s) || mallocat(coremap, a, s) == NULL)) {
+			for (j = 0; j < i; j++)
+				if ((s = xpiece(xp, j, &a)) != 0)
+					mfree(coremap, coreround(s), a);
+			return (0);
+		}
+	}
+	b = xp->x_daddr;
+	for (i = 0; i < NCSEG; i++)
+		if ((s = coreround(xpiece(xp, i, &a))) != 0) {
+			swap(b, a, s, B_READ);
+			b += ctod(s);
+		}
+	xp->x_flag &= ~XOUT;
+	return (1);
+}
+
+/* xin() for an exec: waiting a second for it, for a while */
+static
+xinwait(xp)
+	register struct text *xp;
+{
+	register int tries;
+
+	for (tries = 0; !xin(xp); tries++) {
+		if (tries >= 10)
+			return (0);
+		sleep((caddr_t)&lbolt, PSWP);
+	}
+	return (1);
+}
+
+/*
+ * 8086 port: for vm_swap.c, process p's text as p comes into core (1, or
+ * 0 if it cannot come now), and as it goes out.
+ */
+xswapin(xp)
+	register struct text *xp;
+{
+	X_LOCK(xp);
+	if ((xp->x_flag & XOUT) && !xin(xp)) {
+		XUNLOCK(xp);
+		return (0);
+	}
+	xp->x_ccount++;
+	XUNLOCK(xp);
+	return (1);
+}
+
+xswapout(xp)
+	register struct text *xp;
+{
+	X_LOCK(xp);
+	if (xp->x_ccount && --xp->x_ccount == 0 && xp->x_count)
+		xout(xp);
+	XUNLOCK(xp);
+}
+#endif
+
+/*
+ * Free a text's core: on the 8086 its code segments' pieces, each in
+ * whole 4K units (xexpand()), unless it is swapped out (xout()).
+ */
+xcorefree(xp)
+	register struct text *xp;
+{
+#ifdef I8086
+	register int i;
+	memaddr a;
+	size_t s;
+
+	if ((xp->x_flag & XOUT) == 0)
+		for (i = 0; i < NCSEG; i++)
+			if ((s = xpiece(xp, i, &a)) != 0)
+				mfree(coremap, coreround(s), a);
+	for (i = 0; i < NCSEG - 1; i++)
+		xp->x_saddr[i] = 0;
+	xp->x_flag &= ~XOUT;
+#else
+	mfree(coremap, xp->x_size, xp->x_caddr);
+#endif
+	xp->x_caddr = NULL;
+}
+
 /*
  * Decrement the in-core usage count of a shared text segment.
  * When it drops to zero, free the core space.  Write the swap
@@ -310,8 +578,7 @@ xccdec(xp)
 	if (--xp->x_ccount == 0) {
 		/* 286 port: no swap copy to write */
 		xp->x_flag &= ~XWRIT;
-		mfree(coremap, xp->x_size, xp->x_caddr);
-		xp->x_caddr = NULL;
+		xcorefree(xp);
 	}
 	XUNLOCK(xp);
 }
@@ -345,10 +612,16 @@ xuntext(xp)
 	if (xp->x_count == 0) {
 		ip = xp->x_iptr;
 		xp->x_iptr = NULL;
+#ifdef I8086
+		if (xp->x_daddr)	/* the swap copy: xout() */
+			mfree(swapmap, xswblocks(xp), xp->x_daddr);
+		xp->x_daddr = 0;
+#else
 		if (xp->x_daddr)	/* 286 port: none (xalloc()) */
 			mfree(swapmap, ctod(xp->x_size), xp->x_daddr);
+#endif
 		if (xp->x_caddr)
-			mfree(coremap, xp->x_size, xp->x_caddr);
+			xcorefree(xp);
 		ip->i_flag &= ~ITEXT;
 		ip->i_text = NULL;
 		irele(ip);

@@ -541,6 +541,16 @@ sureg()
 	memaddr at;
 
 	p = u.u_procp;
+#ifdef I8086
+	/* a text being loaded with no data segment (kern_exec.c) */
+	if (p && p->p_daddr == 0 && u.u_segd[USEG_CODE].sd_resv &&
+	    p->p_textp && p->p_textp->x_caddr) {
+		sd = &u.u_segd[USEG_CODE];
+		t = p->p_textp->x_caddr;
+		gdt_user(ctob((long)t), sd->sd_limit, sd->sd_access, 0L, 0);
+		goto cseg;
+	}
+#endif
 	if (p == NULL || p->p_daddr == 0) {
 		gdt_user(0L, 0, 0, 0L, 0);
 		for (n = 1; n < NCSEG; n++)
@@ -555,9 +565,21 @@ sureg()
 	dpa = ctob((long)p->p_daddr);
 	gdt_user(cpa, sd->sd_limit, sd->sd_access, dpa,
 	    u.u_segd[USEG_DATA].sd_limit);
-	/* the further code segments follow segment 0 in the text's core */
+#ifdef I8086
+cseg:
+#endif
+	/*
+	 * the further code segments follow segment 0 in the text's core; on
+	 * the 8086 each is where xexpand() (vm_text.c) found room for it
+	 */
 	at = t;
 	for (n = 1; n < NCSEG; n++) {
+#ifdef I8086
+		/* each in core of its own (vm_text.c's xexpand()) */
+		if (u.u_segd[USEG_CODE].sd_resv && p->p_textp)
+			at = p->p_textp->x_saddr[n - 1];
+		else
+#endif
 		at += (sd->sd_limit >> 6) + 1;
 		sd = &u.u_segd[USEG_CSEG(n)];
 		if (sd->sd_access == 0) {
@@ -582,7 +604,7 @@ dsalloc_proc(p)
 {
 	memaddr a;
 
-	a = malloc(coremap, DSEG_CLICKS);
+	a = coreget(DSEG_CLICKS);
 	if (a == 0) {
 		u.u_error = ENOMEM;
 		return (1);

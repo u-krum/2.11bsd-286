@@ -90,7 +90,8 @@
  * it share one.  A 286 does not care.  QEMU's processor, which the system
  * runs on, does: writing to a page that also holds code it has translated
  * goes the long way, and a program whose data fell beside another's text ran
- * forty times slower.
+ * forty times slower.  The 8086, short of core, gives the unit only to texts,
+ * starting on one, and everything else by the click (subr_rmap.c).
  */
 #define	CORECLICKS	64		/* the unit, 4K */
 #define	coreround(n)	(((n) + CORECLICKS - 1) & ~(CORECLICKS - 1))

@@ -199,7 +199,7 @@ execve()
 	ne = 0;
 	nc = 0;
 	cc = 0;
-	bno = malloc(coremap, btoc(NCARGS + MAXBSIZE));
+	bno = coreget(btoc(NCARGS + MAXBSIZE));
 	if (bno == 0) {
 		swkill(u.u_procp, "exec");
 		goto bad;
@@ -526,6 +526,29 @@ getxfile(ip, ep, nargc, uid, gid)
 	}
 	expand(ss, S_STACK);
 	clear(u.u_procp->p_saddr, ss);
+#ifdef I8086
+	/*
+	 * 8086 port: a text not in core needs core of its own, new or the
+	 * core it had (vm_text.c), and this process, which cannot be swapped
+	 * out, is not to be in the way.  The data segment holds nothing yet (the
+	 * arguments are at bno), so it goes while the text is loaded and is
+	 * had again after, from the top of core, cleared.
+	 */
+	if (ep->a_text && (ip->i_text == NULL || ip->i_text->x_caddr == 0 ||
+	    (ip->i_text->x_flag & XOUT))) {
+		dsfree(u.u_procp);
+		xalloc(ip, ep, ep->a_magic == A_MAGIC6 ? &o : (struct ovlhdr *)0);
+		if (u.u_procp->p_textp == NULL) {	/* killed: xalloc() */
+			u.u_error = ENOMEM;
+			return;
+		}
+		if (dsalloc_proc(u.u_procp)) {
+			swkill(u.u_procp, "exec");
+			return;
+		}
+		clear(u.u_procp->p_daddr, DSEG_CLICKS);
+	} else
+#endif
 	xalloc(ip, ep, ep->a_magic == A_MAGIC6 ? &o : (struct ovlhdr *)0);
 
 	/*
@@ -558,4 +581,20 @@ getxfile(ip, ep, nargc, uid, gid)
 	u.u_dsize = ds;
 	u.u_ssize = ss;
 	estabur(ts, ds, ss, sep, RO);
+#ifdef I8086
+	/*
+	 * 8086 port: the code segments' paragraphs, which sureg() has just
+	 * set, for the thunks between them (ld's thunk86a): at max_ovl of a
+	 * 0431 file, which ld makes the offset of a table in the data.
+	 */
+	if (ep->a_magic == A_MAGIC6 && o.max_ovl && (o.max_ovl & 1) == 0 &&
+	    (long)(u_int)o.max_ovl + 2 * NCSEG <= ctob((long)ds)) {
+		extern u_short user_cs[];
+
+		for (n = 0; n < NCSEG; n++)
+			if (n == 0 || u.u_csize[n - 1])
+				(void) suword((caddr_t)(o.max_ovl + 2 * n),
+				    user_cs[n]);
+	}
+#endif
 }

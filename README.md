@@ -60,9 +60,16 @@ make -C cc          # cpp, c0, c1, as, ld
 make -C cc test     # every test
 make -C sys test    # build the kernel, libc, the userland and a root disk,
                     # and boot it through a scripted session
-make -C sys CPU=8086 test-8086
-                    # build a real-mode 8086 kernel and minimal root; assert
-                    # that init reaches the single-user root prompt
+make -C sys test-8086
+                    # build the real-mode 8086 kernel and its root, the
+                    # same userland built for the 8086, and boot it through
+                    # single-user, rc, a login and halt
+make -C sys test-8086-full
+                    # test's whole session on the 8086, less its cctest
+                    # and network steps (a few minutes)
+make -C sys CPU=8086 run
+                    # boot the 8086 build for use (run-serial, vgatest
+                    # and the rest take CPU=8086 too)
 make -C sys nettest # boot it with a network card and test that
 make -C sys unziptest # unzip(1) on the host and in the system
 make -C sys fetchtest # fetch(1) copies files from GitHub: needs the Internet
@@ -116,22 +123,52 @@ filters, the editor, tar and find, an fsck of the root afterwards, an
 interrupt from the keyboard, then multi-user, a login, and halt. Every
 answer the script waits for must come.
 
-## 8086 first milestone
+## The 8086
 
 `CPU=8086` is a separate real-mode build. It keeps the generic 2.11BSD
 kernel and the existing 16-bit object format, but uses 8086-only code,
 real-mode IVT interrupts, paragraph-based process segments and a real-mode
-boot loader. The 8086 root contains only `/sbin/init` and `/bin/sh` for this
-milestone; networking, kernel message logging, multi-user operation and
-multi-segment user programs are intentionally omitted. Real mode has no
-286 privilege or hardware bounds checks.
+boot loader. The root is the 286's userland (`user/proto`), built again
+for the 8086 into `user/build8086`; it comes up single-user, Control-D
+runs `/etc/rc` (`sys/ia16/rc8086`) and goes multi-user to getty's
+`login:`. Real mode has no privilege or hardware bounds checks.
 
 The own assembler's `-8` mode rejects 80186/286 instructions and expands
 immediate pushes and shifts which the C compiler emits. The linker generates
-8086-valid cross-segment stubs and assigns the kernel's fixed physical
-paragraphs. QEMU does not provide an actual 8086 CPU model, so the scripted
-boot uses 1MB real mode while the assembler and final link provide the
-instruction-level 8086 check.
+8086-valid cross-segment stubs and packs the kernel's segments into fixed
+physical paragraphs. QEMU does not provide an actual 8086 CPU model, so the
+scripted boot uses 1MB real mode while the assembler and final link provide
+the instruction-level 8086 check.
+
+Every process has a 64K data segment, and 640K holds the kernel and only
+a few of those, so the 8086 kernel swaps, as 2.11BSD does on the PDP-11,
+to swap partition `b` (`sys/sys/vm_swap.c`): when core runs short another
+process is swapped out, and when no 64K piece can be made for a fork's
+child the child is made on swap for `sched()` to bring in. A process's
+data segment and u area come back wherever there is room. A text cannot
+move, since `setjmp()` and the cross-segment frames of a program of several
+code segments keep a code segment's paragraph in the data segment: it goes
+out when the last of its users in core does, and comes back to the same
+core, which data may borrow meanwhile and is swapped out of to let it back
+(`sys/sys/vm_text.c`). Data segments, u areas and buffers are taken by the
+click from the top of core, and texts from the bottom in whole 4K units
+(`sys/sys/subr_rmap.c`; the 4K is for QEMU, which slows badly when data
+shares a page with code). Each code segment of a program of several is in
+core of its own, where it fits: the stubs between them find one another's
+paragraphs in a table the kernel writes into the data segment at exec (its
+offset is the 0431 header's `max_ovl`), so no piece bigger than 64K is
+ever needed.
+
+What the 8086 does not have:
+
+- the network: the kernel boots with it off, so `rc8086` starts no
+  netstart, syslogd, inetd, rwhod or httpd (`/etc/rc.local`); the programs
+  are on the root;
+- `hack`: its link recipe balances its three code segments to the byte for
+  the 286's thunks, and the 8086's longer ones push two past 64K;
+- the cctest files: they are the 286 compiler's expected output, which
+  the 8086's `cc` (8086 code, `as -8`) does not write. The compiler itself
+  is on the root (self-hosting is not a goal of this build).
 
 The tests that need the PDP-11 (cpp's, and regenerating
 `cc/tests286/expect`) need the reference system set up as

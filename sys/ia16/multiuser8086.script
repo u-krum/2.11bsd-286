@@ -1,0 +1,38 @@
+# The 8086 boot test (make test-8086): a session on the console, for
+# tools/run286/session.py.  The system comes up single-user; a few
+# commands run there, then end of file runs /etc/rc (ia16/rc8086),
+# getty takes the console, root logs in, more commands run, and halt
+# ends QEMU.  Each "?" is a regular expression the console's output
+# must match before the session goes on.
+? \n# $
+
+# The full userland is on the root now: a multi-segment program, the
+# shell's pipes and files, and the file system check.
+> mseg
+? mseg: all passed\n# $
+> echo hello > /tmp/x; cat /tmp/x; ls /usr/bin/sort
+? hello\n/usr/bin/sort\n# $
+> printf "b\na\n" | sort | tr '\012' ' '; echo done
+? a b done\n# $
+> sync; fsck /dev/hd0a
+? Phase 5 - Check Free List\n[0-9]+ files, [0-9]+ used, [0-9]+ free\n# $
+
+# End of file on the console ends single-user: /etc/rc builds the
+# password data base and starts update, and init starts getty.
+^ D
+? building the password data base
+? standard daemons: update\.
+? login: $
+> root
+? \n# $
+> who | sed 's/ .*//'; tty; echo logged in
+? root\n/dev/console\nlogged in\n# $
+> ls /bin | head -3
+? [^\n]*\n# $
+> exit
+? login: $
+> root
+? \n# $
+> halt
+? syncing disks... done
+? halted

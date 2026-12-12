@@ -51,7 +51,7 @@ sched()
 
 	l_outpri = -20000;
 	for (rp = allproc; rp; rp = rp->p_nxt) {
-		if (rp->p_stat != SRUN || rp->p_flag & SLOAD)
+		if (rp->p_stat != SRUN || rp->p_flag & (SLOAD|SLOCK))
 			continue;
 		rppri = rp->p_time - rp->p_nice * 8;
 
@@ -104,11 +104,16 @@ sched()
 	l_maxsize = MINFINITY;
 	inage = -1;
 	for (rp = allproc; rp != NULL; rp = rp->p_nxt) {
+#ifdef I8086
+		if (!swappable(rp))	/* vm_swap.c */
+			continue;
+#else
 		if (rp->p_stat == SZOMB ||
 		    (rp->p_flag & (SSYS|SLOCK|SULOCK|SLOAD)) != SLOAD)
 			continue;
 		if (rp->p_textp && rp->p_textp->x_flag & XLOCK)
 			continue;
+#endif
 		if (rp->p_stat == SSLEEP &&
 		    (rp->p_flag & P_SINTR) || rp->p_stat == SSTOP) {
 			register int size;

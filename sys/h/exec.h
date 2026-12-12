@@ -35,7 +35,9 @@ unsigned int	a_flag; 	/* relocation info stripped */
 
 #define	NOVL	15		/* sizes in the header */
 struct	ovlhdr {
-	int	max_ovl;	/* the largest of them */
+	int	max_ovl;	/* the largest of them; for the 8086, where
+				 * in the data the kernel writes the code
+				 * segments' paragraphs (ld's thunk86a) */
 unsigned int	ov_siz[NOVL];	/* code segment i+1's size, or 0 */
 };
 
